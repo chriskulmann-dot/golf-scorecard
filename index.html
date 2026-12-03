@@ -53,4 +53,33 @@ window.addEventListener('appinstalled',()=>{installPrompt=null;hideInstall();});
 standaloneMode.addEventListener?.('change',updateInstall);
 window.addEventListener('pageshow',updateInstall);
 installButton.addEventListener('click',async()=>{if(installed() || !installPrompt){hideInstall();return;}const prompt=installPrompt;installPrompt=null;hideInstall();try{await prompt.prompt();await prompt.userChoice;}catch(e){console.warn('Installation',e);}updateInstall();});
-</script></html>
+</script>
+<script>
+(()=>{
+const host=document.getElementById('lifeBody');
+const panel=document.createElement('div');
+panel.style.cssText='background:#edf4f7;padding:14px;border-radius:16px;margin:14px 0';
+panel.innerHTML='<h3>Private Golfhistorie importieren</h3><p class="muted">Ergänzt deine bisherigen Daten, ohne Runden oder Abschläge zu ersetzen.</p><label>Spielername (genau wie im Rundenarchiv)<input id="privateLifePlayer" placeholder="Spielername"></label><label>Golfhistorie-Datei (.json)<input id="privateLifeFile" type="file" accept=".json,application/json"></label><button type="button" id="privateLifeImport">Golfhistorie importieren</button>';
+host.before(panel);
+const name=document.getElementById('privateLifePlayer');
+name.value=data.archive[0]?.player||'Chris';
+const aliases={'la estancia':'la estancia golf resort','royal st. kitts golf club':'royal st. kitts','guavaberry golf & county club':'guavaberry golf & country club'};
+const key=a=>JSON.stringify([aliases[canonical({name:a.club})]||canonical({name:a.club}),lifeDate(a.date),norm(a.player),a.kind,String(a.hole||'')]);
+document.getElementById('privateLifeImport').onclick=async()=>{
+try{
+const file=document.getElementById('privateLifeFile').files[0],player=name.value.trim();
+if(!file||!player)return alert('Bitte Datei und Spielernamen angeben.');
+const d=JSON.parse(await file.text());
+if(d.format!=='golfbag-life-v1'||!Array.isArray(d.life)||!d.life.every(a=>a&&typeof a.club==='string'&&a.club&&['visit','Birdie','Eagle','Hole-in-One'].includes(a.kind)&&['city','country','architect','date','hole','stick','note'].every(k=>typeof a[k]==='string')))throw Error('Dateiformat ungültig');
+const old=lifeRows(),merged=old.slice(),keys=new Set(old.map(key));let count=0;
+for(const a of d.life){const row={...a,player};const k=key(row);if(!keys.has(k)){keys.add(k);merged.push(row);count++;}}
+if(!count)return alert('Alle Einträge sind bereits vorhanden.');
+if(!confirm(count+' neue Historieneinträge für '+player+' ergänzen? Bestehende Daten bleiben erhalten.'))return;
+const next={...data,life:merged};localStorage.setItem('golfExperience1',JSON.stringify(next));data=next;
+statistics();lifeRender();alert(count+' Einträge importiert. Bitte jetzt ein neues Backup erstellen.');
+}catch(e){alert('Import nicht abgeschlossen: '+e.message);}
+};
+})();
+</script>
+
+</html>
