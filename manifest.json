@@ -1,6 +1,6 @@
 {
-  "name": "Golf Experience",
-  "short_name": "Golf Experience",
+  "name": "Die Welt im Golfbag",
+  "short_name": "Golfbag",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
