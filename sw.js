@@ -1,4 +1,4 @@
-const CACHE = 'golf-experience-offline-4';
+const CACHE = 'golf-experience-offline-5';
 const ROOT = new URL('./', self.location.href).href;
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(['./','./index.html','./manifest.json','./icon.png'])).then(() => self.skipWaiting()));
