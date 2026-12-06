@@ -1,5 +1,31 @@
-const CACHE = 'golf-experience-offline-31';
+const CACHE = 'golf-experience-offline-32';
 const ASSETS = ['./', './index.html', './manifest.json', './icon.png'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())); });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('golf-experience-offline-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
-self.addEventListener('fetch', e => { if(e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return; e.respondWith(fetch(e.request).then(r => { if(r.ok) { const copy=r.clone(); caches.open(CACHE).then(c=>c.put(e.request,copy)).catch(()=>{}); } return r; }).catch(async()=> (await caches.match(e.request)) || (e.request.mode==='navigate' ? await caches.match('./index.html') : Response.error()) || Response.error())); });
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(url => new Request(url, {cache:'reload'})))).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('golf-experience-offline-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', e => {
+  const req = e.request;
+  if(req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  if(req.mode === 'navigate') {
+    const refresh = fetch(req).then(async r => {
+      if(r.ok) { const c = await caches.open(CACHE); await c.put(req,r.clone()); }
+      return r;
+    }).catch(() => null);
+    e.waitUntil(refresh.then(() => {}));
+    e.respondWith((async () => {
+      const c = await caches.open(CACHE);
+      return (await c.match(req)) || (await c.match('./index.html')) || (await refresh) || Response.error();
+    })());
+    return;
+  }
+  e.respondWith((async () => {
+    const c = await caches.open(CACHE);
+    const hit = await c.match(req);
+    if(hit) return hit;
+    try { const r = await fetch(req); if(r.ok) await c.put(req,r.clone()); return r; }
+    catch { return Response.error(); }
+  })());
+});
