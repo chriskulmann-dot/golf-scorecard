@@ -1,4 +1,4 @@
-const CACHE = 'golf-experience-offline-36';
+const CACHE = 'golf-experience-offline-37';
 const ASSETS = ['./', './index.html', './manifest.json', './icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(url => new Request(url, {cache:'reload'})))).then(() => self.skipWaiting()));
@@ -18,7 +18,7 @@ self.addEventListener('fetch', e => {
     e.waitUntil(refresh.then(() => {}));
     e.respondWith((async () => {
       const c = await caches.open(CACHE);
-      return (await c.match(req)) || (await c.match('./index.html')) || (await refresh) || Response.error();
+      return (await refresh) || (await c.match(req)) || (await c.match('./index.html')) || Response.error();
     })());
     return;
   }
