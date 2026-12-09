@@ -264,13 +264,39 @@ const btn=(txt,fn)=>{const b=make('button',txt);b.type='button';b.className='sec
 const profile=make('details'), ps=make('summary'), ph=make('div');profile.append(ps,ph);$('profileLegacy').after(profile);
 const picker=make('details'), ss=make('summary'), sh=make('div');picker.append(ss,sh);$('flightConfig').before(picker);
 let selected=[];
+const modePage=make('section');modePage.id='playMode';modePage.hidden=true;$('setup').before(modePage);
+let playMode='friends';
+function renderMode(){
+  modePage.replaceChildren(make('h2',t('Wie möchtest du spielen?','How would you like to play?')));
+  for(const [mode,de,en,descDe,descEn] of [
+    ['solo','Solo','Solo','Eine Runde für dich allein.','A round on your own.'],
+    ['friends','Mit Freunden','With friends','Gespeicherte Freunde und weitere Mitspieler.','Saved friends and other players.'],
+    ['guests','Mit anderen Mitspielern','With other players','Namen und Handicaps manuell eingeben.','Enter names and handicaps manually.']
+  ]){
+    const b=btn(t(de,en),()=>{
+      playMode=mode;selected=[];const count=$('flightCount');
+      count.value='1';count.dispatchEvent(new Event('change'));
+      count.value=mode==='solo'?'1':'2';count.dispatchEvent(new Event('change'));
+      picker.hidden=mode!=='friends';picker.open=mode==='friends';drawPicker();
+      show('setup');
+    });
+    b.style.cssText='display:block;width:100%;text-align:left;margin:12px 0;padding:16px;white-space:normal';
+    const small=make('small',t(descDe,descEn));small.style.cssText='display:block;margin-top:6px;font-weight:normal';b.append(small);modePage.append(b);
+  }
+  modePage.append(btn(t('Zurück','Back'),()=>show('home')));
+}
+const homePlay=$('homePlay').closest('button');homePlay.onclick=()=>{if(data.round)return show('round');renderMode();show('playMode');};
+const modeBack=btn(t('Spielmodus ändern','Change play mode'),()=>{renderMode();show('playMode');});modeBack.className='secondary';$('setup').prepend(modeBack);
+const syncMode=()=>{modeBack.textContent=t('Spielmodus ändern','Change play mode');picker.hidden=playMode!=='friends'||Number($('flightCount').value)===1;};
+$('flightCount').addEventListener('change',syncMode);
+new MutationObserver(()=>{renderMode();syncMode();}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
 function addFriend(name,hcp){const f={id:'friend-'+(globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random()),name,hcp};fs().push(f);return f;}
 function drawProfile(){ps.textContent=t('Freunde','Friends');ph.replaceChildren();const name=make('input'),hcp=make('input');name.placeholder=t('Name','Name');hcp.placeholder='HCP';hcp.type='number';hcp.step='0.1';ph.append(name,hcp,btn(t('Freund hinzufügen','Add friend'),()=>{const n=name.value.trim(),h=Number(hcp.value.replace(',','.'));if(!n||!hcp.value||!Number.isFinite(h)||h< -10||h>54)return alert(t('Name und gültiges Handicap eingeben.','Enter name and valid handicap.'));addFriend(n,h);persist();draw();}));
 for(const f of fs()){const d=make('details'), rows=data.archive.flatMap(r=>[r,...(r.guests||[])]).filter(r=>r.ownerId===f.id);d.append(make('summary',f.name+' · HCP '+f.hcp+' · '+rows.length+' '+t('Runden','Rounds')));const h=make('input');h.type='number';h.step='0.1';h.value=f.hcp;d.append(h,btn(t('Handicap speichern','Save handicap'),()=>{const v=Number(h.value);if(!h.value||!Number.isFinite(v)||v< -10||v>54)return;f.hcp=v;persist();draw();}));const legacy=[...new Set(records().filter(r=>!r.ownerId&&r.player).map(r=>r.player))];for(const n of legacy)d.append(btn(t('Alte Einträge zuordnen: ','Assign old entries: ')+n,()=>{if(!confirm(t('Alle unzugeordneten Einträge dieses Namens diesem Freund zuordnen?','Assign all unassigned entries with this name to this friend?')))return;for(const r of records())if(!r.ownerId&&r.player===n)r.ownerId=f.id;persist();profileUI();}));for(const r of rows){const p=make('p',(r.c?.name||r.course?.name||'Golf')+' · '+displayGolfDate(r.date)+' · '+summary(r));d.append(p,btn(t('Scorecard ansehen','View scorecard'),()=>pdf(r,false,'preview')));}ph.append(d);}}
-function drawPicker(){ss.textContent=t('Freunde','Friends');sh.replaceChildren();for(const f of fs().filter(f=>!f.deleted)){const b=btn(f.name+' · HCP '+f.hcp,()=>{if(selected.includes(f.id))return;const count=Number($('flightCount').value);let i=-1;for(let j=0;j<count-1;j++)if(!$('fn'+j).value.trim()){i=j;break;}if(i<0){if(count>=4)return alert(t('Maximal vier Spieler.','Maximum four players.'));$('flightCount').value=String(count+1);configure();i=count-1;}selected[i]=f.id;$('fn'+i).value=f.name;$('fh'+i).value=f.hcp;picker.open=false;drawPicker();});sh.append(b);}if(!fs().length)sh.append(make('p',t('Freunde im Profil hinzufügen.','Add friends in your profile.')));}
+function drawPicker(){ss.textContent=t('Freunde','Friends');sh.replaceChildren();for(const f of fs().filter(f=>!f.deleted)){const b=btn(f.name+' · HCP '+f.hcp,()=>{if(selected.some((id,j)=>id===f.id&&$('fn'+j)?.value.trim()===f.name))return;const count=Number($('flightCount').value);let i=-1;for(let j=0;j<count-1;j++)if(!$('fn'+j).value.trim()){i=j;break;}if(i<0){if(count>=4)return alert(t('Maximal vier Spieler.','Maximum four players.'));$('flightCount').value=String(count+1);configure();i=count-1;}selected[i]=f.id;$('fn'+i).value=f.name;$('fh'+i).value=f.hcp;picker.open=false;drawPicker();});sh.append(b);}if(!fs().length)sh.append(make('p',t('Freunde im Profil hinzufügen.','Add friends in your profile.')));}
 function draw(){drawProfile();drawPicker();}
 const oldProfile=profileUI;profileUI=function(){oldProfile();drawPicker();};
-const oldStart=start;start=function(){const before=data.round;const ids=Array.from({length:Number($('flightCount').value)-1},(_,i)=>{const f=fs().find(x=>x.id===selected[i]);return f&&$('fn'+i).value.trim()===f.name?f.id:null;});oldStart();if(data.round&&data.round!==before){(data.round.guests||[]).forEach((g,i)=>{if(ids[i])g.ownerId=ids[i];});selected=[];persist();draw();}};
+const oldStart=start;start=function(){const before=data.round;const ids=Array.from({length:Number($('flightCount').value)-1},(_,i)=>{const f=playMode==='friends'?fs().find(x=>x.id===selected[i]&&!x.deleted):null;return f&&$('fn'+i).value.trim()===f.name?f.id:null;});oldStart();if(data.round&&data.round!==before){(data.round.guests||[]).forEach((g,i)=>{if(ids[i])g.ownerId=ids[i];});selected=[];persist();draw();}};
 $('flightCount').addEventListener('change',()=>{selected.length=Number($('flightCount').value)-1;});
 new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});draw();
 })();
