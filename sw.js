@@ -1,4 +1,4 @@
-const CACHE = 'golf-experience-offline-46';
+const CACHE = 'golf-experience-offline-47';
 const ASSETS = ['./', './index.html', './manifest.json', './icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(url => new Request(url, {cache:'reload'})))).then(() => self.skipWaiting()));
@@ -11,14 +11,14 @@ self.addEventListener('fetch', e => {
   if(req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   if(new URL(req.url).searchParams.has('__connection_check')) { e.respondWith(fetch(req, {cache:'no-store'})); return; }
   if(req.mode === 'navigate') {
-    const refresh = fetch(req).then(async r => {
+    const refresh = fetch(req, {cache:'no-cache'}).then(async r => {
       if(r.ok) { const c = await caches.open(CACHE); await c.put(req,r.clone()); }
       return r;
     }).catch(() => null);
     e.waitUntil(refresh.then(() => {}));
     e.respondWith((async () => {
       const c = await caches.open(CACHE);
-      return (await refresh) || (await c.match(req)) || (await c.match('./index.html')) || Response.error();
+      return (await c.match(req)) || (await c.match('./index.html')) || (await refresh) || Response.error();
     })());
     return;
   }
