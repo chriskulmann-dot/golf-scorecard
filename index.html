@@ -37,6 +37,9 @@ function displayGolfDate(value){const s=String(value||'').trim();let m=s.match(/
 function achievementExcluded(r,h,i){return (r.excludedAchievements||[]).includes(h+':'+i);}
 function countryDisplayName(value){const raw=String(value||'');const lang=document.documentElement.lang==='en'?'en':'de';const aliases={'England':['England','England'],'Schottland':['Schottland','Scotland'],'Wales':['Wales','Wales'],'Nordirland':['Nordirland','Northern Ireland'],'Northern Ireland':['Nordirland','Northern Ireland'],'Scotland':['Schottland','Scotland']};if(aliases[raw])return aliases[raw][lang==='en'?1:0];try{const de=new Intl.DisplayNames(['de'],{type:'region'}),en=new Intl.DisplayNames(['en'],{type:'region'});const key=x=>String(x).trim().toLocaleLowerCase();for(let a=65;a<=90;a++)for(let b=65;b<=90;b++){const code=String.fromCharCode(a,b),d=de.of(code),e=en.of(code);if(d!==code&&e!==code&&(key(d)===key(raw)||key(e)===key(raw)))return lang==='en'?e:d;}const extra={'St. Kitts und Nevis':'Saint Kitts and Nevis','St. Lucia':'Saint Lucia','USA':'United States','Antigua und Barbuda':'Antigua and Barbuda'};return lang==='en'?(extra[raw]||raw):raw}catch{return raw}}
 function statCountry(land){return /^(?:frankreich|france)(?:\s*\/\s*(?:guadeloupe|martinique))?$|^(?:guadeloupe|martinique)$/i.test(String(land).trim())?'Frankreich':land;}
+let architectFlagCodes;
+function architectFlags(){if(architectFlagCodes)return architectFlagCodes;const m=new Map();for(const lang of ['de','en','es','fr','nl']){const d=new Intl.DisplayNames([lang],{type:'region',fallback:'none'});for(let i=65;i<=90;i++)for(let j=65;j<=90;j++){const code=String.fromCharCode(i,j);if(Intl.Locale&&new Intl.Locale('und-'+code).region!==code)continue;const name=d.of(code);if(name&&name!==code)m.set(norm(name),code);}}for(const [n,c] of Object.entries({'sint maarten':'SX','st. maarten':'SX','st. kitts':'KN','schottland':'GB','england':'GB','wales':'GB','nordirland':'GB','scotland':'GB','northern ireland':'GB','usa':'US','uk':'GB','curacao':'CW','martinique':'MQ','guadeloupe':'GP'}))m.set(norm(n),c);return architectFlagCodes=m;}
+function architectFlag(land){const parts=String(land||'').split('/').map(x=>norm(x.trim()));if(parts.some(p=>p==='nordirland'||p==='northern ireland'))return "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 60 36\" width=\"23\" height=\"14\" role=\"img\" aria-label=\"Ulster Banner\" style=\"display:inline-block;vertical-align:-1px;border:1px solid #ccc\"><path fill=\"#fff\" d=\"M0 0h60v36H0z\"/><path fill=\"#c8102e\" d=\"M26 0h8v36h-8zM0 14h60v8H0z\"/><path fill=\"#fff\" stroke=\"#333\" stroke-width=\".4\" d=\"m30 9 3 5 6 0-3 5 3 5-6 0-3 5-3-5-6 0 3-5-3-5 6 0z\"/><path fill=\"#c8102e\" d=\"M27 23v-5l-2-3 1-1 2 2v-4h1v4h1v-5h1v5h1v-4h1v5h1v-3h1v6l-2 3z\"/><path fill=\"#e6b94b\" stroke=\"#333\" stroke-width=\".5\" d=\"m24 5 2 4h8l2-4-4 2-2-4-2 4zM26 9h8v2h-8z\"/></svg> ";const sub={'schottland':'gbsct','scotland':'gbsct','england':'gbeng','wales':'gbwls'};for(const p of parts){if(sub[p])return String.fromCodePoint(0x1f3f4,...[...sub[p]].map(c=>0xe0000+c.charCodeAt(0)),0xe007f)+' ';}const aliases={'usa':'US','united states':'US','vereinigte staaten':'US','st maarten':'SX','saint maarten':'SX','st kitts':'KN','saint kitts':'KN','st kitts and nevis':'KN','st kitts und nevis':'KN','curacao':'CW','guadeloupe':'GP','martinique':'MQ','bonaire':'BQ','antigua':'AG','dominican republic':'DO','dominikanische republik':'DO','us virgin islands':'VI','british virgin islands':'VG','st lucia':'LC','saint lucia':'LC','st vincent':'VC','nordirland':'GB','northern ireland':'GB'};const code=parts.map(p=>aliases[p]||architectFlags().get(p)).find(Boolean);return code?[...code].map(c=>String.fromCodePoint(127397+c.charCodeAt(0))).join('')+' ':'';}
 function statistics(){let all=ownRounds().filter(r=>r.c&&Array.isArray(r.scores)&&r.scores.some(v=>v==='X'||Number(v)>0));let y=$('statYear'),p=$('statPlayer');function opts(el,values,label){let old=el.value;el.innerHTML='<option value="">'+label+'</option>'+values.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('');if(values.includes(old))el.value=old;}opts(y,[...new Set([...all.map(statYear),...ownLife().map(a=>a.date.slice(0,4)).filter(Boolean)])].sort().reverse(),'Alle Jahre');opts(p,[],'Meine Ergebnisse');p.parentElement.hidden=true;let rs=all.filter(r=>(!y.value||statYear(r)===y.value)&&(!p.value||r.player===p.value));let places=new Map(),countries=new Map(),holes=0,hio=0,counts=[0,0,0,0,0,0],best=Infinity,net=-Infinity;for(let r of rs){let c=r.c,k=canonical(c),land=countryOf(c);if(!places.has(k))places.set(k,{name:preferredGolfName(c.name),land,location:locationOf(c),rounds:0,best:Infinity});let entry=places.get(k);entry.rounds++;if(land){let country=statCountry(land),lk=norm(country);if(!countries.has(lk))countries.set(lk,{name:country,places:new Set()});countries.get(lk).places.add(k);}let complete=r.scores.length===18&&r.scores.every(v=>Number.isInteger(Number(v))&&Number(v)>0);for(let i=0;i<18;i++){let v=r.scores[i];if(v==='X'){holes++;continue;}if(!Number.isInteger(Number(v))||Number(v)<1)continue;holes++;if(Number(v)===1&&!achievementExcluded(r,i,4))hio++;let d=Number.isInteger(c.pars[i])?Number(v)-c.pars[i]:NaN;if(Number.isFinite(d)){let k=d<=-3?0:d===-2?1:d===-1?2:d===0?3:d===1?4:5;if(!achievementExcluded(r,i,[7,6,5,8,9,10][k]))counts[k]++;}}if(complete){let sum=r.scores.reduce((a,v)=>a+Number(v),0);best=Math.min(best,sum);entry.best=Math.min(entry.best,sum);}if(r.scores.length===18&&r.scores.every(v=>v==='X'||Number(v)>0)){let n=totals(r)[1];if(Number.isInteger(r.ph)&&Number.isFinite(n))net=Math.max(net,n)};}let historical=ownLife().filter(a=>(!y.value||a.date.startsWith(y.value))&&(!p.value||a.player===p.value));for(let a of historical){let k=canonical({name:a.club}),land=countryOf({name:a.club,country:a.country,city:a.city});if(!places.has(k))places.set(k,{name:preferredGolfName(a.club),land,location:locationOf({name:a.club,country:a.country,city:a.city}),rounds:0,best:Infinity});if(land){let country=statCountry(land),lk=norm(country);if(!countries.has(lk))countries.set(lk,{name:country,places:new Set()});countries.get(lk).places.add(k);}if(a.kind!=='visit'&&!rs.some(r=>r.scores.some((v,h)=>lifeMatch(a,r,h)&&(a.kind==='Hole-in-One'?Number(v)===1:Number(v)-r.c.pars[h]===({Par:0,Birdie:-1,Eagle:-2,Albatross:-3}[a.kind]))))){if(a.kind==='Par')counts[3]++;if(a.kind==='Albatross')counts[0]++;if(a.kind==='Birdie')counts[2]++;if(a.kind==='Eagle')counts[1]++;if(a.kind==='Hole-in-One')hio++;}}if(!y.value&&!p.value)$('homeHeadline').textContent=`${places.size} Golfplätze. ${countries.size} Länder.`;let architects=playedArchitects(rs,historical);let values=[['Länder',countries.size,'🌍'],['Golfplätze',places.size,'⛳'],['Gespielte Runden',rs.length,'📋'],['Erfasste Löcher',holes,'🚩'],['Hole-in-One',hio,'🏆'],['Birdies',counts[2],'🐦'],['Eagles',counts[1],'🦅'],['Albatrosse',counts[0],'★'],['Pars',counts[3],'⛳'],['Bogeys',counts[4],'●'],['Doppelbogeys oder schlechter',counts[5],'■'],['Bestes Zählspielergebnis',isFinite(best)?best:'–','🎯'],['Bestes Netto',isFinite(net)?net:'–','🏅'],['Architekten',[...architects.values()].filter(a=>a.name!=='Unbekannt').length,'📐'],['Bestes Brutto',(()=>{const a=rs.filter(r=>r.scores.length===18&&r.scores.every(v=>v==='X'||Number.isInteger(Number(v))&&Number(v)>0)).map(r=>totals(r)[0]).filter(Number.isFinite);return a.length?Math.max(...a):'–'})(),'🏆']];let tile=i=>{let [label,n,icon]=values[i];return `<button type="button" class="stat-tile${i===4?' stat-hio':''}" data-stat="${i}" aria-expanded="false" aria-controls="statsDetailContent"><span class="stat-top"><span aria-hidden="true">${icon}</span><strong>${n}</strong></span><span class="stat-bottom">${i===11?`<span>${document.documentElement.lang==="en"?"Best Stroke Play":"Bestes"}<br>${document.documentElement.lang==="en"?"Score":"Zählspielergebnis"}</span>`:label}<span aria-hidden="true">›</span></span></button>`};let section=(id,title,ids)=>`<div class="stat-section" id="stats-${id}"><h3>${title}</h3><div class="stat-grid">${ids.map(tile).join('')}</div></div>`;let hc=data.profile?.hcp;$('statsHcp').innerHTML=`<div><strong>${hc==null?'–':esc(hc)}</strong><small>Aktuelles Handicap</small></div>`;$('statBody').innerHTML=section('world','Meine Golfreisen',[1,0,13])+section('performance','Meine Spielstatistik',[11,14,12])+section('achievements','Meine Erfolge',[4,6,5,7,8,9,10])+section('history','Meine Golfhistorie',[2])+section('friends','Meine Golffreunde',[])+'<div id="statDetail" hidden></div><details class="stat-info"><summary>ⓘ Hinweise zur Statistik</summary><p class="muted">Hole-in-Ones zählen zusätzlich zur jeweiligen Par-Wertung. X zählt als erfasstes Loch, nicht als Schlagzahl. Archivierte Runden und historische Einträge; historische Hole-in-Ones ohne Par-Angabe zählen nur als Hole-in-One.</p></details>';let detail=$('statsDetailContent');let labels=['Länder','Golfplätze','Runden','Erfasste Löcher','Hole-in-One','Birdies','Eagles','Albatrosse','Pars','Bogeys','Doppelbogeys oder schlechter','Bestes Zählspielergebnis','Bestes Netto','Golfplatzarchitekten','Bestes Brutto'];
 let roundInfo=r=>`${esc(displayGolfDate(r.date))} · ${esc(r.player||'Spieler unbekannt')}<br>${esc(r.c.name)} · ${esc(locationOf(r.c)||'Ort nicht hinterlegt')} · ${esc(countryOf(r.c)||'Land nicht hinterlegt')}`;
 let item=(a,b,r)=>`<div style="padding:10px 0;border-bottom:1px solid #ccdce2"><b>${a}</b><br>${b}${r?`<button type="button" class="secondary stat-score-link" data-score-ref="${rs.indexOf(r)}">Scorecard ansehen ›</button>`:''}</div>`;
@@ -45,8 +48,6 @@ let complete=r=>r.scores.length===18&&r.scores.every(valid);
 let completeNet=r=>r.scores.length===18&&r.scores.every(v=>v==='X'||Number(v)>0);
 let sum=r=>r.scores.reduce((a,v)=>a+Number(v),0);
 let sorted=rs.slice().sort((a,b)=>lifeDate(b.date).localeCompare(lifeDate(a.date)));
-const architectFlags=(()=>{const m=new Map();for(const lang of ['de','en','es','fr','nl']){const d=new Intl.DisplayNames([lang],{type:'region',fallback:'none'});for(let i=65;i<=90;i++)for(let j=65;j<=90;j++){const code=String.fromCharCode(i,j),name=d.of(code);if(name&&name!==code)m.set(norm(name),code);}}for(const [n,c] of Object.entries({'sint maarten':'SX','st. maarten':'SX','st. kitts':'KN','schottland':'GB','england':'GB','wales':'GB','nordirland':'GB','scotland':'GB','northern ireland':'GB','usa':'US','uk':'GB','curacao':'CW','martinique':'MQ','guadeloupe':'GP'}))m.set(norm(n),c);return m;})();
-function architectFlag(land){const parts=String(land||'').split('/').map(x=>norm(x.trim()));if(parts.some(p=>p==='nordirland'||p==='northern ireland'))return "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 60 36\" width=\"23\" height=\"14\" role=\"img\" aria-label=\"Ulster Banner\" style=\"display:inline-block;vertical-align:-1px;border:1px solid #ccc\"><path fill=\"#fff\" d=\"M0 0h60v36H0z\"/><path fill=\"#c8102e\" d=\"M26 0h8v36h-8zM0 14h60v8H0z\"/><path fill=\"#fff\" stroke=\"#333\" stroke-width=\".4\" d=\"m30 9 3 5 6 0-3 5 3 5-6 0-3 5-3-5-6 0 3-5-3-5 6 0z\"/><path fill=\"#c8102e\" d=\"M27 23v-5l-2-3 1-1 2 2v-4h1v4h1v-5h1v5h1v-4h1v5h1v-3h1v6l-2 3z\"/><path fill=\"#e6b94b\" stroke=\"#333\" stroke-width=\".5\" d=\"m24 5 2 4h8l2-4-4 2-2-4-2 4zM26 9h8v2h-8z\"/></svg> ";const sub={'schottland':'gbsct','scotland':'gbsct','england':'gbeng','wales':'gbwls'};for(const p of parts){if(sub[p])return String.fromCodePoint(0x1f3f4,...[...sub[p]].map(c=>0xe0000+c.charCodeAt(0)),0xe007f)+' ';}const aliases={'usa':'US','united states':'US','vereinigte staaten':'US','st maarten':'SX','saint maarten':'SX','st kitts':'KN','saint kitts':'KN','st kitts and nevis':'KN','st kitts und nevis':'KN','curacao':'CW','guadeloupe':'GP','martinique':'MQ','bonaire':'BQ','antigua':'AG','dominican republic':'DO','dominikanische republik':'DO','us virgin islands':'VI','british virgin islands':'VG','st lucia':'LC','saint lucia':'LC','st vincent':'VC','nordirland':'GB','northern ireland':'GB'};const code=parts.map(p=>aliases[p]||architectFlags.get(p)).find(Boolean);return code?[...code].map(c=>String.fromCodePoint(127397+c.charCodeAt(0))).join('')+' ':'';}
 function architectClub(k,n,names){const p=places.get(k),land=p?.land||'',flag=architectFlag(land);return `<div style="display:flex;align-items:center;gap:6px;border-bottom:1px solid #ccdce2"><button type="button" data-architect-club="${esc(k)}" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex:1;min-width:0;box-sizing:border-box;text-align:left;background:transparent;color:#09384b;border:0;border-radius:0;padding:12px 0;margin:0;white-space:normal"><span style="min-width:0;display:block"><b>${esc(n)}</b><span style="display:block;color:#007d8b;font-weight:600;margin:3px 0">${esc(names.join(', '))}</span><small style="display:block;font-weight:400">${flag}${esc(land||'Land nicht hinterlegt')}</small></span><span aria-hidden="true" style="flex-shrink:0">›</span></button><button type="button" data-architect-edit="${esc(k)}" title="${document.documentElement.lang==='en'?'Edit course':'Golfplatz bearbeiten'}" aria-label="${document.documentElement.lang==='en'?'Edit course':'Golfplatz bearbeiten'}" style="flex:0 0 36px;width:36px;height:36px;padding:7px;background:transparent;color:#007d8b;border:0;margin:0"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 5 5-12 12-6 1 1-6zM13 6l5 5"/></svg></button></div>`;}
 function architectRanking(ranked=false){const rows=[...architects.values()].sort((a,b)=>(a.name==='Unbekannt')-(b.name==='Unbekannt')||(ranked?b.clubs.size-a.clubs.size:0)||a.name.localeCompare(b.name,'de'));const max=Math.max(1,...rows.map(a=>a.clubs.size));return rows.map((a,i)=>`<details style="padding:12px 0;border-bottom:1px solid #ccdce2"><summary><b>${ranked&&a.name!=='Unbekannt'?(rows.findIndex(x=>x.clubs.size===a.clubs.size)+1)+'. ':''}${esc(a.name)} · ${a.clubs.size}</b><div style="height:7px;background:#e4f1f4;border-radius:8px;margin:7px 0 10px"><div style="height:100%;width:${100*a.clubs.size/max}%;background:#007d8b;border-radius:8px"></div></div></summary>${[...a.clubs].sort((a,b)=>a[1].localeCompare(b[1])).map(([k,n])=>architectClub(k,n,[a.name])).join('')}</details>`).join('');}
 function architectList(){const clubs=new Map();for(const a of architects.values())for(const [k,n] of a.clubs){if(!clubs.has(k))clubs.set(k,{n,names:[]});clubs.get(k).names.push(a.name);}return [...clubs].sort((a,b)=>a[1].n.localeCompare(b[1].n)).map(([k,c])=>architectClub(k,c.n,c.names)).join('');}
@@ -861,6 +862,7 @@ $('closeGolfManual').onclick=()=>$('golfManual').close();
 <p>Sollte die Vibration bei der Schlageingabe oder beim Bahnwechsel nicht funktionieren, überprüfe die Systemeinstellungen deines Smartphones. Insbesondere der Nicht-stören-Modus kann die Vibration unterdrücken.</p>
 <p>Lösche bei Problemen nicht unüberlegt die Website- oder App-Daten. Dadurch können deine persönlichen Golfrunden und Statistiken verloren gehen.</p>
 <p>Erstelle immer zuerst eine Datensicherung.</p></div></details>
+<details class="manual-chapter"><summary><span class="manual-number">23.</span> Meine Traumrunde</summary><div class="manual-chapter-copy"><p>Öffne „Meine Golfwelt → Meine Traumrunde“ und wähle einen Golfplatz und ein Layout. Die App kombiniert dein bestes tatsächliches Schlägergebnis pro Bahn aus deinen eigenen archivierten Scorecards. Freunde, Gäste und gestrichene Bahnen zählen nicht als Schlagresultate.</p><p>Tippe auf eine Bahn, um das Datum des Bestresultats zu sehen und die ursprüngliche Scorecard zu öffnen. Der Fortschritt zeigt, auf wie vielen Bahnen du schon Par oder besser gespielt hast. Unter „Deine nächste Herausforderung“ stehen die übrigen Bahnen.</p><p>Unterschiedliche Layouts bleiben getrennt. Fehlende Ergebnisse werden nicht ergänzt. Die Rangliste enthält nur vollständige Traumrunden mit eindeutigem Layout und sortiert sie relativ zum Platz-Par. Neue, bearbeitete oder gelöschte Runden ändern die Auswertung automatisch. Die Traumrunde funktioniert offline und ist kein offizielles Handicap und keine tatsächlich gespielte Runde.</p></div></details>
 <footer class="manual-outro"><p><strong>Ein persönliches Wort</strong></p>
 <p>Golf ist mehr als die Anzahl der Schläge auf einer Scorecard.</p>
 <p>Es sind die Menschen, denen wir begegnen, die Golfplätze, die wir entdecken, und die Erinnerungen, die wir mit nach Hause nehmen.</p>
@@ -1072,6 +1074,7 @@ $('closeGolfManual').onclick=()=>$('golfManual').close();
 <p>If vibration feedback does not work when entering scores or changing holes, check your smartphone&#x27;s system settings. In particular, Do Not Disturb mode may suppress vibration.</p>
 <p>Do not delete website or app data without taking precautions. This may result in the loss of your personal rounds and statistics.</p>
 <p>Always create a backup first.</p></div></details>
+<details class="manual-chapter"><summary><span class="manual-number">23.</span> My Dream Round</summary><div class="manual-chapter-copy"><p>Open “My Golf World → My Dream Round” and choose a course and layout. The app combines your best actual stroke score on each hole from your own archived scorecards. Friends’ and guests’ scores and picked-up holes do not count as stroke results.</p><p>Tap a hole to see when you achieved your best score and open the original scorecard. The progress bar shows how many holes you have played at par or better. The remaining holes appear in “Your next challenge”.</p><p>Different layouts are kept separate. Missing scores are left blank. The ranking includes only complete dream rounds with a confirmed layout and sorts them by score relative to course par. Adding, editing or deleting a round automatically updates the result. My Dream Round works offline and is neither an official handicap nor a round you actually played.</p></div></details>
 <footer class="manual-outro"><p><strong>A personal note</strong></p>
 <p>Golf is about more than the number of strokes on a scorecard.</p>
 <p>It is about the people we meet, the golf courses we discover and the memories we bring home.</p>
@@ -1080,3 +1083,238 @@ $('closeGolfManual').onclick=()=>$('golfManual').close();
 <p><strong>See you on the fairway!</strong></p>
 <p>Chris Kulmann</p>
 <p><em>Die Welt im Golfbag – © 2026 Chris Kulmann</em></p></footer></template>
+
+<style>
+#dreamRound{display:grid;gap:12px;min-width:0}
+#dreamRound h2,#dreamRound h3,#dreamRound p{margin:0;overflow-wrap:anywhere}
+#dreamRound .dream-panel{background:#f4fafb;border:1px solid #cbdce5;border-radius:14px;padding:12px;min-width:0}
+.dream-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+.dream-metrics div{padding:8px;border-radius:10px;background:#e7f0f4;color:#10243a}
+.dream-metrics small,.dream-metrics strong{display:block;overflow-wrap:anywhere}
+.dream-progress{display:block;width:100%;height:14px;accent-color:#007d83;margin:7px 0}
+#dreamRound table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:clamp(12px,3.75vw,15px);margin:8px 0 0}
+#dreamRound th,#dreamRound td{padding:5px 3px;overflow-wrap:anywhere;text-align:center;vertical-align:middle}
+#dreamRound col:first-child{width:20%}
+#dreamRound col:nth-child(2),#dreamRound col:nth-child(3){width:16%}
+#dreamRound tr.dream-summary{background:#e3eff2;font-weight:750}
+#dreamRound tfoot tr{background:#0d5461;color:white;font-weight:750}
+#dreamRound .dream-hole-button{color:#10243a;background:#e3eff2;width:100%;padding:0;min-width:0;min-height:44px;margin:0;border-radius:8px;font-size:inherit}
+#dreamRound .dream-source td{text-align:left;background:#e7f3f4;padding:8px}
+#dreamRound .dream-win{color:#07636b;font-weight:750}
+#dreamRound .dream-over{color:#913e2a;font-weight:700}
+#dreamRound .dream-hio{box-shadow:inset 0 0 0 2px #007d83;border-radius:8px}
+#dreamRound .dream-ranking button{margin:4px 0;text-align:left;overflow-wrap:anywhere}
+#dreamRound .dream-ranking ol,#dreamRound .dream-challenges{padding-inline-start:22px;margin:8px 0}
+#dreamRound details>summary{cursor:pointer;min-height:44px;display:list-item;padding-top:10px}
+</style>
+<script>
+(()=>{
+const t=(de,en)=>document.documentElement.lang==='en'?en:de;
+const title=()=>t('Meine Traumrunde','My Dream Round');
+const value=v=>Number.isInteger(v)&&v>0?v:typeof v==='string'&&/^\d+$/.test(v.trim())&&Number.isSafeInteger(+v)&&+v>0?+v:null;
+const delta=n=>n==null?'–':n===0?'E':n>0?'+'+n:'−'+Math.abs(n);
+const cleanName=v=>String(v??'').trim();
+const byLocale=(a,b)=>a.localeCompare(b,document.documentElement.lang==='en'?'en':'de');
+const dateOrder=v=>{
+ const x=displayGolfDate(v).match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+ if(!x)return '';
+ const iso=x[3]+'-'+x[2]+'-'+x[1],d=new Date(iso+'T00:00:00Z');
+ return Number.isFinite(d.valueOf())&&d.toISOString().slice(0,10)===iso?iso:'';
+};
+function dateLabel(v){
+ const date=dateOrder(v);
+ if(!date)return t('Datum nicht verfügbar','Date unavailable');
+ return new Intl.DateTimeFormat(t('de-DE','en-GB'),{dateStyle:'medium',timeZone:'UTC'}).format(new Date(date+'T00:00:00Z'));
+}
+function part(group,start,end){
+ const holes=group.best.slice(start,end),pars=group.pars.slice(start,end);
+ const score=holes.every(Boolean)?holes.reduce((n,h)=>n+h.score,0):null;
+ const par=pars.every(p=>p!=null)?pars.reduce((n,p)=>n+p,0):null;
+ return {score,par,rel:score!=null&&par!=null?score-par:null};
+}
+function collectDreamRounds(archive,owner){
+ if(!owner)return [];
+ const records=[],settings=new Map();
+ const placeRegions=new Map(),regionsByLabel=new Map();
+ for(const [index,parent] of archive.entries()){
+  if(!parent)continue;
+  const players=[parent,...(Array.isArray(parent.guests)?parent.guests:[])];
+  for(const [slot,r] of players.entries()){
+   if(!r||r.ownerId!==owner||!r.c||!Array.isArray(r.scores))continue;
+   const c=r.c,name=preferredGolfName(cleanName(c.name)),place=geoKey(name);
+   if(!place)continue;
+   const size=Number(r.dgvRound?.holeCount??r.holeCount??c.holeCount)===9||(Array.isArray(c.pars)&&c.pars.length===9)?9:18;
+   const declaredHoles=Array.isArray(r.dgvRound?.holes)?r.dgvRound.holes.map(h=>Number(h?.number)).sort((a,b)=>a-b):[];
+   const explicitBack=size===9&&declaredHoles.length===9&&declaredHoles.every((n,h)=>n===10+h);
+   const holes=Array.from({length:size},(_,h)=>h+(explicitBack?10:1));
+   const selectHole=(list,h)=>list?.[list.length===size?h:holes[h]-1];
+   const raw=holes.map((_,h)=>selectHole(r.scores,h));
+   const scores=raw.map(value);
+   // X counts as played in the archive, but it is not a stroke result.
+   if(!scores.some(v=>v!=null)&&!raw.includes('X'))continue;
+   const pars=holes.map((_,h)=>{const p=value(selectHole(c.pars,h));return p>=3&&p<=6?p:null;});
+   const complete=pars.every(p=>p!=null);
+   const regionText=cleanName(c.country);
+   if(!regionsByLabel.has(regionText))regionsByLabel.set(regionText,geoValid(regionText)?norm(countryDisplayName(regionText)):'');
+   const region=regionsByLabel.get(regionText);
+   if(!placeRegions.has(place))placeRegions.set(place,new Set());
+   if(region)placeRegions.get(place).add(region);
+   const explicitLabel=[c.layoutName,c.layout,c.courseName].map(v=>typeof v==='string'?cleanName(v):'').find(v=>v&&geoKey(v)!==place)||'';
+   const dgvCode=r.dgvRound?.dgvCourseCode??c.dgvCourseCode;
+   const explicit=explicitLabel?'name:'+geoKey(explicitLabel):dgvCode!=null&&dgvCode!==''?'dgv:'+String(dgvCode):'';
+   records.push({c,name,place,region,regionText,size,holes,scores,pars,complete,explicit,explicitLabel,origin:{index,slot,round:r,date:r.date,dateKey:dateOrder(r.date)}});
+  }
+ }
+ const familyOf=r=>JSON.stringify([r.place,placeRegions.get(r.place).size>1?r.region:'',r.holes]);
+ for(const r of records){
+  r.family=familyOf(r);
+  const full=r.complete?JSON.stringify(r.pars):null;
+  r.shape=full;
+  if(full){
+   if(!settings.has(r.family))settings.set(r.family,new Map());
+   const layouts=settings.get(r.family);
+   if(!layouts.has(full))layouts.set(full,new Map());
+   if(r.explicit)layouts.get(full).set(r.explicit,r.explicitLabel);
+  }
+ }
+ const groups=new Map();
+ for(const r of records){
+  const layouts=settings.get(r.family);
+  let shape=r.shape,tag=r.explicit,label=r.explicitLabel,pars=r.pars;
+  if(!shape&&tag&&layouts){
+   // An incomplete card may contribute only when its named layout has a
+   // single compatible known par sequence. Never guess from a blank card.
+   const compatible=[...layouts.entries()].filter(([key,ids])=>ids.has(tag)&&JSON.parse(key).every((p,h)=>r.pars[h]==null||r.pars[h]===p));
+   if(compatible.length===1){
+    shape=compatible[0][0];
+    pars=JSON.parse(shape);
+   }
+  }
+  if(shape&&layouts?.has(shape)){
+   const declared=layouts.get(shape);
+   if(!tag&&declared.size===1){const pair=[...declared.entries()][0];[tag,label]=pair;}
+  }
+  // Position identifies an uncertain scorecard for this rendering only.
+  // Its layout cannot be assumed to match another incomplete round.
+  const unclear=!shape||(!tag&&(layouts?.get(shape)?.size||0)>1);
+  const key=JSON.stringify([r.family,shape,tag,unclear?r.origin.index:null,unclear?r.origin.slot:null]);
+  if(!groups.has(key))groups.set(key,{key,name:r.name,place:r.place,size:r.size,holes:r.holes,pars,best:Array(r.size).fill(null),c:r.c,land:r.regionText,label,unclear});
+  const g=groups.get(key);
+  if(!g.land&&r.regionText)g.land=r.regionText;
+  r.scores.forEach((score,h)=>{
+   const previous=g.best[h];
+   if(score!=null&&(!previous||score<previous.score||score===previous.score&&r.origin.dateKey>previous.dateKey))g.best[h]={...r.origin,score};
+  });
+ }
+ const list=[...groups.values()].sort((a,b)=>byLocale(a.name,b.name)||b.size-a.size||byLocale(a.label,b.label)||a.key.localeCompare(b.key));
+ const counts=new Map(),seen=new Map(),landCache=new Map();
+ for(const g of list)counts.set(g.place,(counts.get(g.place)||0)+1);
+ for(const g of list){
+  g.total=part(g,0,g.size);
+  g.parOrBetter=g.best.reduce((n,h,i)=>n+Number(!!h&&g.pars[i]!=null&&h.score<=g.pars[i]),0);
+  g.recorded=g.best.filter(Boolean).length;
+  g.qualified=!g.unclear&&g.total.rel!=null;
+  g.showCountry=placeRegions.get(g.place).size>1;
+  if(!geoValid(g.land)){
+   if(!landCache.has(g.place))landCache.set(g.place,countryOf(g.c));
+   g.land=landCache.get(g.place);
+  }
+  const n=(seen.get(g.place)||0)+1;seen.set(g.place,n);
+  const type=g.size+' '+t('Loch','holes')+(g.holes[0]===10?' (10–18)':'');
+  const layout=g.unclear?t('Layout nicht eindeutig','Unconfirmed layout'):g.label||(counts.get(g.place)>1?t('Layout','Layout')+' '+n:'');
+  g.caption=[type,layout,g.total.par!=null?'Par '+g.total.par:''].filter(Boolean).join(' · ');
+  if(g.unclear)g.caption+=' · '+n;
+ }
+ return list;
+}
+function award(best,par){
+ if(!best)return t('Offen','No score');
+ if(best.score===1)return 'Hole-in-One';
+ if(par==null)return t('Par fehlt','Par missing');
+ const d=best.score-par;
+ return ({'-3':t('Albatros','Albatross'),'-2':'Eagle','-1':'Birdie','0':'Par','1':'Bogey','2':t('Doppelbogey','Double bogey'),'3':t('Triplebogey','Triple bogey')})[d]||delta(d);
+}
+const fmt=x=>x??'–';
+const titleFor=g=>g.name+' · '+g.caption+(g.showCountry&&g.land?' · '+countryDisplayName(g.land):'');
+const flagFor=g=>g.land?architectFlag(g.land):'';
+let selectedKey='',expandedHole=-1,rankingOpen=false;
+function showDream(){
+ const detail=$('statsDetailContent');
+ const list=collectDreamRounds(data.archive,data.profile?.id);
+ const chosen=list.find(g=>g.key===selectedKey)||list[0];
+ selectedKey=chosen?.key||'';
+ const ranked=list.filter(g=>g.qualified).sort((a,b)=>a.total.rel-b.total.rel||byLocale(a.name,b.name)||a.key.localeCompare(b.key));
+ const select=chosen?'<label>'+esc(t('Golfplatz und Layout wählen','Choose a course and layout'))+'<select id="dreamCourse">'+list.map((g,i)=>'<option value="'+i+'"'+(g===chosen?' selected':'')+'>'+esc(titleFor(g))+'</option>').join('')+'</select></label>':'';
+ const scoring=chosen?scoreContent(chosen):'<p class="dream-panel">'+esc(t('Für deine Traumrunde fehlen noch eigene archivierte Scorecards.','Save your own scorecards to the archive to build a dream round.'))+'</p>';
+ const ranking=ranked.length?'<ol>'+ranked.map(g=>'<li><button type="button" class="secondary" data-dream-rank="'+list.indexOf(g)+'">'+flagFor(g)+esc(titleFor(g))+' · <strong>'+delta(g.total.rel)+'</strong></button></li>').join('')+'</ol>':'<p>'+esc(t('Noch keine vollständige Traumrunde für die Rangliste.','No complete dream rounds to rank yet.'))+'</p>';
+ detail.dataset.stat='dream';
+ detail.innerHTML='<div id="dreamRound"><button type="button" id="dreamBack" class="secondary stat-back">'+esc(t('‹ Zurück zur Statistik','‹ Back to statistics'))+'</button><div class="stats-hero"><h2>🏆 '+esc(title())+'</h2><p>'+esc(t('Dein bestes Ergebnis je Bahn, aus deinen archivierten Runden kombiniert.','Your best score on each hole, combined from your archived rounds.'))+'</p></div>'+select+scoring+'<details class="dream-panel dream-ranking" id="dreamRanking"'+(rankingOpen?' open':'')+'><summary><strong>'+esc(t('Rangliste der Traumrunden','Dream Round rankings'))+'</strong></summary>'+ranking+'</details><p class="muted">'+esc(t('Die Traumrunde ist eine persönliche Eclectic Scorecard, kein offizielles Handicap und keine tatsächlich gespielte Runde.','Your Dream Round is a personal eclectic scorecard, not an official handicap or a round you actually played.'))+'</p></div>';
+ if($('statsDetailPage').hidden)show('statsDetailPage');
+ $('dreamBack').onclick=()=>{expandedHole=-1;show('stats');$('dreamRoundTile')?.focus();};
+ if($('dreamCourse'))$('dreamCourse').onchange=e=>choose(list[+e.target.value]);
+ $('dreamRanking').ontoggle=e=>{rankingOpen=e.target.open;};
+ for(const btn of detail.querySelectorAll('[data-dream-rank]'))btn.onclick=()=>choose(list[+btn.dataset.dreamRank]);
+ for(const btn of detail.querySelectorAll('[data-dream-hole]'))btn.onclick=()=>{
+  const h=+btn.dataset.dreamHole;
+  expandedHole=expandedHole===h?-1:h;
+  for(const toggle of detail.querySelectorAll('[data-dream-hole]')){
+   const open=+toggle.dataset.dreamHole===expandedHole;
+   toggle.setAttribute('aria-expanded',String(open));
+   const row=$(toggle.getAttribute('aria-controls'));
+   if(row)row.hidden=!open;
+  }
+ };
+ for(const btn of detail.querySelectorAll('[data-dream-origin]'))btn.onclick=()=>{
+  const best=chosen.best[+btn.dataset.dreamOrigin];
+  if(!best)return;
+  const parent=data.archive[best.index];
+  const original=best.slot?parent?.guests?.[best.slot-1]:parent;
+  if(original!==best.round){showDream();return;}
+  archiveReturn={stat:'dream'};
+  viewRound(best.index,original);
+ };
+}
+function choose(g){
+ if(!g)return;
+ expandedHole=-1;selectedKey=g.key;showDream();
+ $('dreamCourse')?.focus();
+}
+function scoreContent(g){
+ const metric=(a,b)=>'<div><small>'+esc(a)+'</small><strong>'+esc(b)+'</strong></div>';
+ const front=part(g,0,9),back=g.size===18?part(g,9,18):null;
+ const summary=(name,x,cl)=>'<tr class="'+cl+'"><th scope="row">'+esc(name)+'</th><td>'+fmt(x.par)+'</td><td>'+fmt(x.score)+'</td><td>'+delta(x.rel)+'</td></tr>';
+ const rows=g.best.map((best,h)=>{
+  const p=g.pars[h],style=best?.score===1?'dream-hio dream-win':best&&p!=null?best.score<p?'dream-win':best.score>p?'dream-over':'':'';
+  const source='dreamSource'+h;
+  const hole=best?'<button type="button" class="dream-hole-button" data-dream-hole="'+h+'" aria-controls="'+source+'" aria-expanded="'+String(expandedHole===h)+'" aria-label="'+esc(t('Bestresultat an Bahn ','Best score on hole ')+g.holes[h])+'">'+g.holes[h]+'</button>':String(g.holes[h]);
+  const more=best?'<tr id="'+source+'" class="dream-source"'+(expandedHole===h?'':' hidden')+'><td colspan="4">'+esc(t('Bestresultat vom ','Best score from ')+dateLabel(best.date))+'<br><button type="button" class="secondary" data-dream-origin="'+h+'">'+esc(t('Archivierte Scorecard ansehen','View archived scorecard'))+'</button></td></tr>':'';
+  return '<tr><th scope="row">'+hole+'</th><td>'+fmt(p)+'</td><td class="'+style+'">'+fmt(best?.score)+'</td><td class="'+style+'">'+esc(award(best,p))+'</td></tr>'+more+
+   (g.size===18&&h===8?summary('Front 9',front,'dream-summary'):g.size===18&&h===17?summary('Back 9',back,'dream-summary'):'');
+ }).join('');
+ const challenges=g.best.flatMap((h,i)=>{
+  const p=g.pars[i];
+  if(h&&p!=null&&h.score<=p)return [];
+  return ['<li>'+esc(t('Bahn ','Hole ')+g.holes[i]+' · '+(!h?t('kein Ergebnis','no score'):p==null?t('Par nicht bekannt','par unavailable'):t('bisher ','best so far ')+h.score+' ('+award(h,p)+')'))+'</li>'];
+ }).join('');
+ const progress=g.parOrBetter+' / '+g.size+' '+t('Bahnen Par oder besser','holes at par or better');
+ return '<section class="dream-panel"><h3>'+flagFor(g)+esc(g.name)+'</h3><p class="muted">'+esc(g.caption+(g.land?' · '+countryDisplayName(g.land):''))+'</p><div class="dream-metrics">'+
+  metric(t('Platz-Par','Course par'),fmt(g.total.par))+metric(t('Gesamtschläge','Total strokes'),fmt(g.total.score))+metric(t('Über / unter Par','Over / under par'),delta(g.total.rel))+metric(t('Bahnen erfasst','Holes recorded'),g.recorded+' / '+g.size)+'</div>'+
+  '<p id="dreamProgressLabel"><strong>'+esc(progress)+'</strong></p><progress class="dream-progress" aria-labelledby="dreamProgressLabel" max="'+g.size+'" value="'+g.parOrBetter+'"></progress>'+
+  (g.unclear?'<p class="muted">'+esc(t('Dieses Layout ist nicht eindeutig und wird nicht gewertet.','This layout could not be confirmed and is not ranked.'))+'</p>':'')+
+  '<table aria-label="'+esc(title())+'"><colgroup><col><col><col><col></colgroup><thead><tr><th scope="col">'+esc(t('Bahn','Hole'))+'</th><th scope="col">Par</th><th scope="col">'+esc(t('Bestwert','Best'))+'</th><th scope="col">'+esc(t('Ergebnis','Result'))+'</th></tr></thead><tbody>'+rows+'</tbody><tfoot>'+summary(t('Gesamt','Total'),g.total,'')+'</tfoot></table></section>'+
+  '<section class="dream-panel"><h3>'+esc(t('Deine nächste Herausforderung','Your next challenge'))+'</h3>'+(challenges?'<ul class="dream-challenges">'+challenges+'</ul>':'<p>'+esc(t('Alle Bahnen schon Par oder besser gespielt.','You have played every hole at par or better.'))+'</p>')+'</section>';
+}
+function addTile(){
+ const grid=document.querySelector('#stats-performance .stat-grid');
+ if(!grid||$('dreamRoundTile'))return;
+ const b=document.createElement('button');b.type='button';b.className='stat-tile';b.id='dreamRoundTile';b.dataset.stat='dream';
+ b.setAttribute('aria-controls','statsDetailContent');
+ b.innerHTML='<span class="stat-top"><span aria-hidden="true">🏆</span></span><span class="stat-bottom">'+esc(title())+'<span aria-hidden="true">›</span></span>';
+ b.onclick=()=>{rankingOpen=false;showDream();};
+ grid.append(b);
+}
+const priorStatistics=statistics;
+statistics=function(){priorStatistics();addTile();};
+addTile();
+})();
+</script>
