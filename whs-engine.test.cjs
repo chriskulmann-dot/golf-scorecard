@@ -151,3 +151,84 @@ test('tee alias avoids cross-category, rating, layout, score, and distinct ID co
  assert.equal(W.build([a,unknown],'own').duplicates.length,0);
  assert.equal(W.build([a,garmin(),{...a,dgvRound:{id:'dgv-2'}}],'own').state.count,2);
 });
+test('each handicap category has its own last 20 and initial table, without archive writes',()=>{
+ const scores=n=>Array(18).fill(n);
+ const qualifying=Array.from({length:22},(_,i)=>archived(scores(i<2?6:5),i+1,tee(),{roundType:i===21?'rpr':'tournament'}));
+ const casual=Array.from({length:4},(_,i)=>archived(scores(6),i+40,tee(),{roundType:'casual'}));
+ const unknown=archived(scores(5),45);
+ const invalid=archived(scores(5),46,tee(18,{cr:null}),{roundType:'casual',ph:18});
+ const guest=archived(scores(4),48,tee(),{roundType:'casual',ownerId:'not-own'});
+ const input=[...qualifying,...casual,unknown,invalid,guest],snapshot=JSON.stringify(input);
+ const bundle=W.build(input,'own'),groups=W.handicapCategories(bundle);
+ assert.equal(groups.all.state,bundle.state);
+ assert.equal(groups.all.rounds.length,28);
+ assert.equal(groups.all.state.count,27);
+ assert.equal(groups.qualifying.rounds.length,22);
+ assert.equal(groups.qualifying.state.count,22);
+ assert.equal(groups.qualifying.state.window[0].date,date(3));
+ assert.equal(groups.qualifying.state.used.length,8);
+ assert.equal(groups.qualifying.state.hi,18);
+ assert.equal(groups.nonqualifying.rounds.length,6);
+ assert.equal(groups.nonqualifying.state.count,5);
+ assert.equal(groups.nonqualifying.state.used.length,1);
+ assert.equal(groups.nonqualifying.state.hi,18);
+ assert.equal(groups.nonqualifying.rounds.at(-1).result.reason,'rating');
+ assert.equal(groups.nonqualifying.rounds.at(-1).result.netPoints,36);
+ assert.equal(JSON.stringify(input),snapshot);
+ const next=W.handicapCategories(W.build(input.filter(r=>r!==casual[0]).map(r=>r===unknown?{...r,roundType:'rpr'}:r),'own'));
+ assert.equal(next.qualifying.rounds.length,23);
+ assert.equal(next.nonqualifying.state.count,3);
+ assert.equal(W.handicapCategories(W.build([],null)).all.state.hi,null);
+});
+test('category uses explicit DGV evidence, includes RPR, and does not guess from an importer label',()=>{
+ const s=Array(18).fill(5),make=(i,dgvRound,roundType='tournament')=>archived(s,i,tee(),{dgvRound,roundType});
+ const a=make(1,{id:'a',handicapRelevant:true}),b=make(2,{id:'b',handicapRelevant:false});
+ const c=make(3,{id:'c',dgvFormatCode:'RPR'}),d=make(4,{id:'d',dgvFormatCode:'E'});
+ const clone=archived(s,1,tee(),{roundType:'casual',garminId:'garmin-a'});
+ const other=archived(s,5,tee(),{roundType:'tournament',garminId:'g2'});
+ const conflict=archived(s,5,tee(),{roundType:'casual'});
+ const bundle=W.build([a,b,c,d,clone,other,conflict],'own'),g=W.handicapCategories(bundle);
+ assert.equal(bundle.duplicates.length,2);
+ assert.deepEqual(g.qualifying.rounds.map(x=>x.r.dgvRound.id),['a','c']);
+ assert.deepEqual(g.nonqualifying.rounds.map(x=>x.date),[date(2),date(4),date(5)]);
+ assert.equal(g.nonqualifying.rounds.length+g.qualifying.rounds.length,g.all.rounds.length);
+ assert.deepEqual(g.all.rounds.filter(x=>x.roundCategory==='unknown').map(x=>x.date),[date(4),date(5)]);
+});
+test('archive net points use playing allowance and trust only unchanged DGV points',()=>{
+ const a=archived(Array(18).fill(5),1,tee(),{ph:18});
+ assert.equal(W.scorecard(a).netPoints,36);
+ assert.equal(W.scorecard({...a,ph:0}).netPoints,18);
+ assert.equal(W.scorecard({...a,ph:null}).netPoints,null);
+ assert.equal(W.scorecard({...a,scores:[null,...a.scores.slice(1)]}).netPoints,null);
+ const d={id:'import',playingHandicap:18,scorecardTotals:{stablefordNet:34},holes:a.scores.map((strokes,i)=>({number:i+1,strokes,par:4,strokeIndex:i+1}))};
+ assert.equal(W.scorecard({...a,dgvRound:d}).netPoints,34);
+ const edited={...a,scores:[4,...a.scores.slice(1)],dgvRound:d};
+ assert.equal(W.scorecard(edited).netPoints,37);
+ const nine=archived(Array(9).fill(5),2,tee(9),{holeCount:9,ph:9});
+ assert.equal(W.scorecard(nine).netPoints,18);
+});
+test('only corroborated unchanged historical DGV nine-hole cards retain their published SD and nine-hole gross',()=>{
+ const c=tee(9,{cr:36.1,slope:128}),scores=[6,7,6,4,6,7,5,6,6];
+ const d={id:'historic-test',date:'2023-07-01',tee:'Yellow',holeCount:9,handicapRelevant:true,handicapIndex:22.1,
+   courseRating:36.1,slope:128,scoreDifferential:27.2,handicapRecordAdjustedGross:103,
+   scorecardTotals:{adjustedGross:54},
+   holes:scores.map((strokes,i)=>({number:i+1,strokes,par:4,strokeIndex:i+1}))};
+ const a=archived(scores,1,c,{date:d.date,holeCount:9,hcp:22.1,dgvRound:d});
+ const v=W.scorecard(a);
+ assert.equal(v.sd,27.2);assert.equal(v.gbe,54);assert.equal(v.historicalDgvSD,true);assert.equal(v.pccAssumed,false);
+ assert.equal(W.handicapCategories(W.build([a],'own')).qualifying.state.window[0].sd,27.2);
+ for(const changed of [
+  {...a,scores:[7,...a.scores.slice(1)]},
+  {...a,date:'2023-07-02'},
+  {...a,hcp:24},
+  {...a,c:{...c,tee:'Blau'}},
+  {...a,c:{...c,cr:36.2}},
+  {...a,dgvRound:{...d,scoreDifferential:25.2}},
+  {...a,dgvRound:{...d,handicapRecordAdjustedGross:null}},
+  {...a,dgvRound:{...d,handicapRelevant:false}},
+  {...a,date:'2024-04-01',dgvRound:{...d,date:'2024-04-01'}}
+ ]){
+  const r=W.scorecard(changed);assert.notEqual(r.historicalDgvSD,true);assert.equal(r.pccAssumed,true);
+ }
+ assert.equal(a.dgvRound.scoreDifferential,27.2);
+});

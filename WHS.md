@@ -53,8 +53,14 @@ No official verification, PCC calculation from field results, DGV 26.5
 increase brake or server limitation above SD 56, committee/penalty
 adjustments, or reconstructing unknown dates or ratings. Suitable private
 rounds count in Golfbag even if not eligible/registered with a federation.
-A historic 9-hole score is recalculated with the current published method,
-not the rule in force when it was originally posted. No rating is derived
+An unchanged, qualifying DGV nine-hole card dated before 1 April 2024
+retains its originally published differential if the nine-hole adjusted
+gross and the imported, extended Handicap History Sheet adjusted gross
+corroborate the unadjusted differential under the historical DGV formula.
+Only that corroborated raw value enters the existing exceptional-score
+logic; a differential that already includes an adjustment is not reused.
+If the card was edited or the old value is not corroborated, the current
+published method still applies. No rating is derived
 by halving a full-course CR. 10–17 holes need expected-score data and are
 not filled in. A missing playing-day index can prevent a nine-hole result
 or an ESR calculation. DGV PDFs without scorecards remain history only.
@@ -83,3 +89,24 @@ unestablished-index flag uses par + 5 even if a friendly handicap was entered
 for the game. A rated complete 18-hole card can then yield an SD without an
 established index; a nine-hole score still needs an index for the DGV
 extension. Unknown player status is never silently treated as unestablished.
+
+## Handicap by round type
+The All rounds tile contains all unique personal scorecards, including
+unclassified and incomplete cards. The other tiles use the saved round
+classification (qualifying, including registered RPR, or non-qualifying).
+An explicit DGV eligibility flag takes precedence, and DGV RPR is qualifying
+unless expressly marked otherwise. A DGV import with no explicit evidence is
+not classified by its importer-generated tournament label. Conflicting flags
+at the same evidence level stay unclassified. For the personal comparison,
+all rounds not identified as qualifying, including unclassified rounds, also
+appear under Non-handicap-qualifying rounds without changing archive labels.
+Each category applies the same
+WHS window, selection, adjustments and caps independently to its own eligible
+rounds, with the same archive-derived playing-day inputs. The main chart,
+last-20 view and simulator still use All rounds. No data migration is needed.
+
+Net Stableford uses an unchanged recorded DGV total where available, otherwise
+the stored playing handicap and complete per-hole scores and allocation. The
+playing handicap is distinct from the Course Handicap used to cap adjusted
+gross. Unknown metrics are not filled from partial rounds or from today's
+handicap.

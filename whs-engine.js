@@ -25,18 +25,22 @@ const date=v=>{
   return Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===s?s:'';
 };
 const score=v=>v==='X'?'X':int(number(v))>=1&&number(v)<=99?number(v):null;
-function rating(c={},holes=18,offset=0,requireSI=true){
-  if(holes!==9&&holes!==18)return null;
-  if(!Array.isArray(c.pars))return null;
+function holeLayout(c={},holes=18,offset=0){
+  if((holes!==9&&holes!==18)||!Array.isArray(c.pars))return null;
   const pars=c.pars.slice(c.pars.length===holes?0:offset,(c.pars.length===holes?0:offset)+holes).map(number);
+  if(pars.length!==holes||pars.some(p=>!Number.isInteger(p)||p<3||p>6))return null;
   const idx=Array.isArray(c.idx)?c.idx:[];
   const ranks=idx.slice(idx.length===holes?0:offset,(idx.length===holes?0:offset)+holes).map(number);
   const ranksValid=ranks.length===holes&&new Set(ranks).size===holes&&ranks.every(i=>Number.isInteger(i)&&i>=1&&i<=18);
-  const cr=number(c.cr),slope=number(c.slope);
-  if(pars.length!==holes||pars.some(p=>!Number.isInteger(p)||p<3||p>6)||(requireSI&&!ranksValid)||cr==null||
-     (holes===9?(cr<20||cr>=50):(cr<50||cr>100))||!Number.isInteger(slope)||slope<55||slope>155)return null;
   const order=[...ranks].sort((a,b)=>a-b);
-  return {holes,cr,slope,par:sum(pars),pars,si:ranksValid?ranks.map(r=>order.indexOf(r)+1):null};
+  return {holes,par:sum(pars),pars,si:ranksValid?ranks.map(r=>order.indexOf(r)+1):null};
+}
+function rating(c={},holes=18,offset=0,requireSI=true){
+  const layout=holeLayout(c,holes,offset),cr=number(c.cr),slope=number(c.slope);
+  if(!layout||(requireSI&&!layout.si)||cr==null||(holes===9?(cr<20||cr>=50):(cr<50||cr>100))||
+     !Number.isInteger(slope)||slope<55||slope>155)return null;
+  // Keep the property order used by the course selector's rating signature.
+  return {holes,cr,slope,par:layout.par,pars:layout.pars,si:layout.si};
 }
 function courseHandicap(hi,tee){
   return hi==null?null:round((tee.holes===9?round(hi/2):hi)*tee.slope/113+tee.cr-tee.par,0);
@@ -120,18 +124,24 @@ function parts(r){
 }
 function scorecard(r,priorHI=null){
   const {d,c,n,offset,scores}=parts(r),day=date(r.date);
-  const blanks={date:day,n,scores,count:0,shots:0,x:0,gross:null,gbe:null,partial:null,sd:null,raw:null};
+  const blanks={date:day,n,scores,count:0,shots:0,x:0,gross:null,gbe:null,partial:null,sd:null,raw:null,netPoints:null,netImported:false};
   if(n!==9&&n!==18)return {...blanks,reason:'holes'};
   const noHI=r.noEstablishedHandicap===true;
   const tee=rating(c,n,offset,!noHI);
   const ownHI=noHI?null:index(r.hcp)??index(d.handicapIndex),playHI=noHI?null:ownHI??priorHI;
-  const sameDGV=!noHI&&tee&&d.id&&number(d.courseRating)===tee.cr&&number(d.slope)===tee.slope&&d.holes?.length===n&&
-    Array.from({length:n},(_,i)=>d.holes.find(h=>h.number===i+offset+1)).every((h,i)=>h&&tee.pars[i]===number(h.par)&&number(c.idx?.[(c.idx.length===n?0:offset)+i])===number(h.strokeIndex)&&
+  const layout=holeLayout(c,n,offset);
+  const sameHoles=layout?.si&&d.id&&d.holes?.length===n&&
+    Array.from({length:n},(_,i)=>d.holes.find(h=>h.number===i+offset+1)).every((h,i)=>h&&layout.pars[i]===number(h.par)&&number(c.idx?.[(c.idx.length===n?0:offset)+i])===number(h.strokeIndex)&&
       scores[i]===score(h.strokes??(h.scoreStatus==='picked_up_or_struck'?'X':null)));
+  const sameDGV=!noHI&&tee&&sameHoles&&number(d.courseRating)===tee.cr&&number(d.slope)===tee.slope;
   const registeredCH=sameDGV?int(number(d.courseHandicap)):null;
   const ch=noHI||!tee?null:registeredCH??courseHandicap(playHI,tee);
   const recorded=scores.filter(s=>s!=null),count=recorded.length,shots=sum(recorded.filter(s=>typeof s==='number')),x=recorded.filter(s=>s==='X').length;
   const gross=count===n&&x===0?shots:null;
+  const recordedPH=int(number(r.ph)),dgvPH=int(number(d.playingHandicap)),ph=recordedPH??(sameHoles?dgvPH:null);
+  const sourceNet=int(number(d.scorecardTotals?.stablefordNet));
+  const netImported=Boolean(sameHoles&&sourceNet!=null&&sourceNet>=0&&(recordedPH==null||recordedPH===dgvPH));
+  const netPoints=netImported?sourceNet:count===n&&layout?.si&&ph!=null&&Math.abs(ph)<=100?planCard(layout,ph,scores).pts:null;
   // The first-score maximum uses par alone. Do not invent ratings, SI
   // or a starting index when they are absent from the scorecard.
   const pars=Array.from({length:n},(_,i)=>number(c.pars?.[(c.pars?.length===n?0:offset)+i]));
@@ -148,8 +158,21 @@ function scorecard(r,priorHI=null){
   const validPcc=[-1,0,1,2,3],knownPcc=number(r.pcc??d.pcc),pcc=validPcc.includes(knownPcc)?knownPcc:0;
   const p9=number(r.pcc9??d.pcc9),pcc9=n===9&&[-.5,0,.5,1,1.5].includes(p9)?p9:null;
   const reason=!tee?'rating':gbe==null?(count<n?'scores':'hi'):n===9&&playHI==null?'hi':null;
-  const result=reason?null:differential(gbe,tee,playHI,pcc,pcc9);
-  return {...blanks,...result,tee,playHI,ch,gross,gbe,partial,importedGBE,pcc,pcc9,pccAssumed:pcc9==null&&!validPcc.includes(knownPcc),
+  // Before April 2024 the DGV had already extended these nines under
+  // different rules. Retain its archived SD only for a matching source
+  // card and corroborated raw value, not an already adjusted SD.
+  let historicalDgvSD=false,result=reason?null:differential(gbe,tee,playHI,pcc,pcc9);
+  if(result&&n===9&&sameDGV&&day&&day<'2024-04-01'&&date(d.date)===day&&
+     officialRoundCategory(r)==='qualifying'&&ownHI===index(d.handicapIndex)&&
+     teeKey(d.tee)&&teeKey(c.tee)===teeKey(d.tee)){
+    const sd=number(d.scoreDifferential),extended=int(number(d.handicapRecordAdjustedGross));
+    const sourceNine=int(number(d.scorecardTotals?.adjustedGross));
+    if(sd!=null&&extended!=null&&sourceNine!=null&&sourceNine>=9&&extended>=sourceNine+9&&extended<=300){
+      const raw=(extended-2*tee.cr-(pcc9??pcc/2))*113/tee.slope;
+      if(sd===round(raw)){result={raw,sd};historicalDgvSD=true;gbe=sourceNine;importedGBE=true;}
+    }
+  }
+  return {...blanks,...result,tee,playHI,ch,gross,gbe,partial,importedGBE,netPoints,netImported,pcc,pcc9,historicalDgvSD,pccAssumed:!historicalDgvSD&&pcc9==null&&!validPcc.includes(knownPcc),
     fromHistory:!noHI&&ownHI==null&&priorHI!=null,nine:n===9,noHI,count,shots,x,reason,
     gbeReason:base?null:noHI?'par':!tee?'rating':'hi'};
 }
@@ -199,12 +222,29 @@ function comparable(a,b){
   }
   return seen>=Math.min(a.n,7);
 }
+function officialRoundCategory(r){
+  const d=r.dgvRound;
+  if(d?.handicapRelevant===false)return 'nonqualifying';
+  if(d?.handicapRelevant===true||String(d?.dgvFormatCode??'').toUpperCase()==='RPR')return 'qualifying';
+  return null;
+}
+function localRoundCategory(r){
+  // An unknown DGV import can have a legacy auto-filled tournament tag.
+  if(r.dgvRound)return null;
+  return ['rpr','tournament'].includes(r.roundType)?'qualifying':r.roundType==='casual'?'nonqualifying':null;
+}
+function groupRoundCategory(group){
+  const official=new Set(group.map(x=>officialRoundCategory(x.r)).filter(Boolean));
+  const evidence=official.size?official:new Set(group.map(x=>localRoundCategory(x.r)).filter(Boolean));
+  return evidence.size===1?[...evidence][0]:'unknown';
+}
 function build(archive,owner,lookup=()=>null,clubKey=keyText){
   const records=[];
-  if(!owner)return {state:empty(),rejected:[],duplicates:[],rated:[]};
+  if(!owner)return {state:empty(),rejected:[],duplicates:[],rated:[],rounds:[]};
   for(const [i,parent] of archive.entries())for(const [slot,r] of [parent,...(parent?.guests||[])].entries()){
     if(!r?.c||r.ownerId!==owner||!Array.isArray(r.scores))continue;
-    const {c,n,offset,scores}=parts(r),d=date(r.date),result=validate(r,d?lookup(d,r):null);
+    const {c,n,offset,scores}=parts(r),d=date(r.date),measurement=scorecard(r,d?lookup(d,r):null);
+    const result=d?measurement:{...measurement,reason:'date'};
     const tee=rating(c,n,offset);
     const identity=teeIdentity(c.tee);
     records.push({...identity,r,i,slot,key:i+':'+slot,date:d,club:clubKey(c.name),t:teeKey(c.tee),tee,n,offset,scores,result});
@@ -230,14 +270,29 @@ function build(archive,owner,lookup=()=>null,clubKey=keyText){
   const order=(a,b)=>a.date.localeCompare(b.date)||(number(a.r.dgvRound?.roundNumber)??0)-(number(b.r.dgvRound?.roundNumber)??0)||b.i-a.i||a.slot-b.slot;
   const chosen=groups.map(g=>{
     g.sort((a,b)=>Number(!!a.result.reason)-Number(!!b.result.reason)||Number(!!b.r.dgvRound?.id)-Number(!!a.r.dgvRound?.id)||Number(a.result.pccAssumed)-Number(b.result.pccAssumed)||Number(a.result.importedGBE)-Number(b.result.importedGBE)||order(a,b));
-    duplicates.push(...g.slice(1));return g[0];
+    duplicates.push(...g.slice(1));return {...g[0],roundCategory:groupRoundCategory(g)};
   }).sort(order);
   for(const x of chosen){
     if(x.tee)rated.push(x);
     if(x.result.reason){rejected.push(x);continue;}
     state=append(state,{...x,...x.result});
   }
-  return {state,rejected,duplicates,rated};
+  return {state,rejected,duplicates,rated,rounds:chosen};
+}
+function handicapCategories(bundle){
+  const groups={
+    all:{state:bundle.state,rounds:bundle.rounds},
+    qualifying:{state:empty(),rounds:[]},
+    nonqualifying:{state:empty(),rounds:[]}
+  };
+  for(const x of bundle.rounds){
+    // The personal non-qualifying view is the complement of known
+    // qualifying rounds. Keep unknown source metadata unchanged.
+    const group=x.roundCategory==='qualifying'?groups.qualifying:groups.nonqualifying;
+    group.rounds.push(x);
+    if(!x.result.reason)group.state=append(group.state,{...x,...x.result});
+  }
+  return groups;
 }
 function simulate(state,tee,gbe,playHI,onDate,history=false){
   const ch=courseHandicap(playHI,tee);
@@ -254,5 +309,5 @@ function threshold(state,tee,playHI,onDate,accept){
   }
   return null;
 }
-return {number,index,date,round,score,rating,courseHandicap,strokes,ceilings,expectedNine,differential,planCard,stablefordRange,adjustedFromPoints,olderTable,capIndex,empty,append,parts,scorecard,validate,build,simulate,threshold,sum,teeKey};
+return {number,index,date,round,score,rating,courseHandicap,strokes,ceilings,expectedNine,differential,planCard,stablefordRange,adjustedFromPoints,olderTable,capIndex,empty,append,parts,scorecard,validate,build,handicapCategories,simulate,threshold,sum,teeKey};
 });
