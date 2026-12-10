@@ -45,6 +45,31 @@ function strokes(ch,si,n){
 function ceilings(tee,ch){
   return tee.pars.map((p,i)=>ch==null?p+5:Math.min(ch>54&&tee.holes===18?p+5:Infinity,p+2+strokes(ch,tee.si[i],tee.holes)));
 }
+// Stableford allocation uses the Course Handicap in this simulated round.
+function planCard(tee,ch,values){
+  const caps=ceilings(tee,ch);
+  const rows=tee.pars.map((par,i)=>{
+    const strokesGiven=strokes(ch,tee.si[i],tee.holes);
+    const netPar=par+strokesGiven,base=netPar+2,gross=score(values?.[i]);
+    const pts=gross==null?null:gross==='X'?0:Math.max(0,base-gross);
+    const adjusted=gross==null?null:gross==='X'?caps[i]:Math.min(gross,caps[i]);
+    return {par,strokesGiven,netPar,base,cap:caps[i],gross,pts,adjusted};
+  });
+  const filled=rows.filter(r=>r.gross!=null).length;
+  return {rows,filled,pts:sum(rows.map(r=>r.pts??0)),adjusted:filled===tee.holes?sum(rows.map(r=>r.adjusted)):null};
+}
+function stablefordRange(tee,ch){
+  const {rows}=planCard(tee,ch,[]);
+  // A special per-hole cap or nonpositive scoring allowance can break the
+  // one-to-one equivalence. In this case only a hole-by-hole score is safe.
+  if(rows.some(r=>r.base!==r.cap||r.cap<1||r.cap>99))return null;
+  const zero=sum(rows.map(r=>r.base));
+  return {zero,max:zero-tee.holes};
+}
+function adjustedFromPoints(tee,ch,points){
+  const range=stablefordRange(tee,ch);
+  return range&&Number.isInteger(points)&&points>=0&&points<=range.max?range.zero-points:null;
+}
 const expectedNine=hi=>(hi*1.04+2.4)/2;
 function differential(gbe,tee,hi,pcc=0,pccNine=null){
   if(tee.holes===9&&hi==null)return null;
@@ -196,5 +221,5 @@ function threshold(state,tee,playHI,onDate,accept){
   }
   return null;
 }
-return {number,index,date,round,score,rating,courseHandicap,strokes,ceilings,expectedNine,differential,olderTable,capIndex,empty,append,parts,validate,build,simulate,threshold,sum,teeKey};
+return {number,index,date,round,score,rating,courseHandicap,strokes,ceilings,expectedNine,differential,planCard,stablefordRange,adjustedFromPoints,olderTable,capIndex,empty,append,parts,validate,build,simulate,threshold,sum,teeKey};
 });

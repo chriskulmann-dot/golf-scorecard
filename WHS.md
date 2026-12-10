@@ -61,3 +61,12 @@ Archive edits affect the personal calculation, not the official import.
 Locally available history can be shorter than the official 365-day series.
 
 Run the automated calculation tests with `node --test whs-engine.test.cjs`.
+
+The practice scorecard applies the simulated Course Handicap per hole and
+shows provisional net Stableford points for the holes entered. Only a complete
+card (including explicit pickups) is projected. Filling unscored holes at net
+par is an explicit action. For a standard net-double-bogey cap, the adjusted
+gross equals the sum of the per-hole caps minus total net points. The quick
+total-points mode is disabled where special caps break this equivalence; the
+hole-by-hole mode still applies the proper cap. Practice inputs are held in
+memory only; no archive, active round, or backup field is changed.

@@ -72,3 +72,21 @@ test('simulation is a rebuild of the next window, no mutation, bound is exact',(
   const next=W.simulate(s,t,bound+1,s.hi,date(21));assert.ok(!next||next.hi>=s.hi);
   assert.equal(W.simulate(s,t,200,s.hi,date(21)),null);
 });
+test('practice card: live partial points, no projection until complete, picked-up maps to zero',()=>{
+ const t=W.rating(tee());const r=W.planCard(t,18,[4,5,9,'X']);
+ assert.equal(r.filled,4);assert.equal(r.pts,5);assert.equal(r.adjusted,null);
+ assert.deepEqual(r.rows.slice(0,5).map(x=>x.pts),[3,2,0,0,null]);
+ const full=W.planCard(t,18,Array(18).fill(5));
+ assert.equal(full.pts,36);assert.equal(full.adjusted,90);
+ assert.equal(W.adjustedFromPoints(t,18,36),full.adjusted);
+});
+test('practice nine, plus allocation and limits of total point conversion',()=>{
+ const t=W.rating(tee(9),9);
+ const nine=W.planCard(t,-1,Array(9).fill(4));
+ assert.equal(nine.pts,17);assert.equal(nine.rows[8].strokesGiven,-1);
+ assert.equal(W.adjustedFromPoints(t,-1,17),36);
+ assert.equal(W.adjustedFromPoints(t,-1,1000),null);
+ const t18=W.rating(tee());
+ assert.equal(W.stablefordRange(t18,56),null);
+ assert.equal(W.adjustedFromPoints(t18,56,36),null);
+});

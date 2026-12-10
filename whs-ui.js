@@ -83,58 +83,141 @@ function teeCatalog(rated,selected){
   return [...by.values()].sort((a,b)=>a.name.localeCompare(b.name)||String(a.tee).localeCompare(String(b.tee))||b.rating.holes-a.rating.holes||a.rating.cr-b.rating.cr);
 }
 const opt=(value,label)=>'<option value="'+safe(value)+'">'+safe(label)+'</option>';
-let picked={course:'',tee:'',holes:'18',gross:''}, linked=null;
+let picked={course:'',tee:'',holes:'18'}, linked=null, mode='card';
+const drafts=new Map();
 function simulator(bundle){
   const {state,official:o,manual}=bundle,tees=teeCatalog(bundle.rated,linked?.course);
-  const holes=$('whHoles'),courses=$('whCourse'),choices=$('whTee'),gross=$('whGross'),goal=$('whGoal'),out=$('whForecast');
+  const holes=$('whHoles'),courses=$('whCourse'),choices=$('whTee'),gross=$('whGross'),net=$('whNetPoints'),goal=$('whGoal'),out=$('whForecast'),selection=$('whInputMode');
   const lookupCurrentHcp=()=>state.hi??o.at(-1)?.hi??manual.find(x=>x.date<=hToday())?.hi??W.index(data.profile?.hcp);
   const current=linked?.hi??lookupCurrentHcp(),now=hToday();
+  let active=null,draft=null,projection=null;
+  let thresholdKey='',bound=null,targetScore=null;
   if(linked?.pending){
     const c=linked.course,n=c.pars?.length===9||W.number(c.holeCount)===9?9:18;
     const rating=W.rating(c,n);
     const exact=rating&&tees.find(x=>x.key===geoKey(c.name)&&W.teeKey(x.tee)===W.teeKey(c.tee)&&JSON.stringify(x.rating)===JSON.stringify(rating));
-    if(exact)picked={course:exact.key,tee:exact.variant,holes:String(n),gross:''};
+    if(exact)picked={course:exact.key,tee:exact.variant,holes:String(n)};
+    mode='card';
     linked.pending=false;
   }
   function update(){
-    const v=tees.find(c=>c.variant===choices.value),rating=v?.rating,raw=gross.value.trim();
-    const target=readGoal();
-    picked={holes:holes.value,course:courses.value,tee:choices.value,gross:gross.value};
+    const rating=active?.rating,range=projection?.range,ch=projection?.ch,target=readGoal();
     const gap=target!=null&&state.hi!=null?Math.max(0,W.round(state.hi-target)):null;
     $('whGoalGap').textContent=target==null?L('Kein Ziel gespeichert.','No target set.'):
       gap==null?L('Abstand noch nicht berechenbar.','Not enough data to calculate a gap.'):
       gap===0?L('Du hast dein Ziel erreicht.','You have reached your target.'):L('Abstand zum Ziel: ','Gap to target: ')+decimal(gap);
-    if(!rating){out.textContent=L('Keine passenden Abschläge mit vollständigem Rating. Für 9 Loch wird ein separates 9-Loch-Rating benötigt.','No tees with a complete rating for this choice. Nine holes require a separate nine-hole rating.');return;}
-    if(current==null){out.textContent=L('Für die Simulation fehlt ein Handicap als Ausgangswert. Eine geeignete archivierte Runde oder ein datierter Handicap-Eintrag hilft.','The simulator needs a starting handicap. Add an eligible archived round or a dated handicap entry.');return;}
-    const result=W.simulate(state,rating,W.number(raw),current,now);
-    const bound=W.threshold(state,rating,current,now,hi=>state.hi!=null&&hi<state.hi);
-    const targetScore=target==null?null:W.threshold(state,rating,current,now,hi=>hi<=target);
-    const ch=W.courseHandicap(current,rating),limit=W.sum(W.ceilings(rating,ch));
+    const quick=$('whSimQuick');quick.hidden=!rating||current==null;
+    if(!rating||current==null){
+      out.textContent=!rating?L('Keine passenden Abschläge mit vollständigem Rating. Für 9 Loch brauchst du ein separates 9-Loch-Rating.','No tees with a complete rating for this choice. Nine holes require a separate nine-hole rating.'):
+        L('Für die Simulation fehlt ein Handicap als Ausgangswert. Eine geeignete archivierte Runde oder ein datierter Handicap-Eintrag hilft.','The simulator needs a starting handicap. Add an eligible archived round or a dated handicap entry.');
+      return;
+    }
+    const card=mode==='card'?W.planCard(rating,ch,draft.holes):null;
+    const nets=mode==='net'?W.number(net.value):null;
+    const entered=mode==='card'?card.adjusted:mode==='net'?W.adjustedFromPoints(rating,ch,nets):W.number(gross.value);
+    const points=card?.pts??(mode==='net'&&entered!=null?nets:mode==='gross'&&range&&Number.isInteger(entered)&&entered>=rating.holes&&entered<=range.zero?range.zero-entered:null);
+    const result=W.simulate(state,rating,entered,current,now);
+    const complete=card?card.filled===rating.holes:!!result;
+    if(card){
+      $('whCardProgress').textContent=card.filled+'/'+rating.holes+' '+L('Bahnen ausgefüllt','holes filled');
+      for(const [i,row] of card.rows.entries()){
+        $('whHolePts'+i).textContent=row.pts??'–';
+        $('whPick'+i).setAttribute('aria-pressed',String(row.gross==='X'));
+        $('whShot'+i).placeholder=row.gross==='X'?'X':'–';
+      }
+    }
+    $('whQuickPoints').textContent=points==null?'–':String(points)+(card&&!complete?' · '+card.filled+'/'+rating.holes:'');
+    $('whQuickIndex').textContent=result?hc(result.hi):'–';
+    const limit=W.sum(W.ceilings(rating,ch));
+    const cacheKey=active.variant+'|'+target;
+    if(cacheKey!==thresholdKey){
+      bound=W.threshold(state,rating,current,now,hi=>state.hi!=null&&hi<state.hi);
+      targetScore=target==null?null:W.threshold(state,rating,current,now,hi=>hi<=target);
+      thresholdKey=cacheKey;
+    }
     const oldest=state.window.length===20?state.window[0]:null;
     let future=null;
     if(target!=null&&result){
       let model=state;
       for(let k=0;k<3;k++){
-        const r=W.simulate(model,rating,W.number(raw),model.hi??current,now,true);
+        // A what-if series repeats the same gross target; each new round
+        // uses the new index and the full recomputed scoring window.
+        const r=W.simulate(model,rating,entered,model.hi??current,now,true);
         if(!r){model=null;break;}model=r;
       }
       future=model?.hi??null;
     }
+    const missing=card&&!complete?L('Trage alle Bahnen ein oder fülle den Rest ausdrücklich mit Netto-Par. Bis dahin gibt es noch kein neues Handicap.','Enter each hole or explicitly fill the rest with net par. A new handicap is shown only once all holes are filled.'):
+      mode==='net'&&net.value!==''&&!result?L('Gib ganze Netto-Punkte ein: ','Enter whole net points: ')+'0–'+(range?.max??'–'):
+      mode==='gross'&&gross.value!==''&&!result?L('Gib ein ganzzahliges GBE ein: ','Enter a whole-number adjusted gross score: ')+rating.holes+'–'+limit:'';
+    const thresholdLabel=range?L('Netto-Punkte für eine Verbesserung: ','Net points needed to improve: '):L('Höchstes GBE für eine Verbesserung: ','Highest adjusted gross that improves your index: ');
+    const thresholdValue=bound==null?L('in diesem Szenario nicht verfügbar','not available in this scenario'):(range?'≥ '+(range.zero-bound):String(bound));
+    const targetText=targetScore==null?L('mit diesem Abschlag nicht erreichbar','not reachable on this tee'):range?L('mindestens ','at least ')+(range.zero-targetScore)+L(' Netto-Punkte',' net points'):'GBE ≤ '+targetScore;
     out.innerHTML='<div class="wh-metrics">'+metric('Course Handicap',hc(ch,false))+metric('Score Differential',decimal(result?.sd))+
       metric(L('Neues Golfbag-Handicap','New Golfbag handicap'),hc(result?.hi))+metric(L('Veränderung','Change'),difference(result&&state.hi!=null?W.round(result.hi-state.hi):null))+'</div>'+
       (linked?.hi!=null?'<p>'+safe(L('HCPI aus der Rundenauswahl: ','Handicap index from round setup: ')+hc(linked.hi))+'</p>':'')+
-      (state.hi==null?'<p>'+safe(L('Ausgangswert für Course Handicap aus dem vorhandenen Profil oder Verlauf; noch kein Golfbag-Vergleichswert.','Course Handicap uses the available profile or history value; no Golfbag baseline yet.'))+'</p>':'')+
-      (raw&&!result?'<p>'+safe(L('GBE muss eine ganze Zahl sein. Möglich: ','Adjusted gross must be an integer. Range: ')+rating.holes+'–'+limit)+'</p>':'')+
-      '<p><b>'+safe(L('Höchstes GBE für eine Verbesserung: ','Highest adjusted gross that improves your index: '))+'</b>'+safe(bound??L('in diesem Szenario nicht verfügbar','not available in this scenario'))+'</p>'+
+      (state.hi==null?'<p>'+safe(L('Noch kein Golfbag-Vergleichswert; die Berechnung verwendet den vorhandenen Profil- oder Verlaufswert.','No Golfbag baseline yet; the simulation uses the available profile or history value.'))+'</p>':'')+
+      (missing?'<p>'+safe(missing)+'</p>':'')+
+      '<p><b>'+safe(thresholdLabel)+'</b>'+safe(thresholdValue)+'</p>'+
       '<p>'+safe(oldest?L('Fällt raus: ','Drops out: ')+day(oldest.date)+' · '+oldest.r.c.name+' · SD '+decimal(oldest.sd)+' ('+(state.used.includes(oldest.key)?L('bisher gewertet','currently counted'):L('bisher nicht gewertet','not currently counted'))+')':L('Es fällt noch kein Ergebnis heraus.','No score drops out yet.'))+'</p>'+
-      (target==null?'':'<p>'+safe(L('Ziel in einer Runde: ','Target in one round: ')+(targetScore!=null?'GBE ≤ '+targetScore:L('mit diesem Abschlag nicht erreichbar','not reachable on this tee'))+(future==null?'':' · '+L('Beispiel: 3 Runden mit deinem eingetragenen GBE → ','Example: 3 rounds at your entered adjusted gross → ')+hc(future)))+'</p>')+
-      '<p class="muted">'+safe(L('Was-wäre-wenn, keine Prognose. PCC = 0 angenommen.','What-if only, not a forecast. PCC assumed to be 0.')+(rating.holes===9?L(' 9-Loch-Ergänzung nach DGV-Formel.',' Nine-hole adjustment uses the DGV formula.') : ''))+'</p>';
+      (target==null?'':'<p>'+safe(L('Ziel in einer Runde: ','Target in one round: ')+targetText+(future==null?'':' · '+L('Beispiel: 3 Runden mit demselben gewerteten Ergebnis → ','Example: 3 rounds with the same adjusted score → ')+hc(future)))+'</p>')+
+      (result?'<details><summary>'+safe(L('Berechnungsdetails','Calculation details'))+'</summary><p>'+safe(L('Gewertetes Brutto (GBE): ','Adjusted gross score: ')+entered)+'</p></details>':'')+
+      '<p class="muted">'+safe(L('Nur Simulation. Nichts wird als Runde gespeichert. PCC = 0 angenommen.','Simulation only. No round is saved. PCC assumed to be 0.')+(rating.holes===9?L(' 9-Loch-Ergänzung nach DGV-Formel.',' Nine-hole adjustment uses the DGV formula.') : ''))+'</p>';
+  }
+  function renderInput(){
+    const rating=active?.rating,box=$('whCard'),netWrap=$('whNetWrap'),grossWrap=$('whGrossWrap');
+    projection=rating&&current!=null?{ch:W.courseHandicap(current,rating)}:null;
+    if(projection)projection.range=W.stablefordRange(rating,projection.ch);
+    const allowNet=!!projection?.range;
+    selection.querySelector('[value="net"]').disabled=!allowNet;
+    if(mode==='net'&&!allowNet)mode='card';
+    selection.value=mode;
+    box.hidden=mode!=='card'||!projection;netWrap.hidden=mode!=='net'||!projection;grossWrap.hidden=mode!=='gross'||!projection;
+    if(!projection){box.replaceChildren();update();return;}
+    net.value=draft.net;gross.value=draft.gross;
+    if(allowNet){net.max=projection.range.max;net.placeholder=String(projection.range.zero-rating.par);}
+    if(mode==='card'){
+      const {rows}=W.planCard(rating,projection.ch,draft.holes),offset=active.label==='Back 9'&&rating.holes===9?9:0;
+      box.innerHTML='<p id="whCardProgress"></p><table class="wh-shot-table"><thead><tr>'+
+       '<th scope="col">'+safe(L('Bahn / Par','Hole / par'))+'</th><th scope="col">'+safe(L('Vorgabe','HCP strokes'))+'</th><th scope="col">'+safe(L('Schläge','Shots'))+'</th><th scope="col">'+safe(L('Netto','Net'))+'</th></tr></thead><tbody>'+
+       rows.map((r,i)=>{
+        const hole=i+offset+1,n=r.strokesGiven>0?'+'+r.strokesGiven:r.strokesGiven;
+        return '<tr><th scope="row">'+hole+' <small> / '+r.par+'</small></th><td>'+n+'</td><td><div class="wh-shot-entry"><input id="whShot'+i+'" inputmode="numeric" type="number" min="1" max="99" step="1" aria-label="'+safe(L('Schläge Bahn ','Shots on hole ')+hole)+'" value="'+safe(r.gross==='X'?'':draft.holes[i]??'')+'"><button type="button" id="whPick'+i+'" class="secondary" aria-label="'+safe(L('Bahn streichen: ','Pick up on hole ')+hole)+'">X</button></div></td><td id="whHolePts'+i+'">–</td></tr>';
+       }).join('')+'</tbody></table><p class="muted">'+safe(L('X = gestrichen, null Punkte. Leere Felder zählen noch nicht.','X = picked up, zero points. Empty cells are not scored.'))+'</p><div class="wh-shot-actions"><button class="secondary" type="button" id="whFill">'+safe(L('Offene Bahnen mit Netto-Par füllen','Fill open holes with net par'))+'</button><button class="secondary" type="button" id="whReset">'+safe(L('Probe-Scorecard leeren','Clear practice scorecard'))+'</button></div>';
+      rows.forEach((r,i)=>{
+        const input=$('whShot'+i),x=$('whPick'+i);
+        input.oninput=()=>{draft.holes[i]=input.value;update();};
+        x.onclick=()=>{
+          draft.holes[i]=draft.holes[i]==='X'?'':'X';
+          input.value='';update();
+        };
+      });
+      $('whFill').onclick=()=>{
+        rows.forEach((r,i)=>{
+          if(W.score(draft.holes[i])==null&&r.netPar>=1&&r.netPar<=99)draft.holes[i]=String(r.netPar);
+        });
+        renderInput();
+        $('whFill')?.focus();
+      };
+      $('whReset').onclick=()=>{
+        draft.holes=Array(rating.holes).fill('');renderInput();$('whReset')?.focus();
+      };
+    }else box.replaceChildren();
+    update();
+  }
+  function changeTee(){
+    active=tees.find(c=>c.variant===choices.value);
+    picked={holes:holes.value,course:courses.value,tee:choices.value};
+    const key=active?JSON.stringify([data.profile?.id??null,active.variant]):'';
+    if(active&&!drafts.has(key))drafts.set(key,{holes:Array(active.rating.holes).fill(''),net:'',gross:''});
+    draft=active?drafts.get(key):null;
+    renderInput();
   }
   function refreshTees(){
     const options=tees.filter(t=>t.key===courses.value&&t.rating.holes===+holes.value);
     choices.innerHTML=options.map(x=>opt(x.variant,[x.tee,x.label,'CR '+decimal(x.rating.cr),'Slope '+x.rating.slope,'Par '+x.rating.par].filter(Boolean).join(' · '))).join('');
     if(options.some(x=>x.variant===picked.tee))choices.value=picked.tee;
-    update();
+    changeTee();
   }
   function refreshCourses(){
     const matching=tees.filter(x=>x.rating.holes===+holes.value),names=new Map(matching.map(x=>[x.key,x.name]));
@@ -142,9 +225,12 @@ function simulator(bundle){
     if(names.has(picked.course))courses.value=picked.course;
     refreshTees();
   }
-  holes.value=picked.holes;gross.value=picked.gross;
+  holes.value=picked.holes;
   const userGoal=readGoal();goal.value=userGoal==null?'':hc(userGoal);
-  holes.onchange=refreshCourses;courses.onchange=refreshTees;choices.onchange=update;gross.oninput=update;
+  holes.onchange=refreshCourses;courses.onchange=refreshTees;choices.onchange=changeTee;
+  selection.onchange=()=>{mode=selection.value;renderInput();};
+  gross.oninput=()=>{if(draft){draft.gross=gross.value;update();}};
+  net.oninput=()=>{if(draft){draft.net=net.value;update();}};
   $('whGoalSave').onclick=()=>{
     const k=goalsKey(),v=W.index(goal.value);
     if(!k){$('whGoalFeedback').textContent=L('Richte zuerst dein Profil ein.','Set up your profile first.');return;}
@@ -184,7 +270,10 @@ function showHandicap(){
     '<section class="wh-section" id="whSim"><h3>'+safe(L('Was muss ich heute spielen, um mein Handicap zu verbessern?','What do I need to score today to improve my handicap?'))+'</h3>'+
       '<div class="wh-fields"><label>'+safe(L('Anzahl Löcher','Number of holes'))+'<select id="whHoles"><option value="18">18</option><option value="9">9</option></select></label>'+
       '<label>'+safe(L('Golfplatz','Course'))+'<select id="whCourse"></select></label><label>'+safe(L('Abschlag','Tee'))+'<select id="whTee"></select></label>'+
-      '<label>'+safe(L('Erwartetes gewertetes Brutto (GBE)','Expected adjusted gross score'))+'<input type="number" min="9" max="300" step="1" id="whGross" inputmode="numeric"></label></div>'+
+      '<label>'+safe(L('Eingabe','Input method'))+'<select id="whInputMode">'+opt('card',L('Probe-Scorecard','Practice scorecard'))+opt('net',L('Netto-Punkte gesamt','Total net points'))+opt('gross',L('Gewertetes Brutto (erweitert)','Adjusted gross (advanced)'))+'</select></label></div>'+
+      '<div id="whSimQuick" class="wh-sim-quick" aria-live="polite"><span>'+safe(L('Netto-Punkte','Net points'))+' <b id="whQuickPoints">–</b></span><span>'+safe(L('Golfbag-Handicap danach','Golfbag handicap after'))+' <b id="whQuickIndex">–</b></span></div>'+
+      '<div id="whCard"></div><div id="whNetWrap" hidden><label>'+safe(L('Erwartete Netto-Stablefordpunkte','Expected net Stableford points'))+'<input type="number" min="0" step="1" id="whNetPoints" inputmode="numeric"></label></div>'+
+      '<div id="whGrossWrap" hidden><label>'+safe(L('Erwartetes gewertetes Brutto (GBE)','Expected adjusted gross score'))+'<input type="number" min="9" max="300" step="1" id="whGross" inputmode="numeric"></label></div>'+
       '<details class="wh-goal"><summary>'+safe(L('Mein Handicap-Ziel','My handicap target'))+'</summary><label>'+safe(L('Zielwert (optional)','Target index (optional)'))+
       '<input id="whGoal" type="text" maxlength="8" inputmode="decimal" placeholder="20 / 15 / 10"></label><button id="whGoalSave" type="button" class="secondary">'+safe(L('Ziel speichern','Save target'))+'</button>'+
       '<p id="whGoalFeedback" role="status"></p><p id="whGoalGap"></p></details><div id="whForecast" aria-live="polite"></div></section>'+notes()+'</div>';
@@ -217,6 +306,6 @@ globalThis.openGolfbagHandicapSimulator=(course,hi,back)=>{
   linked={course,hi:W.index(hi),back,pending:true};
   showHandicap();
   $('whSim')?.scrollIntoView({block:'start'});
-  $('whGross')?.focus({preventScroll:true});
+  $('whInputMode')?.focus({preventScroll:true});
 };
 })();
