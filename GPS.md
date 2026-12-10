@@ -1,0 +1,14 @@
+# Golfbag GPS / Offline-Karten
+
+## La Estancia (Dominican Republic)
+
+- Course: La Estancia Golf Resort, P. B. Dye, La Altagracia. The Golfbag scorecard lists 18 holes, par 72. The [club confirms the 18-hole layout](https://laestanciagolf.com/).
+- The Overpass pilot looked for `golf=hole/green/tee/bunker/water_hazard/lateral_water_hazard` and golf course boundaries around the actual Dominican site. The public providers tested did not provide a usable local extraction. The fallback was an OpenStreetMap API 0.6 map export (bounding box west -68.885, south 18.425, east -68.847, north 18.459).
+- That snapshot had eight `leisure=golf_course` ways, only [way 446230829](https://www.openstreetmap.org/way/446230829) named for this club, and **zero** objects with a `golf` tag. Generic water features are not tagged as golf hazards and cannot be assigned to any numbered hole. No coordinates can be matched to Golfbag's scorecard solely from those objects. The downloadable pilot contains the named area only; it is **not** a map of all 18 holes. Other clubs do not have a verified package yet.
+- Attribution: © OpenStreetMap contributors, [Open Database License (ODbL)](https://www.openstreetmap.org/copyright). The complete published extract is `gps-la-estancia-do.json`, also linked from the app. We do not include tile images or third-party course data. Personal GPS observations are stored separately on-device, never uploaded or edited in OpenStreetMap.
+
+## Use and limits
+
+In the scorecard tap **GPS distance / GPS-Entfernung**. Choose a hole and tap **Start location / Standort starten** when you want to share your position with the app. Each distance is a horizontal straight line, not adjusted for slope, obstacles or walking distance. There is no inferred green center, edge or pin position. Personal points can be entered as verified decimal coordinates or recorded while standing at the target with a fresh fix (reported accuracy 20 m or better). Missing points remain blank. The diagram displays the saved positions and any verified vectors. It is north-up and uses no map tiles.
+
+In **Course management → Offline GPS maps** choose a course. The button downloads or refreshes its verified package, where available. You can delete that download without deleting manual points. Individual manual points can be removed in the editor. GPS data and units have separate browser storage keys; this change does not modify scorecards, round archives or existing JSON backups. GPS points are not included in those backups. Prepare on the same browser/device while online. Offline fixes require device GPS and location permissions, can take longer without network assistance, and may fail indoors or if the OS/browser restricts access. Clearing site data clears offline maps and GPS edits; some browsers may evict site data. Private browsing is not suitable for permanent storage.
