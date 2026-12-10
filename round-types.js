@@ -6,7 +6,7 @@ const classify=r=>{
  if(r?.dgvRound)return r.dgvRound.dgvFormatCode==='RPR'?'rpr':'tournament';
  return ['tournament','casual','rpr'].includes(r?.roundType)?r.roundType:'unknown';
 };
-const label=k=>({all:t('Alle','All'),tournament:t('Turnier','Tournament'),casual:t('Spaßrunde','Casual round'),rpr:'RPR',unknown:t('Nicht zugeordnet','Unclassified')})[k];
+const label=k=>({all:t('Alle','All'),tournament:t('Vorgabewirksam','Handicap qualifying'),casual:t('Nicht vorgabewirksam','Non-handicap qualifying'),rpr:t('Vorgabewirksam (RPR)','Handicap qualifying (RPR)'),unknown:t('Nicht zugeordnet','Unclassified')})[k];
 function setRoundType(r,k){
  if(!r||r.dgvRound)return;
  if(['tournament','casual','rpr'].includes(k))r.roundType=k;else delete r.roundType;
