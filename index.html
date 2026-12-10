@@ -369,3 +369,16 @@ apply.onclick=()=>{if(!pending)return;try{const q=scan(pending.X,pending.w);if(q
 const tile=$('settingsTiles')?.children[4];if(tile){tile.disabled=false;tile.style.opacity='';tile.querySelector('span').textContent=t('Excel-Import','Excel import');tile.onclick=()=>{host.hidden=!host.hidden;host.open=!host.hidden;if(!host.hidden)host.scrollIntoView({block:'start'})};for(const b of $('settingsTiles').children)if(b!==tile)b.addEventListener('click',()=>{host.hidden=true;host.open=false})}else host.hidden=false;
 })();
 </script>
+<style>
+#settings #settingsTiles+div>details,#settings #excelHistoryGroup{border:1px solid #cbdde2;border-radius:14px;background:#f4fafb;padding:14px;margin:12px 0}
+#settings #settingsTiles+div>details>summary,#settings #excelHistoryGroup>summary{display:none}
+#settings #settingsTiles+div button,#settings #excelHistoryGroup button{box-sizing:border-box;width:100%;max-width:none;min-height:46px;margin:6px 0;padding:12px 14px;border:0;border-radius:12px;background:#0b3549;color:#fff;font-size:15px;font-weight:600;line-height:1.35;text-align:center;white-space:normal}
+#settings #settingsTiles+div button:disabled,#settings #excelHistoryGroup button:disabled{opacity:.55}
+#settings #settingsTiles+div p,#settings #excelHistoryGroup p,#settings #settingsTiles+div label{font-size:14px;line-height:1.5}
+#settings #settingsTiles+div input,#settings #settingsTiles+div select,#settings #excelHistoryGroup input{box-sizing:border-box;width:100%;max-width:100%;margin:6px 0}
+#settings #geoMaintenance{margin:0;padding:0}
+#settings #settingsTiles+div .home-link{display:block}
+</style>
+<script>
+(()=>{const en=document.documentElement.lang==='en',nav=document.querySelector('nav button[data-page="settings"]');if(nav){const walker=document.createTreeWalker(nav,NodeFilter.SHOW_TEXT);let n;while(n=walker.nextNode()){if(/^(Setup|Settings|Einstellungen)$/i.test(n.nodeValue.trim()))n.nodeValue=en?'Settings':'Einstellungen'}}const grid=$('settingsTiles'),excel=$('excelHistoryGroup');if(grid&&excel){const tile=grid.children[4];tile.setAttribute('aria-expanded','false');tile.addEventListener('click',()=>{tile.setAttribute('aria-expanded',String(!excel.hidden));if(!excel.hidden){for(const b of grid.children)if(b!==tile)b.setAttribute('aria-expanded','false');for(const n of grid.nextElementSibling.children){n.classList.add('settings-tile-hidden');if(n.tagName==='DETAILS')n.open=false}}});for(const b of grid.children)if(b!==tile)b.addEventListener('click',()=>tile.setAttribute('aria-expanded','false'))}})();
+</script>
