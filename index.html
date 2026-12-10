@@ -338,7 +338,7 @@ const nodes=[...s.children],heading=nodes.find(n=>n.tagName==='H2'),details=node
 if(!heading||!backup||!help||!lang||!install||!garmin)return;
 heading.textContent=t('Einstellungen','Settings');const grid=document.createElement('div');grid.id='settingsTiles';heading.after(grid);
 const panel=document.createElement('div');grid.after(panel);
-const groups=[lang,install,garmin,backup,help];for(const n of groups){if(n&&n!==s){n.classList.add('settings-tile-hidden');panel.append(n)}}if(profile)profile.classList.add('settings-tile-hidden');if(about)help.append(about);if(geo)geo.classList.add('settings-tile-hidden');
+const groups=[lang,install,garmin,backup,help];for(const n of groups){if(n&&n!==s){n.classList.add('settings-tile-hidden');panel.append(n)}}if(profile)profile.classList.add('settings-tile-hidden');if(about)help.insertBefore(about,help.querySelector('button'));if(geo)geo.classList.add('settings-tile-hidden');
 const items=[
 ['Mein Profil','My profile','M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21v-2a8 8 0 0 1 16 0v2',()=>show('profile')],
 ['Platzverwaltung','Course management','M5 21V3l14 4-14 5',()=>show('courses')],
