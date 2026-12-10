@@ -326,3 +326,30 @@ const stat=statistics;statistics=function(){stat();tile();};new MutationObserver
 </script><style>#statBody,.stat-section,.stat-grid{min-width:0;max-width:100%;box-sizing:border-box}.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stat-tile{min-width:0;overflow-wrap:anywhere}</style><script>
 (()=>{const page=$('golfFriendsPage');if(!page)return;const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=document.documentElement.lang==='en'?'Merge duplicate friends':'Doppelte Freunde zusammenführen';page.insertBefore(b,page.lastElementChild);b.onclick=()=>{const fs=data.friends||[], groups=new Map();for(const f of fs.filter(f=>!f.deleted)){const k=f.name.trim().toLowerCase()+'|'+Number(f.hcp);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(f);}const duplicates=[...groups.values()].filter(g=>g.length>1);if(!duplicates.length)return alert('Keine identischen Freunde gefunden / No identical friends found');if(!confirm(duplicates.map(g=>g[0].name+' × '+g.length).join('\n')+'\nZusammenführen / Merge?'))return;const map=new Map();for(const g of duplicates)for(const f of g.slice(1))map.set(f.id,g[0].id);for(const p of [...data.archive.flatMap(r=>[r,...(r.guests||[])]),...(data.round?[data.round,...(data.round.guests||[])]:[]),...(data.life||[])])if(map.has(p.ownerId))p.ownerId=map.get(p.ownerId);data.friends=fs.filter(f=>!map.has(f.id));persist();try{profileUI();}catch(e){console.error(e);} };})();
 </script>
+<style>
+#settingsTiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+#settingsTiles button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;aspect-ratio:1;min-width:0;width:100%;margin:0;padding:8px 4px;background:#0b3549;color:white;border:0;border-radius:14px;font-size:clamp(10px,3vw,14px);font-weight:600;line-height:1.2;overflow-wrap:anywhere}
+#settingsTiles svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#settingsTiles button[aria-expanded=true]{outline:3px solid #007d8b;outline-offset:-3px}
+#settings .settings-tile-hidden{display:none!important}
+</style><script>
+(()=>{const s=$('settings'),en=document.documentElement.lang==='en',t=(a,b)=>en?b:a;
+const nodes=[...s.children],heading=nodes.find(n=>n.tagName==='H2'),details=nodes.filter(n=>n.tagName==='DETAILS'),backup=details.find(n=>n.querySelector('#golfBackupStatus')),help=details.find(n=>n.querySelector('#importHost')),lang=$('golfLanguage')?.closest('details')||$('golfLanguage')?.parentElement,install=$('installGroup'),garmin=$('garminImportGroup'),geo=$('geoMaintenance'),about=nodes.find(n=>n.getAttribute('onclick')?.includes('openGolfAbout')),profile=nodes.find(n=>n.getAttribute('onclick')?.includes("show('profile')"));
+if(!heading||!backup||!help||!lang||!install||!garmin)return;
+heading.textContent=t('Einstellungen','Settings');const grid=document.createElement('div');grid.id='settingsTiles';heading.after(grid);
+const panel=document.createElement('div');grid.after(panel);
+const groups=[lang,install,garmin,backup,help];for(const n of groups){if(n&&n!==s){n.classList.add('settings-tile-hidden');panel.append(n)}}if(profile)profile.classList.add('settings-tile-hidden');if(about)help.append(about);if(geo)geo.classList.add('settings-tile-hidden');
+const items=[
+['Mein Profil','My profile','M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21v-2a8 8 0 0 1 16 0v2',()=>show('profile')],
+['Golfplatzverwaltung','Course management','M5 21V3l14 4-14 5',()=>show('courses')],
+['Meine Freunde','My friends','M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M2 21v-3a7 7 0 0 1 14 0v3M17 4a4 4 0 0 1 0 8M22 21v-3a6 6 0 0 0-4-5',()=>show('golfFriendsPage')],
+['Garmin-Import','Garmin import','M8 6V2h8v4M8 18v4h8v-4M6 6h12v12H6zM12 9v3l2 2',garmin],
+['Excel-Import','Excel import','M5 3h10l4 4v14H5zM9 10l6 7M15 10l-6 7',()=>{const x=$('excelHistoryGroup');if(x){x.open=true;x.scrollIntoView({block:'start'})}else alert(t('Excel-Import ist noch nicht verfügbar.','Excel import is not available yet.'))}],
+['Datensicherung','Backup','M4 3h14l3 3v15H3V3zM7 3v7h10V3M7 21v-7h10v7',backup],
+['Sprache','Language','M3 5h12M9 3v2M5 8c2 5 5 7 9 9M13 5c-1 6-4 9-9 12M14 21l4-10 4 10M16 17h4',lang],
+['App installieren','Install app','M7 2h10v20H7zM10 18h4M12 6v8M9 11l3 3 3-3',install],
+['Anleitungen','Help & guides','M3 4h6a3 3 0 0 1 3 3v14a4 4 0 0 0-4-3H3zM21 4h-6a3 3 0 0 0-3 3v14a4 4 0 0 1 4-3h5z',help]];
+for(const [de,eng,path,action] of items){const b=document.createElement('button');b.type='button';b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>';const label=document.createElement('span');label.textContent=t(de,eng);b.append(label);grid.append(b);if(typeof action==='function'){b.onclick=action;if(de==='Excel-Import'&&!$('excelHistoryGroup')){b.disabled=true;b.style.opacity='.55';label.textContent=t('Excel-Import (folgt)','Excel import (soon)')}}else{b.setAttribute('aria-expanded','false');b.onclick=()=>{const open=action.classList.contains('settings-tile-hidden');for(const n of groups){n.classList.add('settings-tile-hidden');if(n.tagName==='DETAILS')n.open=false}for(const x of grid.children)if(x.hasAttribute('aria-expanded'))x.setAttribute('aria-expanded','false');if(open){action.classList.remove('settings-tile-hidden');if(action.tagName==='DETAILS')action.open=true;b.setAttribute('aria-expanded','true')}}}}
+if(geo){geo.classList.remove('settings-tile-hidden');help.append(geo)}
+})();
+</script>
