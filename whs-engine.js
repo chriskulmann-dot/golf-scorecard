@@ -1,0 +1,200 @@
+/* Golfbag WHS model. Pure functions; no storage/network. See WHS.md. */
+(function(root,factory){
+  const engine=factory();
+  if(typeof module==='object'&&module.exports)module.exports=engine;else root.GolfbagWHS=engine;
+})(globalThis,()=>{
+'use strict';
+const dayMs=86400000;
+const number=v=>typeof v==='number'&&Number.isFinite(v)?v:typeof v==='string'&&/^[+-]?\d+(?:[.,]\d+)?$/.test(v.trim())?Number(v.trim().replace(',','.')):null;
+const index=v=>{
+  if(typeof v==='string'&&v.trim().startsWith('+'))return checked(-Number(v.trim().slice(1).replace(',','.')));
+  return checked(number(v));
+};
+const checked=v=>v!=null&&Number.isFinite(v)&&v<=54&&v>=-54?v:null;
+const round=(x,d=1)=>{
+  const k=10**d,r=Math.floor(x*k+0.5+1e-10)/k;
+  return Object.is(r,-0)?0:r;
+};
+const int=v=>Number.isInteger(v)?v:null;
+const sum=a=>a.reduce((x,y)=>x+y,0);
+const date=v=>{
+  const input=String(v??'').trim(),local=input.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})$/);
+  const s=local?local[3]+'-'+local[2].padStart(2,'0')+'-'+local[1].padStart(2,'0'):input.match(/^\d{4}-\d{2}-\d{2}(?=$|T| )/)?.[0];
+  if(!s)return '';
+  const ms=Date.parse(s+'T00:00:00Z');
+  return Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===s?s:'';
+};
+const score=v=>v==='X'?'X':int(number(v))>=1&&number(v)<=99?number(v):null;
+function rating(c={},holes=18,offset=0){
+  if(holes!==9&&holes!==18)return null;
+  if(!Array.isArray(c.pars)||!Array.isArray(c.idx))return null;
+  const pars=c.pars.slice(c.pars.length===holes?0:offset,(c.pars.length===holes?0:offset)+holes).map(number);
+  const ranks=c.idx.slice(c.idx.length===holes?0:offset,(c.idx.length===holes?0:offset)+holes).map(number);
+  const cr=number(c.cr),slope=number(c.slope);
+  if(pars.length!==holes||pars.some(p=>!Number.isInteger(p)||p<3||p>6)||ranks.length!==holes||new Set(ranks).size!==holes||ranks.some(i=>!Number.isInteger(i)||i<1||i>18)||cr==null||
+     (holes===9?(cr<20||cr>=50):(cr<50||cr>100))||!Number.isInteger(slope)||slope<55||slope>155)return null;
+  const order=[...ranks].sort((a,b)=>a-b);
+  return {holes,cr,slope,par:sum(pars),pars,si:ranks.map(r=>order.indexOf(r)+1)};
+}
+function courseHandicap(hi,tee){
+  return hi==null?null:round((tee.holes===9?round(hi/2):hi)*tee.slope/113+tee.cr-tee.par,0);
+}
+function strokes(ch,si,n){
+  return ch>=0?Math.floor(ch/n)+(si<=ch%n?1:0):(-(Math.floor(-ch/n)+(si>n-(-ch%n)?1:0))||0);
+}
+function ceilings(tee,ch){
+  return tee.pars.map((p,i)=>ch==null?p+5:Math.min(ch>54&&tee.holes===18?p+5:Infinity,p+2+strokes(ch,tee.si[i],tee.holes)));
+}
+const expectedNine=hi=>(hi*1.04+2.4)/2;
+function differential(gbe,tee,hi,pcc=0,pccNine=null){
+  if(tee.holes===9&&hi==null)return null;
+  const adjustment=tee.holes===9?(pccNine??pcc/2):pcc;
+  const raw=(gbe-tee.cr-adjustment)*113/tee.slope+(tee.holes===9?expectedNine(hi):0);
+  return {raw,sd:round(raw)};
+}
+function olderTable(n){
+  if(n>=20)return [8,0]; if(n===19)return [7,0]; if(n>=17)return [6,0]; if(n>=15)return [5,0]; if(n>=12)return [4,0];
+  if(n>=9)return [3,0]; if(n>=7)return [2,0]; if(n===6)return [2,-1]; if(n===5)return [1,0]; if(n===4)return [1,-1]; return [1,-2];
+}
+function capIndex(raw,low){
+  if(low==null||raw<=low+3)return {hi:Math.min(54,round(raw)),cap:''};
+  const softened=low+3+(raw-low-3)/2;
+  return {hi:Math.min(54,round(Math.min(low+5,softened))),cap:softened>low+5?'hard':'soft'};
+}
+const empty=()=>({window:[],history:[],hi:null,low:null,used:[],count:0,cap:'',dropped:null});
+function append(state,entry,history=true){
+  const dropped=state.window.length===20?state.window[0]:null;
+  let current=[...state.window.slice(-19),{...entry,esr:0}];
+  const spread=entry.playHI==null?0:entry.playHI-entry.raw;
+  const reduce=spread+1e-9>=10?2:spread+1e-9>=7?1:0;
+  if(reduce)current=current.map(row=>({...row,esr:row.esr-reduce}));
+  const [take,adjust]=olderTable(current.length);
+  const best=[...current].reverse().sort((a,b)=>(a.sd+a.esr)-(b.sd+b.esr)).slice(0,take);
+  const avg=round(sum(best.map(r=>r.sd+r.esr))/take+adjust);
+  const cap=capIndex(avg,current.length===20?state.low:null);
+  if(!history)return {...state,...cap,used:best.map(r=>r.key),window:current,count:state.count+1,dropped,entry:current.at(-1)};
+  // Once established, use the low anchored to the previous scored date for
+  // this update, then re-anchor for the next update (Rule 5.7).
+  const nextHistory=[...state.history,{date:entry.date,hi:cap.hi}];
+  const min=Date.parse(entry.date)-365*dayMs;
+  const candidates=nextHistory.filter(r=>Date.parse(r.date)>=min).map(r=>r.hi);
+  const low=current.length===20?Math.min(...candidates):null;
+  return {...cap,window:current,history:nextHistory,low,used:best.map(r=>r.key),count:state.count+1,dropped,entry:current.at(-1)};
+}
+function parts(r){
+  const d=r.dgvRound||{},c=r.c||{};
+  const explicit=number(d.holeCount??r.holeCount??c.holeCount);
+  const n=explicit??(c.pars?.length===9||r.scores?.length===9?9:18);
+  const nums=Array.isArray(d.holes)?d.holes.map(h=>h.number):[];
+  const back=n===9&&(r.nineSide==='back'||nums.length===9&&[...nums].sort((a,b)=>a-b).every((x,i)=>x===i+10));
+  const offset=back?9:0;
+  const scores=Array.from({length:n===9?9:18},(_,i)=>score(r.scores?.[(r.scores?.length===n?0:offset)+i]));
+  return {d,c,n,offset,scores};
+}
+function validate(r,priorHI=null){
+  const {d,c,n,offset,scores}=parts(r);
+  const day=date(r.date);
+  if(!day)return {reason:'date'};
+  if(n!==9&&n!==18)return {reason:'holes'};
+  const tee=rating(c,n,offset);
+  if(!tee)return {reason:'rating'};
+  const ownHI=index(r.hcp)??index(d.handicapIndex),playHI=ownHI??priorHI;
+  const sameDGV=d.id&&number(d.courseRating)===tee.cr&&number(d.slope)===tee.slope&&d.holes?.length===n&&
+    Array.from({length:n},(_,i)=>d.holes.find(h=>h.number===i+offset+1)).every((h,i)=>h&&tee.pars[i]===number(h.par)&&number(c.idx?.[(c.idx.length===n?0:offset)+i])===number(h.strokeIndex)&&
+      scores[i]===score(h.strokes??(h.scoreStatus==='picked_up_or_struck'?'X':null)));
+  const noHI=r.noEstablishedHandicap===true;
+  const registeredCH=sameDGV?int(number(d.courseHandicap)):null;
+  const ch=registeredCH??courseHandicap(playHI,tee);
+  if(n===9&&playHI==null)return {reason:'hi'};
+  const gross=scores.every(s=>typeof s==='number')?sum(scores):null;
+  let gbe=null,importedGBE=false;
+  if(scores.every(s=>s!=null)&&(ch!=null||noHI)){
+    const limits=ceilings(tee,ch);
+    gbe=sum(scores.map((s,i)=>s==='X'?limits[i]:Math.min(s,limits[i])));
+  }else{
+    // Nine-hole Handicap History Sheet GBE is often already extended to 18.
+    // Only the scorecard nine-hole total has the correct unit in that case.
+    const cert=sameDGV?int(number(n===9?d.scorecardTotals?.adjustedGross:d.handicapRecordAdjustedGross??d.scorecardTotals?.adjustedGross)):null;
+    if(cert!=null&&cert>=n&&(ch==null||cert<=sum(ceilings(tee,ch)))){gbe=cert;importedGBE=true;}
+  }
+  if(gbe==null)return {reason:scores.some(s=>s==null)?'scores':'hi'};
+  const validPcc=[-1,0,1,2,3],knownPcc=number(r.pcc??d.pcc),pcc=validPcc.includes(knownPcc)?knownPcc:0;
+  const p9=number(r.pcc9??d.pcc9),pcc9=n===9&&[-.5,0,.5,1,1.5].includes(p9)?p9:null;
+  const result=differential(gbe,tee,playHI,pcc,pcc9);
+  return {...result,date:day,tee,playHI,ch,gross,gbe,importedGBE,pcc,pcc9,pccAssumed:pcc9==null&&!validPcc.includes(knownPcc),fromHistory:ownHI==null&&priorHI!=null,nine:n===9};
+}
+function keyText(v){
+  return String(v??'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/ß/g,'ss').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+}
+function teeKey(v){
+  return keyText(v).replace(/\b(white|red|blue|yellow|black|green)\b/g,w=>({white:'weiss',red:'rot',blue:'blau',yellow:'gelb',black:'schwarz',green:'grun'}[w]))
+    .replace(/\s+(garmin|herren|men|male|damen|women|female)\b/g,'').trim();
+}
+function comparable(a,b){
+  if(a.r.dgvRound?.id&&b.r.dgvRound?.id)return a.r.dgvRound.id===b.r.dgvRound.id;
+  if(a.r.garminId&&b.r.garminId)return String(a.r.garminId)===String(b.r.garminId);
+  if(a.date!==b.date||!a.date||a.club!==b.club||a.n!==b.n||a.offset!==b.offset||a.t!==b.t)return false;
+  if(a.tee&&b.tee&&(a.tee.cr!==b.tee.cr||a.tee.slope!==b.tee.slope||JSON.stringify(a.tee.pars)!==JSON.stringify(b.tee.pars)))return false;
+  if(a.r===b.r)return true;
+  // Exact cross-source scorecard matches; blank and picked-up are not
+  // interchangeable for calculation, but can represent the same import.
+  let seen=0;
+  for(let j=0;j<a.n;j++){
+    const x=a.scores[j],y=b.scores[j];
+    if(typeof x==='number'||typeof y==='number'){if(x!==y)return false;seen++;}
+  }
+  return seen>=Math.min(a.n,7);
+}
+function build(archive,owner,lookup=()=>null,clubKey=keyText){
+  const records=[];
+  if(!owner)return {state:empty(),rejected:[],duplicates:[],rated:[]};
+  for(const [i,parent] of archive.entries())for(const [slot,r] of [parent,...(parent?.guests||[])].entries()){
+    if(!r?.c||r.ownerId!==owner||!Array.isArray(r.scores))continue;
+    const {c,n,offset,scores}=parts(r),d=date(r.date),result=validate(r,d?lookup(d,r):null);
+    const tee=rating(c,n,offset);
+    records.push({r,i,slot,key:i+':'+slot,date:d,club:clubKey(c.name),t:teeKey(c.tee),tee,n,offset,scores,result});
+  }
+  const groups=[], buckets=new Map();
+  for(const x of records){
+    const keys=[JSON.stringify([x.date,x.club,x.t,x.n,x.offset])];
+    if(x.r.dgvRound?.id)keys.push('dgv:'+x.r.dgvRound.id);
+    if(x.r.garminId)keys.push('garmin:'+x.r.garminId);
+    const existing=keys.flatMap(k=>buckets.get(k)||[]).find(g=>g.every(y=>comparable(y,x)));
+    const g=existing||[];
+    if(!existing)groups.push(g);
+    g.push(x);
+    for(const k of keys){
+      if(!buckets.has(k))buckets.set(k,[]);
+      if(!buckets.get(k).includes(g))buckets.get(k).push(g);
+    }
+  }
+  const rejected=[],duplicates=[],rated=[];let state=empty();
+  const order=(a,b)=>a.date.localeCompare(b.date)||(number(a.r.dgvRound?.roundNumber)??0)-(number(b.r.dgvRound?.roundNumber)??0)||b.i-a.i||a.slot-b.slot;
+  const chosen=groups.map(g=>{
+    g.sort((a,b)=>Number(!!a.result.reason)-Number(!!b.result.reason)||Number(!!b.r.dgvRound?.id)-Number(!!a.r.dgvRound?.id)||Number(a.result.pccAssumed)-Number(b.result.pccAssumed)||Number(a.result.importedGBE)-Number(b.result.importedGBE)||order(a,b));
+    duplicates.push(...g.slice(1));return g[0];
+  }).sort(order);
+  for(const x of chosen){
+    if(x.tee)rated.push(x);
+    if(x.result.reason){rejected.push(x);continue;}
+    state=append(state,{...x,...x.result});
+  }
+  return {state,rejected,duplicates,rated};
+}
+function simulate(state,tee,gbe,playHI,onDate,history=false){
+  const ch=courseHandicap(playHI,tee);
+  if(playHI==null||!Number.isInteger(gbe)||gbe<tee.holes||gbe>sum(ceilings(tee,ch)))return null;
+  const d=differential(gbe,tee,playHI);
+  return {...append(state,{...d,playHI,date:onDate,key:'sim:'+state.count,sim:true},history),sd:d.sd,ch};
+}
+function threshold(state,tee,playHI,onDate,accept){
+  if(playHI==null)return null;
+  const max=sum(ceilings(tee,courseHandicap(playHI,tee)));
+  for(let score=max;score>=tee.holes;score--){
+    const result=simulate(state,tee,score,playHI,onDate);
+    if(result&&accept(result.hi))return score;
+  }
+  return null;
+}
+return {number,index,date,round,score,rating,courseHandicap,strokes,ceilings,expectedNine,differential,olderTable,capIndex,empty,append,parts,validate,build,simulate,threshold,sum,teeKey};
+});
