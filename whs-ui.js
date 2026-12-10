@@ -83,7 +83,7 @@ let categoryView=null;
 function categorySection(){
   return '<section class="wh-section" aria-labelledby="whCategoriesTitle"><h3 id="whCategoriesTitle">'+safe(L('Handicap nach Rundenart','Handicap by round type'))+'</h3>'+
     '<div class="wh-category-grid" id="whCategoryTiles"></div>'+
-    '<p class="muted">'+safe(L('Ohne eindeutige Zuordnung erscheint eine Runde nur unter „Alle Runden“. Die Kachel zeigt alle zugehörigen Runden; für das Handicap zählen nur geeignete Ergebnisse.', 'Rounds without a clear classification appear only under “All rounds”. Each tile includes every round in its category, but only eligible results enter the handicap calculation.'))+'</p>'+
+    '<p class="muted">'+safe(L('„Nicht vorgabewirksam“ enthält für diese Auswertung auch Runden ohne Kennzeichnung. Vorgabewirksame Runden und RPR bleiben getrennt. Für das Handicap zählen nur geeignete Ergebnisse.', 'For this analysis, “Non-handicap-qualifying” also includes unclassified rounds. Qualifying rounds, including registered private rounds, stay separate. Only eligible results enter the handicap calculation.'))+'</p>'+
     '<div id="whCategoryDetail" hidden></div></section>';
 }
 function categoryRound(x,windowRows,chosen){
@@ -91,7 +91,7 @@ function categoryRound(x,windowRows,chosen){
   if(used)labels.push(L('Für dieses Handicap gewertet','Counted for this handicap'));
   else if(r.reason)labels.push((reasons()[r.reason]||r.reason));
   else if(!played)labels.push(L('Außerhalb der letzten 20 gültigen Ergebnisse','Outside the latest 20 eligible results'));
-  if(x.roundCategory==='unknown')labels.push(L('Nicht eindeutig zugeordnet','Unclassified'));
+  if(x.roundCategory==='unknown')labels.push(L('Ohne Kennzeichnung · in dieser Auswertung nicht vorgabewirksam','Unclassified · treated as non-qualifying in this analysis'));
   if(r.netPoints==null)labels.push(L('Nettopunkte nicht verfügbar','Net points unavailable'));
   else if(r.netImported)labels.push(L('Nettopunkte aus DGV-Import','Net points from DGV import'));
   if(r.importedGBE)labels.push(L('GBE aus DGV-Import','Adjusted gross from DGV import'));

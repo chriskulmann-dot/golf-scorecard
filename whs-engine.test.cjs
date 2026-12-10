@@ -168,10 +168,10 @@ test('each handicap category has its own last 20 and initial table, without arch
  assert.equal(groups.qualifying.state.window[0].date,date(3));
  assert.equal(groups.qualifying.state.used.length,8);
  assert.equal(groups.qualifying.state.hi,18);
- assert.equal(groups.nonqualifying.rounds.length,5);
- assert.equal(groups.nonqualifying.state.count,4);
+ assert.equal(groups.nonqualifying.rounds.length,6);
+ assert.equal(groups.nonqualifying.state.count,5);
  assert.equal(groups.nonqualifying.state.used.length,1);
- assert.equal(groups.nonqualifying.state.hi,35);
+ assert.equal(groups.nonqualifying.state.hi,18);
  assert.equal(groups.nonqualifying.rounds.at(-1).result.reason,'rating');
  assert.equal(groups.nonqualifying.rounds.at(-1).result.netPoints,36);
  assert.equal(JSON.stringify(input),snapshot);
@@ -190,7 +190,8 @@ test('category uses explicit DGV evidence, includes RPR, and does not guess from
  const bundle=W.build([a,b,c,d,clone,other,conflict],'own'),g=W.handicapCategories(bundle);
  assert.equal(bundle.duplicates.length,2);
  assert.deepEqual(g.qualifying.rounds.map(x=>x.r.dgvRound.id),['a','c']);
- assert.deepEqual(g.nonqualifying.rounds.map(x=>x.r.dgvRound.id),['b']);
+ assert.deepEqual(g.nonqualifying.rounds.map(x=>x.date),[date(2),date(4),date(5)]);
+ assert.equal(g.nonqualifying.rounds.length+g.qualifying.rounds.length,g.all.rounds.length);
  assert.deepEqual(g.all.rounds.filter(x=>x.roundCategory==='unknown').map(x=>x.date),[date(4),date(5)]);
 });
 test('archive net points use playing allowance and trust only unchanged DGV points',()=>{

@@ -91,7 +91,10 @@ classification (qualifying, including registered RPR, or non-qualifying).
 An explicit DGV eligibility flag takes precedence, and DGV RPR is qualifying
 unless expressly marked otherwise. A DGV import with no explicit evidence is
 not classified by its importer-generated tournament label. Conflicting flags
-at the same evidence level stay unclassified. Each category applies the same
+at the same evidence level stay unclassified. For the personal comparison,
+all rounds not identified as qualifying, including unclassified rounds, also
+appear under Non-handicap-qualifying rounds without changing archive labels.
+Each category applies the same
 WHS window, selection, adjustments and caps independently to its own eligible
 rounds, with the same archive-derived playing-day inputs. The main chart,
 last-20 view and simulator still use All rounds. No data migration is needed.

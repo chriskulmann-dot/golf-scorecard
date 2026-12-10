@@ -273,8 +273,9 @@ function handicapCategories(bundle){
     nonqualifying:{state:empty(),rounds:[]}
   };
   for(const x of bundle.rounds){
-    const group=x.roundCategory==='unknown'?null:groups[x.roundCategory];
-    if(!group)continue;
+    // The personal non-qualifying view is the complement of known
+    // qualifying rounds. Keep unknown source metadata unchanged.
+    const group=x.roundCategory==='qualifying'?groups.qualifying:groups.nonqualifying;
     group.rounds.push(x);
     if(!x.result.reason)group.state=append(group.state,{...x,...x.result});
   }

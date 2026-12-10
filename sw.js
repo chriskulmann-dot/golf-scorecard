@@ -1,4 +1,4 @@
-const CACHE = 'golf-experience-offline-60';
+const CACHE = 'golf-experience-offline-61';
 const ASSETS = ['./', './index.html', './manifest.json', './icon.png', './whs-engine.js', './whs-ui.js', './round-types.js', './whs-scorecard.js'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(url => new Request(url, {cache:'reload'})))).then(() => self.skipWaiting()));
