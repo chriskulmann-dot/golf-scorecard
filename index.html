@@ -382,3 +382,36 @@ const tile=$('settingsTiles')?.children[4];if(tile){tile.disabled=false;tile.sty
 <script>
 (()=>{const en=document.documentElement.lang==='en',nav=document.querySelector('nav button[data-page="settings"]');if(nav){const walker=document.createTreeWalker(nav,NodeFilter.SHOW_TEXT);let n;while(n=walker.nextNode()){if(/^(Setup|Settings|Einstellungen)$/i.test(n.nodeValue.trim()))n.nodeValue=en?'Settings':'Einstellungen'}}const grid=$('settingsTiles'),excel=$('excelHistoryGroup');if(grid&&excel){const tile=grid.children[4];tile.setAttribute('aria-expanded','false');tile.addEventListener('click',()=>{tile.setAttribute('aria-expanded',String(!excel.hidden));if(!excel.hidden){for(const b of grid.children)if(b!==tile)b.setAttribute('aria-expanded','false');for(const n of grid.nextElementSibling.children){n.classList.add('settings-tile-hidden');if(n.tagName==='DETAILS')n.open=false}}});for(const b of grid.children)if(b!==tile)b.addEventListener('click',()=>tile.setAttribute('aria-expanded','false'))}})();
 </script>
+
+<script type="module">
+const t=(de,en)=>document.documentElement.lang==='en'?en:de;
+const dateKey=v=>String(v||'').replace(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/,(_,d,m,y)=>y+'-'+m.padStart(2,'0')+'-'+d.padStart(2,'0'));
+const clubKey=v=>geoKey(v).replace(/\b(gmbh|e v)\b/g,'').replace(/\s+/g,' ').trim().replace(/^golfclub markkleeberg am see$/,'markkleeberg').replace(/^markkleeberger golfclub$/,'markkleeberg');
+const num=v=>Number(v.replace(',','.'));
+function parseDGV(lines){
+ const out=[];let head=null,meta=null;
+ for(const line of lines){
+ const h=line.match(/^(\d{2}\.\d{2}\.\d{4})\s{2,}(.+?)\s{2,}(.+?)\s{2,}Ja\s*$/i);
+ if(h){head=h;meta=null;continue}
+ if(!head)continue;
+ const m=line.match(/Country:\s*(\d+)\s+Course:\s*(\d+).*?Rd\.:\s*(\d+).*?Löcher:\s*(9|18)\b/);
+ if(m){meta=m;continue}
+ const v=line.match(/Tees:\s*(.*?)\s+Par:\s*(\d+)\s+CR:\s*([\d,.]+)\s+Slope:\s*(\d+)\s+HCPI:\s*([+-]?[\d,.]+)\s+CH:\s*(-?\d+)\s+PH:\s*(-?\d+)\s+GBE:\s*(\d+)/);
+ if(v&&meta){out.push({date:dateKey(head[1]),club:head[2],event:head[3],countryCode:+meta[1],courseCode:+meta[2],round:+meta[3],holes:+meta[4],tee:v[1],par:+v[2],cr:num(v[3]),slope:+v[4],hcp:num(v[5]),ch:+v[6],ph:+v[7],gbe:+v[8]});head=null;meta=null}
+ }
+ if(!out.length)throw Error(t('Keine lesbaren DGV-Runden gefunden.','No readable DGV rounds found.'));
+ return out;
+}
+const key=x=>[x.date,clubKey(x.club),x.courseCode,x.round,x.holes].join('|');
+const el=(tag,txt)=>{const e=document.createElement(tag);e.textContent=txt||'';return e};
+const host=el('details'),sum=el('summary',t('DGV Handicap-Historie','DGV handicap history')),info=el('p',t('PDF lokal auslesen. GBE ist kein tatsächlicher Lochscore. Fehlende Einzelschläge bleiben unbekannt.','Read PDF locally. Adjusted gross score is not an actual hole score. Missing hole scores remain unknown.')),file=el('input'),preview=el('button',t('PDF prüfen','Preview PDF')),apply=el('button',t('Übernehmen','Import')),status=el('p'),list=el('div');
+file.type='file';file.accept='.pdf,application/pdf';preview.type=apply.type='button';apply.hidden=true;host.append(sum,info,file,preview,apply,status,list);$('settings').append(host);
+let pending=null;
+function history(){return (data.dgvHistory||[]).filter(x=>x.ownerId===data.profile?.id)}
+function match(x){return ownRounds().filter(r=>dateKey(r.date)===x.date&&clubKey(r.c.name)===clubKey(x.club)&&r.c.slope===x.slope&&Math.abs(r.c.cr-x.cr)<0.15&&r.scores.filter(v=>v!==''&&v!=null).length===x.holes)}
+function draw(rows){list.replaceChildren();for(const x of rows){const n=match(x).length;list.append(el('p',x.date+' · '+x.club+' · '+x.holes+' L · HCPI '+x.hcp+' · GBE '+x.gbe+' · '+(n===1?t('Scorecard gefunden','Scorecard found'):n>1?t('Mehrdeutig','Ambiguous'):t('Nur DGV','DGV only'))))}}
+sum.addEventListener('click',()=>{if(!pending)draw(history())});
+file.onchange=()=>{pending=null;apply.hidden=true;status.textContent='';draw(history())};
+preview.onclick=async()=>{try{pending=null;apply.hidden=true;if(!data.profile)throw Error('Profil / Profile');const f=file.files[0];if(!f||f.size>10000000)throw Error('PDF ≤ 10 MB');const pdf=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');pdf.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';const doc=await pdf.getDocument({data:new Uint8Array(await f.arrayBuffer()),isEvalSupported:false}).promise;let lines=[];for(let i=1;i<=doc.numPages;i++){const p=await doc.getPage(i),c=await p.getTextContent(),groups=[];for(const item of c.items){if(!item.str?.trim())continue;const y=item.transform[5];let g=groups.find(a=>Math.abs(a.y-y)<2);if(!g){g={y,items:[]};groups.push(g)}g.items.push(item)}for(const g of groups.sort((a,b)=>b.y-a.y)){let last=null,line='';for(const item of g.items.sort((a,b)=>a.transform[4]-b.transform[4])){const x=item.transform[4];line+=(last===null?'':x-last>9?'  ':' ')+item.str.trim();last=x+item.width}lines.push(line)}}await doc.destroy();const rows=parseDGV(lines);pending={rows,owner:data.profile.id};draw(rows);status.textContent=rows.length+' · '+t('DGV-Runden erkannt; bitte prüfen.','DGV rounds detected; please review.');apply.hidden=false}catch(e){status.textContent=e.message}};
+apply.onclick=()=>{try{if(!pending||pending.owner!==data.profile?.id)throw Error('Profil geändert / Profile changed');const next=JSON.parse(JSON.stringify(data)),old=next.dgvHistory||[],seen=new Set(old.filter(x=>x.ownerId===pending.owner).map(key));let added=0;for(const x of pending.rows){if(seen.has(key(x)))continue;seen.add(key(x));old.push({...x,ownerId:pending.owner});added++}next.dgvHistory=old;localStorage.setItem('golfExperience1',JSON.stringify(next));data=next;pending=null;apply.hidden=true;draw(history());status.textContent=added+' · '+t('Neue DGV-Einträge gespeichert.','New DGV entries saved.');try{golfBackupUI()}catch(e){}}catch(e){status.textContent=e.message}};
+</script>
