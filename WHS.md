@@ -70,3 +70,13 @@ gross equals the sum of the per-hole caps minus total net points. The quick
 total-points mode is disabled where special caps break this equivalence; the
 hole-by-hole mode still applies the proper cap. Practice inputs are held in
 memory only; no archive, active round, or backup field is changed.
+
+The scorecard and PDF use the same round measurement as the archive model.
+During play, the adjusted total covers recorded holes only and is provisional.
+An incomplete archived scorecard has no newly calculated round differential
+unless an unchanged trusted imported adjusted total can be used. Raw strokes
+remain unchanged and an X is not a known stroke count. The explicit
+unestablished-index flag uses par + 5 even if a friendly handicap was entered
+for the game. A rated complete 18-hole card can then yield an SD without an
+established index; a nine-hole score still needs an index for the DGV
+extension. Unknown player status is never silently treated as unestablished.

@@ -90,3 +90,25 @@ test('practice nine, plus allocation and limits of total point conversion',()=>{
  assert.equal(W.stablefordRange(t18,56),null);
  assert.equal(W.adjustedFromPoints(t18,56,36),null);
 });
+test('scorecard summary and archived calculation share the same cap; partial score is never a round SD',()=>{
+ const r=archived([13,'X',...Array(16).fill('')],1);
+ let c=W.scorecard(r);
+ assert.equal(c.count,2);assert.equal(c.shots,13);assert.equal(c.x,1);assert.equal(c.partial,14);
+ assert.equal(c.gbe,null);assert.equal(c.sd,null);
+ r.scores.fill(4,2);c=W.scorecard(r);
+ assert.equal(c.gbe,78);assert.equal(c.sd,6);assert.equal(W.validate(r).gbe,c.gbe);
+});
+test('explicit unestablished index applies par plus five, regardless of friendly handicap or missing SI',()=>{
+ const r=archived([13,'X',...Array(16).fill(4)],1,tee(18,{idx:[]}),{hcp:0,noEstablishedHandicap:true});
+ let c=W.scorecard(r);
+ assert.equal(c.ch,null);assert.equal(c.playHI,null);assert.equal(c.gbe,82);assert.equal(c.sd,10);
+ assert.equal(W.validate(r).gbe,82);assert.equal(c.pccAssumed,true);
+ r.c.cr=null;c=W.scorecard(r);assert.equal(c.gbe,82);assert.equal(c.sd,null);assert.equal(c.reason,'rating');
+ r.c.pars[0]=null;c=W.scorecard(r);assert.equal(c.gbe,null);assert.equal(c.gbeReason,'par');
+ assert.equal(W.scorecard(archived(Array(18).fill(5),1,tee(),{hcp:''})).gbe,null);
+});
+test('nine-hole first score can show adjusted gross but no expected differential without HI',()=>{
+ const r=archived([13,...Array(8).fill(4)],1,tee(9),{hcp:null,noEstablishedHandicap:true});
+ const c=W.scorecard(r);
+ assert.equal(c.gbe,41);assert.equal(c.sd,null);assert.equal(c.reason,'hi');
+});

@@ -30,10 +30,20 @@ function official(){
   if(r)add(r,r.handicapIndex,'DGV');
   return [...byDate.values()].sort((a,b)=>a.date.localeCompare(b.date));
 }
-function compute(){
+function indexSources(){
   const o=official(),manual=hHistory().filter(x=>W.date(x.date)).map(x=>({date:x.date,hi:x.hcp}));
   const dated=[...o,...manual].sort((a,b)=>b.date.localeCompare(a.date));
-  const lookup=(date,r)=>dated.find(x=>x.date<date||x.date===date&&!x.source)?.hi??null;
+  const lookup=date=>dated.find(x=>x.date<date||x.date===date&&!x.source)?.hi??null;
+  return {o,manual,lookup};
+}
+globalThis.golfbagScorecardWHS=r=>{
+  const own=r?.ownerId&&r.ownerId===data.profile?.id;
+  const date=W.date(r?.date);
+  const prior=own&&date&&W.index(r.hcp)==null&&W.index(r.dgvRound?.handicapIndex)==null?indexSources().lookup(date):null;
+  return W.scorecard(r,prior);
+};
+function compute(){
+  const {o,manual,lookup}=indexSources();
   return {...W.build(data.archive,data.profile?.id,lookup,(name)=>geoKey(name).replace(/\b(gmbh|e v)\b/g,'').replace(/\s+/g,' ').trim().replace(/^(golfclub markkleeberg am see|markkleeberger golfclub)$/,'markkleeberg')),official:o,manual};
 }
 const metric=(name,value,caption='')=>'<div class="wh-metric"><span>'+safe(name)+'</span><strong>'+safe(value)+'</strong>'+(caption?'<small>'+safe(caption)+'</small>':'')+'</div>';
