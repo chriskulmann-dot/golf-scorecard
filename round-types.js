@@ -1,0 +1,120 @@
+/* Classify scorecards locally. Missing round types in old backups stay unknown. */
+(()=>{
+'use strict';
+const t=(de,en)=>document.documentElement.lang==='en'?en:de;
+const classify=r=>{
+ if(r?.dgvRound)return r.dgvRound.dgvFormatCode==='RPR'?'rpr':'tournament';
+ return ['tournament','casual','rpr'].includes(r?.roundType)?r.roundType:'unknown';
+};
+const label=k=>({all:t('Alle','All'),tournament:t('Turnier','Tournament'),casual:t('Spaßrunde','Casual round'),rpr:'RPR',unknown:t('Nicht zugeordnet','Unclassified')})[k];
+function setRoundType(r,k){
+ if(!r||r.dgvRound)return;
+ if(['tournament','casual','rpr'].includes(k))r.roundType=k;else delete r.roundType;
+ persist();
+}
+function button(text,fn,style='secondary'){
+ const b=document.createElement('button');b.type='button';b.className=style;b.textContent=text;b.onclick=fn;return b;
+}
+function block(){const el=document.createElement('div');el.className='round-type-controls';el.setAttribute('translate','no');return el;}
+function picker(id,available,selected,onChange){
+ const l=document.createElement('label');l.htmlFor=id;l.textContent=t('Rundenart','Round type');
+ const s=document.createElement('select');s.id=id;
+ for(const k of available)s.add(new Option(label(k),k));
+ s.value=selected;s.onchange=()=>onChange(s.value);l.append(s);return l;
+}
+function typeText(r){
+ const p=document.createElement('p');p.className='round-type-tag';p.textContent=t('Rundenart: ','Round type: ')+label(classify(r));
+ return p;
+}
+const setup=block();
+const startAnchor=$('preview');
+startAnchor.before(setup);
+setup.append(picker('roundTypeSetup',['casual','tournament'],'casual',()=>{}));
+const classificationNote=document.createElement('small');
+classificationNote.textContent=t('Die Auswahl sortiert dein Archiv; sie meldet nichts beim DGV.','This label sorts your archive; it does not submit anything to the DGV.');
+setup.append(classificationNote);
+const info=document.createElement('p');info.className='muted';info.setAttribute('role','status');
+const whatIf=t('Handicap-Rechner: Was wäre, wenn?','Handicap calculator: What if?');
+setup.append(button(whatIf,()=>{
+ const course=roundSetupTee($('course').value);
+ if(!course||typeof globalThis.openGolfbagHandicapSimulator!=='function'){
+  info.textContent=t('Wähle zuerst Golfplatz und Abschlag.','Choose a course and tee first.');return;
+ }
+ info.textContent='';
+ const input=$('hcp').value.trim();
+ globalThis.openGolfbagHandicapSimulator(course,input===''?null:Number(input),()=>{show('setup');setup.querySelector('button').focus();});
+}),info);
+const previousStart=start;
+start=function(){
+ const before=data.round,kind=$('roundTypeSetup').value;
+ previousStart();
+ if(data.round&&data.round!==before){
+  setRoundType(data.round,kind);
+  $('roundTypeSetup').value='casual';
+  render();
+ }
+};
+const active=block();$('roundBody').before(active);
+const previousRender=render;
+render=function(){
+ previousRender();
+ const r=data.round;
+ active.hidden=!r;active.replaceChildren();
+ if(!r)return;
+ const k=classify(r);
+ if(r.dgvRound){active.append(typeText(r));return;}
+ active.append(picker('roundTypeActive',k==='unknown'||k==='rpr'?['casual','tournament',k]:['casual','tournament'],k,newType=>{setRoundType(r,newType);}));
+};
+render();
+let filter='all';
+const archiveTools=block(),hist=$('history');
+hist.before(archiveTools);
+const openFilters=button(t('Runden nach Spielart','Rounds by type'),()=>setFilters(filters.hidden));
+openFilters.id='roundTypesButton';openFilters.setAttribute('aria-controls','roundTypeFilters');
+const filters=document.createElement('div');filters.id='roundTypeFilters';filters.className='round-type-filters';filters.hidden=true;
+const summary=document.createElement('p');summary.className='muted';summary.setAttribute('aria-live','polite');
+archiveTools.append(openFilters,filters,summary);
+function setFilters(open){
+ filters.hidden=!open;openFilters.setAttribute('aria-expanded',String(open));
+ if(!open){filter='all';renderArchive();}
+}
+setFilters(false);
+const oldArchive=renderArchive;
+renderArchive=function(){
+ oldArchive();
+ const keys=['all','tournament','casual','rpr','unknown'],counts=Object.fromEntries(keys.map(k=>[k,0]));
+ counts.all=data.archive.length;let visible=0;
+ data.archive.forEach((r,i)=>{
+  const k=classify(r);counts[k]++;
+  const row=hist.children[i];if(!row)return;
+  const tag=typeText(r);tag.setAttribute('translate','no');row.insertBefore(tag,row.querySelector('.archive-actions'));
+  row.hidden=filter!=='all'&&filter!==k;
+  if(!row.hidden)visible++;
+ });
+ filters.replaceChildren(...keys.filter(k=>['all','tournament','casual'].includes(k)||counts[k]||k===filter).map(k=>{
+  const b=button(label(k)+' ('+counts[k]+')',()=>{filter=k;renderArchive();filters.querySelector('[aria-pressed="true"]')?.focus();});
+  b.dataset.roundFilter=k;b.setAttribute('aria-pressed',String(filter===k));return b;
+ }));
+ summary.textContent=filters.hidden?'':visible+' / '+counts.all+' '+t('Runden','rounds');
+};
+const oldView=viewRound;
+viewRound=function(i,selected){
+ oldView(i,selected);
+ const r=selected||data.archive[i],host=$('archiveViewBody');
+ if(!r||!host)return;
+ const el=block(),k=classify(r);
+ if(r===data.archive[i]&&!r.dgvRound&&r.ownerId&&r.ownerId===data.profile?.id){
+  el.append(picker('roundTypeArchive',['unknown','casual','tournament',...(k==='rpr'?['rpr']:[])],k,newType=>setRoundType(r,newType)));
+ }else el.append(typeText(r));
+ host.querySelector('h2')?.after(el);
+};
+const priorLife=renderLifeMenu;
+renderLifeMenu=function(){
+ priorLife();
+ const grid=document.querySelector('#stats-history .stat-grid');
+ if(!grid||$('roundTypesTile'))return;
+ const b=button('',()=>{setFilters(true);show('archive');},'stat-tile');b.id='roundTypesTile';b.setAttribute('translate','no');
+ b.innerHTML='<span class="stat-top"><span aria-hidden="true">📋</span></span><span class="stat-bottom">'+esc(t('Runden nach Spielart','Rounds by type'))+'<span aria-hidden="true">›</span></span>';
+ grid.append(b);
+};
+})();
