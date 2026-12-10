@@ -161,16 +161,35 @@ function validate(r,priorHI=null){
 function keyText(v){
   return String(v??'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/ß/g,'ss').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 }
-function teeKey(v){
-  return keyText(v).replace(/\b(white|red|blue|yellow|black|green)\b/g,w=>({white:'weiss',red:'rot',blue:'blau',yellow:'gelb',black:'schwarz',green:'grun'}[w]))
-    .replace(/\s+(garmin|herren|men|male|damen|women|female)\b/g,'').trim();
+function teeWords(v){
+  return keyText(v).replace(/\b(white|red|blue|yellow|black|green)\b/g,w=>({white:'weiss',red:'rot',blue:'blau',yellow:'gelb',black:'schwarz',green:'grun'}[w]));
 }
+function teeKey(v){
+  return teeWords(v).replace(/\s+(garmin|herren|men|male|damen|women|female)\b/g,'').trim();
+}
+function teeIdentity(v){
+  const words=teeWords(v).split(' ');
+  const men=words.some(x=>['herren','men','male'].includes(x));
+  const women=words.some(x=>['damen','women','female'].includes(x));
+  return {label:words.filter(x=>!['garmin','herren','men','male','damen','women','female'].includes(x)).join(' '),
+    category:men&&women?'mixed':men?'men':women?'women':''};
+}
+const sameList=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 function comparable(a,b){
   if(a.r.dgvRound?.id&&b.r.dgvRound?.id)return a.r.dgvRound.id===b.r.dgvRound.id;
   if(a.r.garminId&&b.r.garminId)return String(a.r.garminId)===String(b.r.garminId);
-  if(a.date!==b.date||!a.date||a.club!==b.club||a.n!==b.n||a.offset!==b.offset||a.t!==b.t)return false;
-  if(a.tee&&b.tee&&(a.tee.cr!==b.tee.cr||a.tee.slope!==b.tee.slope||JSON.stringify(a.tee.pars)!==JSON.stringify(b.tee.pars)))return false;
+  if(a.date!==b.date||!a.date||a.club!==b.club||a.n!==b.n||a.offset!==b.offset)return false;
+  if(a.category&&b.category&&a.category!==b.category)return false;
+  if(a.tee&&b.tee&&(a.tee.cr!==b.tee.cr||a.tee.slope!==b.tee.slope||!sameList(a.tee.pars,b.tee.pars)||!sameList(a.tee.si,b.tee.si)))return false;
   if(a.r===b.r)return true;
+  if(a.t!==b.t){
+    // Only widen the alias match for a positively identified pair of
+    // different providers with equivalent ratings and complete hole data.
+    const cross=(a.r.dgvRound?.id&&b.r.garminId)||(b.r.dgvRound?.id&&a.r.garminId);
+    return Boolean(cross&&a.label&&a.label===b.label&&a.tee&&b.tee&&
+      a.scores.every((x,j)=>x!=null&&x===b.scores[j])&&
+      a.scores.filter(x=>typeof x==='number').length>=Math.min(a.n,7));
+  }
   // Exact cross-source scorecard matches; blank and picked-up are not
   // interchangeable for calculation, but can represent the same import.
   let seen=0;
@@ -187,11 +206,15 @@ function build(archive,owner,lookup=()=>null,clubKey=keyText){
     if(!r?.c||r.ownerId!==owner||!Array.isArray(r.scores))continue;
     const {c,n,offset,scores}=parts(r),d=date(r.date),result=validate(r,d?lookup(d,r):null);
     const tee=rating(c,n,offset);
-    records.push({r,i,slot,key:i+':'+slot,date:d,club:clubKey(c.name),t:teeKey(c.tee),tee,n,offset,scores,result});
+    const identity=teeIdentity(c.tee);
+    records.push({...identity,r,i,slot,key:i+':'+slot,date:d,club:clubKey(c.name),t:teeKey(c.tee),tee,n,offset,scores,result});
   }
   const groups=[], buckets=new Map();
   for(const x of records){
     const keys=[JSON.stringify([x.date,x.club,x.t,x.n,x.offset])];
+    if(x.tee&&x.label&&(x.r.dgvRound?.id||x.r.garminId)){
+      keys.push(JSON.stringify(['alias',x.date,x.club,x.label,x.n,x.offset]));
+    }
     if(x.r.dgvRound?.id)keys.push('dgv:'+x.r.dgvRound.id);
     if(x.r.garminId)keys.push('garmin:'+x.r.garminId);
     const existing=keys.flatMap(k=>buckets.get(k)||[]).find(g=>g.every(y=>comparable(y,x)));

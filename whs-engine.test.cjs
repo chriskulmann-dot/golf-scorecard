@@ -112,3 +112,42 @@ test('nine-hole first score can show adjusted gross but no expected differential
  const c=W.scorecard(r);
  assert.equal(c.gbe,41);assert.equal(c.sd,null);assert.equal(c.reason,'hi');
 });
+test('Garmin and DGV mixed-language tee names count once in the 20-score window',()=>{
+ const s=[12,...Array(17).fill(5)];
+ const a=archived(s,30,tee(18,{tee:'Herren Gelb'}),{dgvRound:{id:'dgv-1'}});
+ const b=archived(s,30,tee(18,{tee:'Yellow – Garmin'}),{garminId:'g'});
+ const early=Array.from({length:19},(_,i)=>archived(Array(18).fill(5),i+1));
+ const cards=[a,b,...early],snapshot=JSON.stringify(cards);
+ for(const list of [cards,[...cards].reverse()]){
+   const {state,duplicates}=W.build(list,'own');
+   assert.equal(state.count,20);assert.equal(duplicates.length,1);
+   assert.equal(state.window[0].date,date(1));
+   assert.equal(state.window.at(-1).sd,20);
+   assert.equal(state.window.at(-1).gbe,92);
+ }
+ assert.equal(JSON.stringify(cards),snapshot);
+ const t=W.rating(a.c);
+ assert.equal(W.planCard(t,18,s).pts,34);
+ assert.equal(W.adjustedFromPoints(t,18,34),92);
+});
+test('tee alias avoids cross-category, rating, layout, score, and distinct ID collisions',()=>{
+ const s=[12,...Array(17).fill(5)];
+ const a=archived(s,30,tee(18,{tee:'Herren Gelb'}),{dgvRound:{id:'dgv-1'}});
+ const garmin=(c={},r={})=>archived(s,30,tee(18,{tee:'Yellow – Garmin',...c}),{garminId:'g',...r});
+ const variations=[
+   garmin({tee:'Ladies Yellow'}),
+   garmin({tee:'Yellow Damen'}),
+   garmin({slope:114}),
+   garmin({idx:[2,1,...Array.from({length:16},(_,i)=>i+3)]}),
+   garmin({tee:'Yellow Tournament'}),
+   garmin({},{scores:[11,6,...s.slice(2)]}),
+   garmin({},{date:date(31)}),
+   {...a,dgvRound:{id:'dgv-2'}}
+ ];
+ variations.forEach((b,i)=>{
+   assert.equal(W.build([a,b],'own').state.count,2,'variant '+i);
+ });
+ const unknown=garmin({},{scores:[null,...s.slice(1)]});
+ assert.equal(W.build([a,unknown],'own').duplicates.length,0);
+ assert.equal(W.build([a,garmin(),{...a,dgvRound:{id:'dgv-2'}}],'own').state.count,2);
+});

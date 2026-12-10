@@ -13,7 +13,10 @@ format. The personal goal is a separate browser preference per profile.
 - Only archive records assigned to the local profile ID are eligible.
   Exact source IDs and matching numeric hole cards with compatible ratings
   remove cross-import duplicates; distinct known round IDs from the same
-  provider are not collapsed. Uncertain matches are kept as distinct.
+  provider are not collapsed. Garmin–DGV tee aliases with category labels
+  in a different order match only with complete equal scores, matching tee
+  ratings/hole data and no conflict between explicit rating categories.
+  This filters handicap inputs only; it does not merge or delete scorecards.
 - Course Handicap is computed with the rating and par of the played tee.
   For a rated nine, half the playing-day index is rounded to one decimal
   before applying the slope and rating difference. The published stroke
