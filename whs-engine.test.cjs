@@ -207,3 +207,28 @@ test('archive net points use playing allowance and trust only unchanged DGV poin
  const nine=archived(Array(9).fill(5),2,tee(9),{holeCount:9,ph:9});
  assert.equal(W.scorecard(nine).netPoints,18);
 });
+test('only corroborated unchanged historical DGV nine-hole cards retain their published SD and nine-hole gross',()=>{
+ const c=tee(9,{cr:36.1,slope:128}),scores=[6,7,6,4,6,7,5,6,6];
+ const d={id:'historic-test',date:'2023-07-01',tee:'Yellow',holeCount:9,handicapRelevant:true,handicapIndex:22.1,
+   courseRating:36.1,slope:128,scoreDifferential:27.2,handicapRecordAdjustedGross:103,
+   scorecardTotals:{adjustedGross:54},
+   holes:scores.map((strokes,i)=>({number:i+1,strokes,par:4,strokeIndex:i+1}))};
+ const a=archived(scores,1,c,{date:d.date,holeCount:9,hcp:22.1,dgvRound:d});
+ const v=W.scorecard(a);
+ assert.equal(v.sd,27.2);assert.equal(v.gbe,54);assert.equal(v.historicalDgvSD,true);assert.equal(v.pccAssumed,false);
+ assert.equal(W.handicapCategories(W.build([a],'own')).qualifying.state.window[0].sd,27.2);
+ for(const changed of [
+  {...a,scores:[7,...a.scores.slice(1)]},
+  {...a,date:'2023-07-02'},
+  {...a,hcp:24},
+  {...a,c:{...c,tee:'Blau'}},
+  {...a,c:{...c,cr:36.2}},
+  {...a,dgvRound:{...d,scoreDifferential:25.2}},
+  {...a,dgvRound:{...d,handicapRecordAdjustedGross:null}},
+  {...a,dgvRound:{...d,handicapRelevant:false}},
+  {...a,date:'2024-04-01',dgvRound:{...d,date:'2024-04-01'}}
+ ]){
+  const r=W.scorecard(changed);assert.notEqual(r.historicalDgvSD,true);assert.equal(r.pccAssumed,true);
+ }
+ assert.equal(a.dgvRound.scoreDifferential,27.2);
+});

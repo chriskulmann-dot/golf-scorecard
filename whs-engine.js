@@ -158,8 +158,21 @@ function scorecard(r,priorHI=null){
   const validPcc=[-1,0,1,2,3],knownPcc=number(r.pcc??d.pcc),pcc=validPcc.includes(knownPcc)?knownPcc:0;
   const p9=number(r.pcc9??d.pcc9),pcc9=n===9&&[-.5,0,.5,1,1.5].includes(p9)?p9:null;
   const reason=!tee?'rating':gbe==null?(count<n?'scores':'hi'):n===9&&playHI==null?'hi':null;
-  const result=reason?null:differential(gbe,tee,playHI,pcc,pcc9);
-  return {...blanks,...result,tee,playHI,ch,gross,gbe,partial,importedGBE,netPoints,netImported,pcc,pcc9,pccAssumed:pcc9==null&&!validPcc.includes(knownPcc),
+  // Before April 2024 the DGV had already extended these nines under
+  // different rules. Retain its archived SD only for a matching source
+  // card and corroborated raw value, not an already adjusted SD.
+  let historicalDgvSD=false,result=reason?null:differential(gbe,tee,playHI,pcc,pcc9);
+  if(result&&n===9&&sameDGV&&day&&day<'2024-04-01'&&date(d.date)===day&&
+     officialRoundCategory(r)==='qualifying'&&ownHI===index(d.handicapIndex)&&
+     teeKey(d.tee)&&teeKey(c.tee)===teeKey(d.tee)){
+    const sd=number(d.scoreDifferential),extended=int(number(d.handicapRecordAdjustedGross));
+    const sourceNine=int(number(d.scorecardTotals?.adjustedGross));
+    if(sd!=null&&extended!=null&&sourceNine!=null&&sourceNine>=9&&extended>=sourceNine+9&&extended<=300){
+      const raw=(extended-2*tee.cr-(pcc9??pcc/2))*113/tee.slope;
+      if(sd===round(raw)){result={raw,sd};historicalDgvSD=true;gbe=sourceNine;importedGBE=true;}
+    }
+  }
+  return {...blanks,...result,tee,playHI,ch,gross,gbe,partial,importedGBE,netPoints,netImported,pcc,pcc9,historicalDgvSD,pccAssumed:!historicalDgvSD&&pcc9==null&&!validPcc.includes(knownPcc),
     fromHistory:!noHI&&ownHI==null&&priorHI!=null,nine:n===9,noHI,count,shots,x,reason,
     gbeReason:base?null:noHI?'par':!tee?'rating':'hi'};
 }

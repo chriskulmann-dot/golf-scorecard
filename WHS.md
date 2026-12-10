@@ -53,8 +53,14 @@ No official verification, PCC calculation from field results, DGV 26.5
 increase brake or server limitation above SD 56, committee/penalty
 adjustments, or reconstructing unknown dates or ratings. Suitable private
 rounds count in Golfbag even if not eligible/registered with a federation.
-A historic 9-hole score is recalculated with the current published method,
-not the rule in force when it was originally posted. No rating is derived
+An unchanged, qualifying DGV nine-hole card dated before 1 April 2024
+retains its originally published differential if the nine-hole adjusted
+gross and the imported, extended Handicap History Sheet adjusted gross
+corroborate the unadjusted differential under the historical DGV formula.
+Only that corroborated raw value enters the existing exceptional-score
+logic; a differential that already includes an adjustment is not reused.
+If the card was edited or the old value is not corroborated, the current
+published method still applies. No rating is derived
 by halving a full-course CR. 10–17 holes need expected-score data and are
 not filled in. A missing playing-day index can prevent a nine-hole result
 or an ESR calculation. DGV PDFs without scorecards remain history only.

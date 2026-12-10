@@ -29,7 +29,8 @@ function content(r,live){
  if(x.importedGBE)notes.push(L('GBE aus DGV-Import','Adjusted gross from DGV import'));
  if(x.fromHistory)notes.push(L('Index aus Handicap-Verlauf','Index from dated history'));
  if(Number.isFinite(x.sd)&&x.pccAssumed)notes.push(L('SD mit PCC 0 angenommen','SD assumes PCC 0'));
- if(Number.isFinite(x.sd)&&x.nine)notes.push(L('SD auf 18 Loch ergänzt (DGV-Formel)','SD extended to 18 holes (DGV formula)'));
+ if(x.historicalDgvSD)notes.push(L('Historischer SD aus DGV-Import','Historical SD from DGV import'));
+ else if(Number.isFinite(x.sd)&&x.nine)notes.push(L('SD auf 18 Loch ergänzt (DGV-Formel)','SD extended to 18 holes (DGV formula)'));
  if(x.nine&&total&&!Number.isFinite(x.sd)&&x.reason==='hi')notes.push(L('Für 9-Loch-SD fehlt der Index vom Spieltag.','Nine-hole SD requires the playing-day index.'));
  else if(!Number.isFinite(x.sd)&&x.reason&&x.reason!=='scores'&&x.reason!==x.gbeReason)
    notes.push(L('Kein SD: ','No SD: ')+reasons()[x.reason]);
