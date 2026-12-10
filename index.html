@@ -386,14 +386,14 @@ $('garminGo').onclick=async()=>{let status=$('garminStatus'),button=$('garminGo'
  let activated=false, leaving=false;
  function arm(){bh.replaceState({golfNav:true,guard:true},'');bh.pushState(state(),'','#golf-'+current());}
  try{arm();}catch(e){return;}
- document.addEventListener('click',()=>{if(activated||leaving)return;activated=true;},{capture:true});
+ document.addEventListener('click',()=>{if(activated)return;activated=true;try{arm();}catch(e){}},{capture:true});
  viewRound=function(i,selected){pendingView={i,guest:selected&&data.archive[i]!==selected?(data.archive[i]?.guests||[]).indexOf(selected):-1};try{return originalView(i,selected);}finally{pendingView=null;}};
  show=function(id){const before=current();if(!restoring&&before==='stats'){try{bh.replaceState(state(),'');}catch(e){}}originalShow(id);const after=current();if(restoring)return;if(before!==after){try{bh.pushState(state(),'','#golf-'+after);}catch(e){}}};
  window.addEventListener('popstate',e=>{
   if(leaving)return;
   if(!e.state?.golfNav||e.state.guard){
    if(current()!=='home'){restoring=true;try{show('home');}finally{restoring=false;}bh.pushState(state(),'');return;}
-   if(confirm(document.documentElement.lang==='en'?'Really exit the app?':'App wirklich verlassen?')){leaving=true;try{window.close();}catch(err){}bh.back();}else bh.pushState(state(),'');
+   if(confirm('App wirklich verlassen?')){leaving=true;bh.back();setTimeout(()=>{leaving=false;try{arm();}catch(err){}},500);}else bh.pushState(state(),'');
    return;
   }
   restoring=true;
