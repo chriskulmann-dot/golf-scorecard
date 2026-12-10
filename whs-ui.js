@@ -63,13 +63,14 @@ function last20(state){
       return '<article class="wh-round'+(used?' wh-counted':'')+'"><b>'+regionFlag(r.r.c)+safe(r.r.c.name)+'</b><div>'+safe(day(r.date)+' · '+(r.r.c.tee||'–'))+'</div><div>'+safe(dataText)+'</div><small>'+safe(tags.join(' · '))+'</small>'+originButton(r,L('Scorecard öffnen','Open scorecard'))+'</article>';
     }).join('')+'</div>';
 }
-function teeCatalog(rated){
+function teeCatalog(rated,selected){
   const by=new Map();
   function add(c,holes,offset=0,label=''){
     const rating=W.rating(c,holes,offset);if(!rating||!c.name||!c.tee)return;
     const key=geoKey(c.name),variant=JSON.stringify([key,W.teeKey(c.tee),holes,offset,rating.cr,rating.slope,rating.par,rating.pars,rating.si]);
     if(!by.has(variant))by.set(variant,{variant,key,name:preferredGolfName(c.name),tee:c.tee,label,rating});
   }
+  if(selected)add(selected,selected.pars?.length===9||W.number(selected.holeCount)===9?9:18);
   for(const c of data.courses){
     add(c,c.pars?.length===9||W.number(c.holeCount)===9?9:18);
     for(const side of ['front','back']){
@@ -82,12 +83,19 @@ function teeCatalog(rated){
   return [...by.values()].sort((a,b)=>a.name.localeCompare(b.name)||String(a.tee).localeCompare(String(b.tee))||b.rating.holes-a.rating.holes||a.rating.cr-b.rating.cr);
 }
 const opt=(value,label)=>'<option value="'+safe(value)+'">'+safe(label)+'</option>';
-let picked={course:'',tee:'',holes:'18',gross:''};
+let picked={course:'',tee:'',holes:'18',gross:''}, linked=null;
 function simulator(bundle){
-  const {state,official:o,manual}=bundle,tees=teeCatalog(bundle.rated);
+  const {state,official:o,manual}=bundle,tees=teeCatalog(bundle.rated,linked?.course);
   const holes=$('whHoles'),courses=$('whCourse'),choices=$('whTee'),gross=$('whGross'),goal=$('whGoal'),out=$('whForecast');
   const lookupCurrentHcp=()=>state.hi??o.at(-1)?.hi??manual.find(x=>x.date<=hToday())?.hi??W.index(data.profile?.hcp);
-  const current=lookupCurrentHcp(),now=hToday();
+  const current=linked?.hi??lookupCurrentHcp(),now=hToday();
+  if(linked?.pending){
+    const c=linked.course,n=c.pars?.length===9||W.number(c.holeCount)===9?9:18;
+    const rating=W.rating(c,n);
+    const exact=rating&&tees.find(x=>x.key===geoKey(c.name)&&W.teeKey(x.tee)===W.teeKey(c.tee)&&JSON.stringify(x.rating)===JSON.stringify(rating));
+    if(exact)picked={course:exact.key,tee:exact.variant,holes:String(n),gross:''};
+    linked.pending=false;
+  }
   function update(){
     const v=tees.find(c=>c.variant===choices.value),rating=v?.rating,raw=gross.value.trim();
     const target=readGoal();
@@ -114,6 +122,7 @@ function simulator(bundle){
     }
     out.innerHTML='<div class="wh-metrics">'+metric('Course Handicap',hc(ch,false))+metric('Score Differential',decimal(result?.sd))+
       metric(L('Neues Golfbag-Handicap','New Golfbag handicap'),hc(result?.hi))+metric(L('Veränderung','Change'),difference(result&&state.hi!=null?W.round(result.hi-state.hi):null))+'</div>'+
+      (linked?.hi!=null?'<p>'+safe(L('HCPI aus der Rundenauswahl: ','Handicap index from round setup: ')+hc(linked.hi))+'</p>':'')+
       (state.hi==null?'<p>'+safe(L('Ausgangswert für Course Handicap aus dem vorhandenen Profil oder Verlauf; noch kein Golfbag-Vergleichswert.','Course Handicap uses the available profile or history value; no Golfbag baseline yet.'))+'</p>':'')+
       (raw&&!result?'<p>'+safe(L('GBE muss eine ganze Zahl sein. Möglich: ','Adjusted gross must be an integer. Range: ')+rating.holes+'–'+limit)+'</p>':'')+
       '<p><b>'+safe(L('Höchstes GBE für eine Verbesserung: ','Highest adjusted gross that improves your index: '))+'</b>'+safe(bound??L('in diesem Szenario nicht verfügbar','not available in this scenario'))+'</p>'+
@@ -180,7 +189,8 @@ function showHandicap(){
       '<input id="whGoal" type="text" maxlength="8" inputmode="decimal" placeholder="20 / 15 / 10"></label><button id="whGoalSave" type="button" class="secondary">'+safe(L('Ziel speichern','Save target'))+'</button>'+
       '<p id="whGoalFeedback" role="status"></p><p id="whGoalGap"></p></details><div id="whForecast" aria-live="polite"></div></section>'+notes()+'</div>';
   if($('statsDetailPage').hidden)show('statsDetailPage');
-  $('whBack').onclick=()=>{show('stats');$('handicapHistoryTile')?.focus();};
+  if(linked?.back)$('whBack').textContent=L('‹ Zurück zur Rundenauswahl','‹ Back to round setup');
+  $('whBack').onclick=()=>{const back=linked?.back;linked=null;if(back){back();return;}show('stats');$('handicapHistoryTile')?.focus();};
   if($('whLegacy'))$('whLegacy').onclick=()=>openLegacy();
   const origins=new Map([...state.window,...rejected,...duplicates].map(x=>[x.key,x]));
   for(const b of detail.querySelectorAll('[data-wh-origin]'))b.onclick=()=>{
@@ -201,6 +211,12 @@ renderLifeMenu=function(){
   if(label?.firstChild)label.firstChild.nodeValue='Handicap';
   const last=official().at(-1);
   const value=tile.querySelector('strong');if(value)value.textContent=last?hc(last.hi):'–';
-  tile.onclick=showHandicap;
+  tile.onclick=()=>{linked=null;showHandicap();};
+};
+globalThis.openGolfbagHandicapSimulator=(course,hi,back)=>{
+  linked={course,hi:W.index(hi),back,pending:true};
+  showHandicap();
+  $('whSim')?.scrollIntoView({block:'start'});
+  $('whGross')?.focus({preventScroll:true});
 };
 })();
