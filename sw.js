@@ -1,4 +1,4 @@
-const CACHE = 'golf-experience-offline-49';
+const CACHE = 'golf-experience-offline-50';
 const ASSETS = ['./', './index.html', './manifest.json', './icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(url => new Request(url, {cache:'reload'})))).then(() => self.skipWaiting()));

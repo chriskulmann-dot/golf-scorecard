@@ -8,11 +8,11 @@ function renderLifeMenu(){for(const id of ['historyEntryTile','tournamentTile','
 function openStats(group){statsGroup=group;show('stats');if(group==='architects')document.querySelector('[data-stat="13"]')?.click();else if(group==='achievements'||group==='performance')document.getElementById('stats-'+group)?.scrollIntoView({block:'start'});}
 function renderHeroPhoto(){const img=$('heroPhoto'),valid=typeof data.heroPhoto==='string'&&/^data:image\/(jpeg|png|webp);base64,/.test(data.heroPhoto);img.hidden=!valid;img.nextElementSibling.hidden=valid;img.nextElementSibling.style.display=valid?'none':'block';img.style.display=valid?'block':'none';if(valid)img.src=data.heroPhoto;else img.removeAttribute('src');}async function saveHeroPhoto(input){const f=input.files[0];if(!f)return;try{const bitmap=await createImageBitmap(f),canvas=document.createElement('canvas'),scale=Math.min(1,1200/bitmap.width,800/bitmap.height);canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();const next={...data,heroPhoto:canvas.toDataURL('image/jpeg',.82)};localStorage.setItem('golfExperience1',JSON.stringify(next));data=next;renderHeroPhoto();alert('Titelbild gespeichert.');}catch(e){alert('Foto konnte nicht gespeichert werden.');}input.value='';}function removeHeroPhoto(){const next={...data};delete next.heroPhoto;try{localStorage.setItem('golfExperience1',JSON.stringify(next));data=next;renderHeroPhoto();}catch(e){alert('Speichern fehlgeschlagen.');}}
 function homeRender(){renderHeroPhoto();const y=$('statYear'),p=$('statPlayer'),oy=y.value,op=p.value;y.value='';p.value='';statistics();y.value=oy;p.value=op;$('homePlayHint').textContent=data.round?'Aktuelle Runde fortsetzen':'Neue Golfrunde';}
-function show(id){if(id==='settings'){const g=document.getElementById('garminImportGroup');if(g)g.open=false;}if(id!=='archiveEdit')archiveDraft=null;document.querySelectorAll('main > section').forEach(s=>s.hidden=s.id!==id);document.querySelectorAll('nav button').forEach(b=>{const active=b.dataset.page===(id==='setup'?'round':id==='archiveEdit'||id==='archiveView'||id==='archive'||id==='stats'||id==='statsDetailPage'?'home':id);b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});if(id==='round')render();if(id==='archive')renderArchive();if(id==='stats'){statistics();lifeRender();}if(id==='home')homeRender();window.scrollTo(0,0);}function groupGolfCourses(){const groups=new Map();data.courses.forEach((c,i)=>{const key=canonical(c);if(!groups.has(key))groups.set(key,{key,name:preferredGolfName(c.name),rows:[]});groups.get(key).rows.push({c,i});});return [...groups.values()].sort((a,b)=>a.name.localeCompare(b.name,'de'));}
+function show(id){if(id==='setup')refreshRoundSetup();if(id==='settings'){const g=document.getElementById('garminImportGroup');if(g)g.open=false;}if(id!=='archiveEdit')archiveDraft=null;document.querySelectorAll('main > section').forEach(s=>s.hidden=s.id!==id);document.querySelectorAll('nav button').forEach(b=>{const active=b.dataset.page===(id==='setup'?'round':id==='archiveEdit'||id==='archiveView'||id==='archive'||id==='stats'||id==='statsDetailPage'?'home':id);b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});if(id==='round')render();if(id==='archive')renderArchive();if(id==='stats'){statistics();lifeRender();}if(id==='home')homeRender();window.scrollTo(0,0);}function groupGolfCourses(){const groups=new Map();data.courses.forEach((c,i)=>{const key=canonical(c);if(!groups.has(key))groups.set(key,{key,name:preferredGolfName(c.name),rows:[]});groups.get(key).rows.push({c,i});});return [...groups.values()].sort((a,b)=>a.name.localeCompare(b.name,'de'));}
 function chooseEditClub(preferred){const key=$('editClub').value,g=groupGolfCourses().find(x=>x.key===key);$('editTeeLabel').hidden=!g;$('editSelect').innerHTML=g?'<option value="new">Bitte Abschlag auswählen</option>'+g.rows.map(({c,i})=>`<option value="${i}">${esc(c.tee)}</option>`).join(''):'<option value="new">Neuen Platz anlegen</option>';if(g&&preferred!=null)$('editSelect').value=String(preferred);loadCourse();}
 function openSavedTee(i){$('editClub').value=canonical(data.courses[i]);chooseEditClub(i);$('editClub').scrollIntoView({block:'start'});}
 function completeGolfTee(c){return Array.isArray(c.pars)&&c.pars.length===18&&c.pars.every(x=>Number.isInteger(x)&&x>=3&&x<=6)&&Array.isArray(c.idx)&&c.idx.length===18&&new Set(c.idx).size===18&&c.idx.every(x=>Number.isInteger(x)&&x>=1&&x<=18);}
-function options(){ $('course').innerHTML=data.courses.map((c,i)=>`<option value="${i}">${esc(c.name)} · ${esc(c.tee)}</option>`).join('');$('editSelect').innerHTML='<option value="new">Neuen Platz anlegen</option>'+$('course').innerHTML; $('editClub').innerHTML='<option value="">Neuen Platz anlegen</option>'+groupGolfCourses().map(g=>`<option value="${esc(g.key)}">${esc(g.name)}</option>`).join('');$('editTeeLabel').hidden=true;calc()}function par(c){return c.pars.reduce((a,b)=>a+b,0)}function handicap(c,h){let raw=h*c.slope/113+c.cr-par(c);return {ch:Math.round(raw),ph:Math.round(raw)}}function calc(){let c=data.courses[+$('course').value];if(!c)return;if($('hcp').value===''){$('preview').textContent=`Par ${par(c)} · Bitte Handicap eingeben`;return;}let h=handicap(c,+$('hcp').value);$('preview').textContent=`Par ${par(c)} · Course Handicap ${h.ch} · Spielvorgabe ${h.ph}`}['course','hcp'].forEach(id=>$(id).oninput=calc);function loadCourse(){let c=data.courses[+$('editSelect').value];if(c){$('editClub').value=canonical(c);$('editTeeLabel').hidden=false;}else if($('editSelect').options[0]?.textContent!=='Bitte Abschlag auswählen'){$('editClub').value='';$('editTeeLabel').hidden=true;}$('deleteTee').hidden=!c;$('togglePersonalTee').hidden=!c;$('togglePersonalTee').textContent=c?.personalHidden?'Für mich einblenden':'Für mich ausblenden';$('deleteAll').hidden=!c;$('cn').value=c?.name||'';if($('courseArchitect'))$('courseArchitect').value=c?.architect||'';$('country').value=c?countryOf(c):'';$('tee').value=c?.tee||'';$('cr').value=c?.cr??72;$('slope').value=c?.slope??113;$('holes').innerHTML=Array.from({length:18},(_,i)=>`<tr><td>${i+1}</td><td><input type="number" id="i${i}" value="${c?c.idx?.[i]??'':i+1}" min="1" max="18"></td><td><input type="number" id="p${i}" value="${c?c.pars?.[i]??'':4}" min="3" max="6"></td></tr>`).join('')}function saveCourse(){let c={architect:$('courseArchitect')?.value.trim()||'',name:$('cn').value.trim(),country:$('country').value.trim(),tee:$('tee').value.trim(),cr:+$('cr').value,slope:+$('slope').value,pars:Array.from({length:18},(_,i)=>+$('p'+i).value),idx:Array.from({length:18},(_,i)=>+$('i'+i).value)};if(!c.name||!c.tee||c.cr<=0||c.slope<55||c.slope>155||!Number.isInteger(c.slope)||c.pars.some(x=>!Number.isInteger(x)||x<3||x>6)||new Set(c.idx).size!==18||c.idx.some(x=>!Number.isInteger(x)||x<1||x>18))return alert('Bitte gültige Platzdaten und jeden Stroke Index 1–18 genau einmal eingeben.');let k=$('editSelect').value;if(k==='new')data.courses.push(c);else {let old=data.courses[+k];if(courseKey(old)!==courseKey(c))data.deletedCourses=[...new Set([...(data.deletedCourses||[]),courseKey(old)])];data.courses[+k]={...old,...c};}data.deletedCourses=(data.deletedCourses||[]).filter(x=>x!==courseKey(c));persist();options();loadCourse();alert('Golfplatz gespeichert.')}function start(){let c=data.courses[+$('course').value],h=+$('hcp').value;if(!$('player').value.trim()||$('course').value===''||!c||$('hcp').value===''||h< -10||h>54)return alert('Bitte gültige Spielerdaten eingeben.');if(data.round&&!confirm('Aktuelle Runde ersetzen?'))return;delete data.editArchiveIndex;data.round={player:$('player').value.trim(),c:JSON.parse(JSON.stringify(c)),hcp:h,...handicap(c,h),date:new Date().toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'}),scores:Array(18).fill('')};persist();show('round')}function strokes(ph,idx){return ph>=0?Math.floor(ph/18)+(idx<=ph%18?1:0):-(Math.floor(-ph/18)+(idx>18-(-ph%18)?1:0))}function strokeMarks(n){return n>0?"/".repeat(n):n<0?"+".repeat(-n):"–"}function holeStrokeMarks(p,i){const ph=p.ph,idx=p.c?.idx?.[i];return Number.isInteger(ph)&&Number.isInteger(idx)&&idx>=1&&idx<=18?strokeMarks(strokes(ph,idx)):'–'}function golfFmt(v){return Number.isFinite(v)?v:'–'}function points(r,i){let s=r.scores[i];if(s==='')return null;if(s==='X')return [0,Number.isInteger(r.ph)?0:NaN];let p=r.c.pars[i];return [Number.isInteger(p)?Math.max(0,2+p-s):NaN,Number.isInteger(p)&&Number.isInteger(r.ph)&&Number.isInteger(r.c.idx[i])?Math.max(0,2+p+strokes(r.ph,r.c.idx[i])-s):NaN]}function totals(r){return r.scores.reduce((a,s,i)=>{let p=points(r,i);if(p){a[0]+=p[0];a[1]+=p[1];a[2]++}return a},[0,0,0])}function summaryRow(id,label,cls){return `<tr class="${cls}" id="${id}"><td colspan="7">${label}</td></tr>`}function render(){let r=data.round;for(const id of ['finishRound','printRound','cancelRound'])$(id).hidden=!r;if(!r){$('roundBody').innerHTML='<h2>Scorekarte</h2><p>Keine aktive Runde.</p><button onclick="show(\'setup\')">Neue Runde starten</button>';return}let c=r.c;$('roundBody').innerHTML=`<h2>${esc(c.name)}</h2><p>${esc(r.player)} · ${esc(c.tee)} · ${r.date}<br>HCP ${r.hcp} · Spielvorgabe ${r.ph} · Par ${par(c)}</p><p id="tot"></p><table><thead><tr><th>Bahn</th><th>SI</th><th>Par</th><th>Vorg.</th><th>Score</th><th>Br.</th><th>Net.</th></tr></thead><tbody>${c.pars.map((p,i)=>`<tr><td>${i+1}</td><td>${c.idx[i]}</td><td>${p}</td><td style="font-weight:700;letter-spacing:2px" aria-label="Vorgabenschläge ${strokes(r.ph,c.idx[i])}">${holeStrokeMarks(r,i)}</td><td><input aria-label="Schläge Bahn ${i+1}" inputmode="text" value="${esc(r.scores[i])}" onchange="score(${i},this)"></td><td id="b${i}"></td><td id="n${i}"></td></tr>${i===8?summaryRow("front","OUT","subtotal"):i===17?summaryRow("back","IN","subtotal"):""}`).join('')}</tbody><tfoot>${summaryRow("grand","Gesamt","grandtotal")}</tfoot></table><p class="muted">/ = ein Vorgabenschlag; + = ein abzugebender Schlag; – = keine Vorgabe. X = gestrichen (0 Punkte). Leeres Feld = noch nicht gespielt. Summen: Par und Vorgabe für alle Bahnen des Abschnitts; Schläge und Punkte nur für erfasste Bahnen. X zählt nicht als numerischer Score. Inoffizielle Wertung.</p>`;update()}function score(i,el){let v=el.value.trim().toUpperCase();if(v!==''&&v!=='X'&&(!/^\d+$/.test(v)||+v<1||+v>99)){alert('Bitte 1–99 oder X eingeben.');el.value=data.round.scores[i];return}data.round.scores[i]=v===''||v==='X'?v:+v;persist();update()}function rangeTotals(r,start,end){let a={par:0,vorg:0,score:0,br:0,net:0,count:0,x:0};for(let i=start;i<end;i++){a.par+=Number.isInteger(r.c.pars[i])?r.c.pars[i]:NaN;a.vorg+=Number.isInteger(r.ph)&&Number.isInteger(r.c.idx[i])?strokes(r.ph,r.c.idx[i]):NaN;let p=points(r,i);if(p){a.count++;a.br+=p[0];a.net+=p[1];if(r.scores[i]==="X")a.x++;else a.score+=Number(r.scores[i])}}return a}function fillSummary(r,id,label,start,end){let a=rangeTotals(r,start,end);let score=a.count?(a.x?`${a.score} + ${a.x}X`:a.score):"–";$(id).innerHTML=`<td>${label}</td><td>–</td><td>${golfFmt(a.par)}</td><td>${golfFmt(a.vorg)}</td><td>${score}</td><td>${a.count?golfFmt(a.br):"–"}</td><td>${a.count?golfFmt(a.net):"–"}</td>`}function update(){let r=data.round;for(let i=0;i<18;i++){let p=points(r,i);$('b'+i).textContent=p?p[0]:'–';$('n'+i).textContent=p?p[1]:'–'}fillSummary(r,'front','OUT',0,9);fillSummary(r,'back','IN',9,18);fillSummary(r,'grand','Gesamt',0,18);let t=totals(r);$('tot').textContent=`${t[2]}/18 Bahnen · Brutto ${golfFmt(t[0])} · Netto ${golfFmt(t[1])}`}function cancelRound(){if(data.round&&confirm('Aktuelle Runde ohne Archivierung abbrechen?')){data.round=null;persist();render();}}function finish(){if(!data.round)return;let i=data.editArchiveIndex;if(i!=null&&data.archive[i]){if(!confirm('Änderungen an der archivierten Runde speichern?'))return;data.archive[i]=data.round;}else{if(!confirm('Runde ins Archiv übernehmen?'))return;data.archive.unshift(data.round);}delete data.editArchiveIndex;data.round=null;persist();show('archive')}
+function options(){ $('course').innerHTML=data.courses.map((c,i)=>`<option value="${i}">${esc(c.name)} · ${esc(c.tee)}</option>`).join('');$('editSelect').innerHTML='<option value="new">Neuen Platz anlegen</option>'+$('course').innerHTML; $('editClub').innerHTML='<option value="">Neuen Platz anlegen</option>'+groupGolfCourses().map(g=>`<option value="${esc(g.key)}">${esc(g.name)}</option>`).join('');$('editTeeLabel').hidden=true;calc()}function par(c){return c.pars.reduce((a,b)=>a+b,0)}function handicap(c,h){let raw=h*c.slope/113+c.cr-par(c);return {ch:Math.round(raw),ph:Math.round(raw)}}let roundSetupTees=new Map(),refreshRoundSetup=()=>{};function roundSetupTee(value){return roundSetupTees.get(value);}function calc(){let c=roundSetupTee($('course').value);if(!c){$('preview').textContent='';return;}if($('hcp').value===''){$('preview').textContent=`Par ${par(c)} · Bitte Handicap eingeben`;return;}let h=handicap(c,+$('hcp').value);$('preview').textContent=`Par ${par(c)} · Course Handicap ${h.ch} · Spielvorgabe ${h.ph}`}['course','hcp'].forEach(id=>$(id).oninput=calc);function loadCourse(){let c=data.courses[+$('editSelect').value];if(c){$('editClub').value=canonical(c);$('editTeeLabel').hidden=false;}else if($('editSelect').options[0]?.textContent!=='Bitte Abschlag auswählen'){$('editClub').value='';$('editTeeLabel').hidden=true;}$('deleteTee').hidden=!c;$('togglePersonalTee').hidden=!c;$('togglePersonalTee').textContent=c?.personalHidden?'Für mich einblenden':'Für mich ausblenden';$('deleteAll').hidden=!c;$('cn').value=c?.name||'';if($('courseArchitect'))$('courseArchitect').value=c?.architect||'';$('country').value=c?countryOf(c):'';$('tee').value=c?.tee||'';$('cr').value=c?.cr??72;$('slope').value=c?.slope??113;$('holes').innerHTML=Array.from({length:18},(_,i)=>`<tr><td>${i+1}</td><td><input type="number" id="i${i}" value="${c?c.idx?.[i]??'':i+1}" min="1" max="18"></td><td><input type="number" id="p${i}" value="${c?c.pars?.[i]??'':4}" min="3" max="6"></td></tr>`).join('')}function saveCourse(){let c={architect:$('courseArchitect')?.value.trim()||'',name:$('cn').value.trim(),country:$('country').value.trim(),tee:$('tee').value.trim(),cr:+$('cr').value,slope:+$('slope').value,pars:Array.from({length:18},(_,i)=>+$('p'+i).value),idx:Array.from({length:18},(_,i)=>+$('i'+i).value)};if(!c.name||!c.tee||c.cr<=0||c.slope<55||c.slope>155||!Number.isInteger(c.slope)||c.pars.some(x=>!Number.isInteger(x)||x<3||x>6)||new Set(c.idx).size!==18||c.idx.some(x=>!Number.isInteger(x)||x<1||x>18))return alert('Bitte gültige Platzdaten und jeden Stroke Index 1–18 genau einmal eingeben.');let k=$('editSelect').value;if(k==='new')data.courses.push(c);else {let old=data.courses[+k];if(courseKey(old)!==courseKey(c))data.deletedCourses=[...new Set([...(data.deletedCourses||[]),courseKey(old)])];data.courses[+k]={...old,...c};}data.deletedCourses=(data.deletedCourses||[]).filter(x=>x!==courseKey(c));persist();options();loadCourse();alert('Golfplatz gespeichert.')}function start(){let c=roundSetupTee($('course').value),h=+$('hcp').value;if(!$('player').value.trim()||$('course').value===''||!c||$('hcp').value===''||h< -10||h>54)return alert('Bitte gültige Spielerdaten eingeben.');if(data.round&&!confirm('Aktuelle Runde ersetzen?'))return;delete data.editArchiveIndex;data.round={player:$('player').value.trim(),c:JSON.parse(JSON.stringify(c)),hcp:h,...handicap(c,h),date:new Date().toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'}),scores:Array(18).fill('')};persist();show('round')}function strokes(ph,idx){return ph>=0?Math.floor(ph/18)+(idx<=ph%18?1:0):-(Math.floor(-ph/18)+(idx>18-(-ph%18)?1:0))}function strokeMarks(n){return n>0?"/".repeat(n):n<0?"+".repeat(-n):"–"}function holeStrokeMarks(p,i){const ph=p.ph,idx=p.c?.idx?.[i];return Number.isInteger(ph)&&Number.isInteger(idx)&&idx>=1&&idx<=18?strokeMarks(strokes(ph,idx)):'–'}function golfFmt(v){return Number.isFinite(v)?v:'–'}function points(r,i){let s=r.scores[i];if(s==='')return null;if(s==='X')return [0,Number.isInteger(r.ph)?0:NaN];let p=r.c.pars[i];return [Number.isInteger(p)?Math.max(0,2+p-s):NaN,Number.isInteger(p)&&Number.isInteger(r.ph)&&Number.isInteger(r.c.idx[i])?Math.max(0,2+p+strokes(r.ph,r.c.idx[i])-s):NaN]}function totals(r){return r.scores.reduce((a,s,i)=>{let p=points(r,i);if(p){a[0]+=p[0];a[1]+=p[1];a[2]++}return a},[0,0,0])}function summaryRow(id,label,cls){return `<tr class="${cls}" id="${id}"><td colspan="7">${label}</td></tr>`}function render(){let r=data.round;for(const id of ['finishRound','printRound','cancelRound'])$(id).hidden=!r;if(!r){$('roundBody').innerHTML='<h2>Scorekarte</h2><p>Keine aktive Runde.</p><button onclick="show(\'setup\')">Neue Runde starten</button>';return}let c=r.c;$('roundBody').innerHTML=`<h2>${esc(c.name)}</h2><p>${esc(r.player)} · ${esc(c.tee)} · ${r.date}<br>HCP ${r.hcp} · Spielvorgabe ${r.ph} · Par ${par(c)}</p><p id="tot"></p><table><thead><tr><th>Bahn</th><th>SI</th><th>Par</th><th>Vorg.</th><th>Score</th><th>Br.</th><th>Net.</th></tr></thead><tbody>${c.pars.map((p,i)=>`<tr><td>${i+1}</td><td>${c.idx[i]}</td><td>${p}</td><td style="font-weight:700;letter-spacing:2px" aria-label="Vorgabenschläge ${strokes(r.ph,c.idx[i])}">${holeStrokeMarks(r,i)}</td><td><input aria-label="Schläge Bahn ${i+1}" inputmode="text" value="${esc(r.scores[i])}" onchange="score(${i},this)"></td><td id="b${i}"></td><td id="n${i}"></td></tr>${i===8?summaryRow("front","OUT","subtotal"):i===17?summaryRow("back","IN","subtotal"):""}`).join('')}</tbody><tfoot>${summaryRow("grand","Gesamt","grandtotal")}</tfoot></table><p class="muted">/ = ein Vorgabenschlag; + = ein abzugebender Schlag; – = keine Vorgabe. X = gestrichen (0 Punkte). Leeres Feld = noch nicht gespielt. Summen: Par und Vorgabe für alle Bahnen des Abschnitts; Schläge und Punkte nur für erfasste Bahnen. X zählt nicht als numerischer Score. Inoffizielle Wertung.</p>`;update()}function score(i,el){let v=el.value.trim().toUpperCase();if(v!==''&&v!=='X'&&(!/^\d+$/.test(v)||+v<1||+v>99)){alert('Bitte 1–99 oder X eingeben.');el.value=data.round.scores[i];return}data.round.scores[i]=v===''||v==='X'?v:+v;persist();update()}function rangeTotals(r,start,end){let a={par:0,vorg:0,score:0,br:0,net:0,count:0,x:0};for(let i=start;i<end;i++){a.par+=Number.isInteger(r.c.pars[i])?r.c.pars[i]:NaN;a.vorg+=Number.isInteger(r.ph)&&Number.isInteger(r.c.idx[i])?strokes(r.ph,r.c.idx[i]):NaN;let p=points(r,i);if(p){a.count++;a.br+=p[0];a.net+=p[1];if(r.scores[i]==="X")a.x++;else a.score+=Number(r.scores[i])}}return a}function fillSummary(r,id,label,start,end){let a=rangeTotals(r,start,end);let score=a.count?(a.x?`${a.score} + ${a.x}X`:a.score):"–";$(id).innerHTML=`<td>${label}</td><td>–</td><td>${golfFmt(a.par)}</td><td>${golfFmt(a.vorg)}</td><td>${score}</td><td>${a.count?golfFmt(a.br):"–"}</td><td>${a.count?golfFmt(a.net):"–"}</td>`}function update(){let r=data.round;for(let i=0;i<18;i++){let p=points(r,i);$('b'+i).textContent=p?p[0]:'–';$('n'+i).textContent=p?p[1]:'–'}fillSummary(r,'front','OUT',0,9);fillSummary(r,'back','IN',9,18);fillSummary(r,'grand','Gesamt',0,18);let t=totals(r);$('tot').textContent=`${t[2]}/18 Bahnen · Brutto ${golfFmt(t[0])} · Netto ${golfFmt(t[1])}`}function cancelRound(){if(data.round&&confirm('Aktuelle Runde ohne Archivierung abbrechen?')){data.round=null;persist();render();}}function finish(){if(!data.round)return;let i=data.editArchiveIndex;if(i!=null&&data.archive[i]){if(!confirm('Änderungen an der archivierten Runde speichern?'))return;data.archive[i]=data.round;}else{if(!confirm('Runde ins Archiv übernehmen?'))return;data.archive.unshift(data.round);}delete data.editArchiveIndex;data.round=null;persist();show('archive')}
 function renderArchive(){$('history').innerHTML=data.archive.map((r,i)=>`<div class="archive-entry"><p><b>${esc(r.c.name)}</b><br>${esc(r.player)} · ${esc(displayGolfDate(r.date))} · ${Number.isFinite(totals(r)[0])?totals(r)[0]:"–"} Brutto / ${Number.isFinite(totals(r)[1])?totals(r)[1]:"–"} Netto</p><div class="archive-actions"><button onclick="viewRound(${i})" aria-label="${document.documentElement.lang==='en'?'View':'Anzeigen'}" title="${document.documentElement.lang==='en'?'View':'Anzeigen'}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/></svg></button><button class="secondary" onclick="reopen(${i})" aria-label="${document.documentElement.lang==='en'?'Edit':'Bearbeiten'}" title="${document.documentElement.lang==='en'?'Edit':'Bearbeiten'}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 5 5 5M4 20l5-1L21 7l-5-5L4 14Z"/></svg></button><button class="danger" onclick="deleteRound(${i})" aria-label="${document.documentElement.lang==='en'?'Delete':'Löschen'}" title="${document.documentElement.lang==='en'?'Delete':'Löschen'}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg></button></div></div>`).join('')||'Noch keine archivierten Runden.'}
 function displayAdjustedScore(r,i){const v=r.scores[i],p=r.c.pars[i],si=r.c.idx[i];return v==='X'&&Number.isInteger(p)&&Number.isInteger(r.ph)&&Number.isInteger(si)&&si>=1&&si<=18?p+2+strokes(r.ph,si):v;}function viewSummary(r,label,start,end,cls){let a=rangeTotals(r,start,end);let score=a.count?a.score:'–';if(a.x){let extra=0,unknown=0;for(let i=start;i<end;i++)if(r.scores[i]==='X'){const v=displayAdjustedScore(r,i);if(typeof v==='number')extra+=v;else unknown++;}score=unknown?`${a.score+extra} + ${unknown}X`:a.score+extra;}return `<tr class="${cls}"><td>${label}</td><td>–</td><td>${golfFmt(a.par)}</td><td>${golfFmt(a.vorg)}</td><td>${score}</td><td>${a.count?golfFmt(a.br):'–'}</td><td>${a.count?golfFmt(a.net):'–'}</td></tr>`}
 let archiveReturn=null;function archiveScoreClass(v,p){if(!Number.isInteger(p))return "";if(v==='X')return 'arch-over';if(v===''||v==null||!Number.isFinite(Number(v)))return '';return Number(v)<p?'arch-under':Number(v)>p?'arch-over':'arch-par';}function viewRound(i,selected){let r=selected||data.archive[i];if(!r)return;let c=r.c,t=totals(r);$('archiveViewBody').innerHTML=`<h2>${esc(c.name)}</h2><p>${esc(r.player)} · ${esc(c.tee)} · ${esc(displayGolfDate(r.date))}<br>HCP ${esc(r.hcp)} · Spielvorgabe ${esc(r.ph)} · Par ${par(c)}</p><p class="muted">Archivierte Runde · Nur Ansicht</p>${r.scores.includes('X')?'<p class="muted">* Bereinigter Schlagwert (keine tatsächliche Schlagzahl)</p>':''}<p>${t[2]}/18 Bahnen · Brutto ${golfFmt(t[0])} · Netto ${golfFmt(t[1])}</p><table class="archive-view-table"><thead><tr><th>Bahn</th><th>SI</th><th>Par</th><th>Vorg.</th><th>Score</th><th>Br.</th><th>Net.</th></tr></thead><tbody>${c.pars.map((p,j)=>{let q=points(r,j);return `<tr><td>${j+1}</td><td>${c.idx[j]}</td><td>${p}</td><td>${holeStrokeMarks(r,j)}</td><td class="${archiveScoreClass(r.scores[j],p)}">${r.scores[j]===''?'–':esc(displayAdjustedScore(r,j))+(r.scores[j]==='X'?'*':'')}</td><td>${q?golfFmt(q[0]):'–'}</td><td>${q?golfFmt(q[1]):'–'}</td></tr>${j===8?viewSummary(r,'OUT',0,9,'subtotal'):j===17?viewSummary(r,'IN',9,18,'subtotal'):''}`}).join('')}</tbody><tfoot>${viewSummary(r,'Gesamt',0,18,'grandtotal')}</tfoot></table>`;show('archiveView');if(r.garmin){$('archiveViewBody').innerHTML=$('archiveViewBody').innerHTML.replace(/NaN|0(?:–){2,}/g,'–');if(r.garminMissingPar){let note=document.createElement('p');note.textContent='Garmin-Import: Par-Daten fehlen; Punkte und Par-Erfolge sind noch nicht berechenbar.';$('archiveViewBody').prepend(note);}}if(data.archive.indexOf(r)>=0){let edit=document.createElement('button');edit.type='button';edit.className='secondary';edit.textContent='✎ Scorecard bearbeiten';edit.onclick=()=>reopen(data.archive.indexOf(r));$('archiveViewBody').append(edit);}$('archiveBack').textContent=archiveReturn?'Zurück zur Statistik':'Zurück zum Archiv';$('archiveBack').onclick=()=>{if(archiveReturn){const back=archiveReturn;archiveReturn=null;show('stats');document.querySelector('[data-stat="'+back.stat+'"]')?.click();}else show('archive');};}
@@ -95,13 +95,197 @@ const originalTees=[{"name": "Guavaberry Golf & Country Club", "tee": "Schwarz �
 const setup=$('setup'), startButton=setup.querySelector('button[onclick="start()"]');
 const config=document.createElement('div');config.innerHTML='<label>Spieleranzahl<select id="flightCount"><option value="1">Solo</option><option value="2">2 Spieler</option><option value="3">3 Spieler</option><option value="4">4 Spieler</option></select></label><div id="flightConfig"></div>';startButton.before(config);
 const clone=x=>JSON.parse(JSON.stringify(x));
-function teeRows(key){return data.courses.map((c,i)=>({c,i})).filter(x=>canonical(x.c)===key);}
-function choices(selected,personal=false){let rows=teeRows($('flightCourse').value);if(personal&&!$('allMyTees').checked){const visible=rows.filter(x=>!x.c.personalHidden);if(visible.length)rows=visible;}return rows.map(({c,i})=>`<option value="${i}" ${String(i)===String(selected)?'selected':''}>${esc(c.tee)}</option>`).join('');}
-function configure(){const old=[...$('flightConfig').querySelectorAll('fieldset')].map(f=>[f.querySelector('input').value,f.querySelector('input[type=number]').value,f.querySelector('select').value]);$('flightConfig').innerHTML=Array.from({length:+$('flightCount').value-1},(_,i)=>`<fieldset style="border:1px solid #b9ccd5;border-radius:12px;margin:10px 0"><legend>Mitspieler ${i+2}</legend><label>Name<input id="fn${i}" value="${esc(old[i]?.[0]||'')}"></label><label>Handicap<input id="fh${i}" type="number" min="-10" max="54" step="0.1" value="${esc(old[i]?.[1]||'')}"></label><label>Abschlag<select id="ft${i}">${choices(teeRows($('flightCourse').value).some(x=>String(x.i)===old[i]?.[2])?old[i][2]:$('course').value)}</select></label></fieldset>`).join('');}
-function refreshTees(preferred){$('course').innerHTML=choices(preferred,true);calc();configure();}
-const baseOptions=options;options=function(){const old=$('flightCourse').value,prev=$('course').value;const keys=new Map();data.courses.forEach(c=>{if(!keys.has(canonical(c)))keys.set(canonical(c),c.name);});baseOptions();$('flightCourse').innerHTML=[...keys].map(([k,n])=>`<option value="${esc(k)}">${esc(n)}</option>`).join('');if(keys.has(old))$('flightCourse').value=old;refreshTees(prev);};
-$('allMyTees').onchange=()=>refreshTees($('course').value);$('flightCount').onchange=configure;$('flightCourse').onchange=()=>refreshTees();$('course').addEventListener('change',configure);options();
-const originalStart=start;start=function(){const guests=[];for(let i=0;i<+$('flightCount').value-1;i++){const name=$('fn'+i).value.trim(),raw=$('fh'+i).value,h=+raw,c=data.courses[+$('ft'+i).value];if(!name||!raw||!Number.isFinite(h)||h< -10||h>54||!c||canonical(c)!==$('flightCourse').value)return alert('Bitte alle Mitspielerdaten vollständig eingeben.');guests.push({player:name,hcp:h,c:clone(c),...handicap(c,h),scores:Array(18).fill('')});}if(!data.profile){show('settings');return;}const before=data.round;originalStart();if(data.round&&data.round!==before){data.round.ownerId=data.profile.id;data.round.guests=guests.map((g,i)=>({...g,guestId:'guest-'+Date.now()+'-'+i,date:data.round.date}));profileUI();persist();render();}};
+const catalogLang=(de,en)=>document.documentElement.lang==='en'?en:de;
+const catalogHint=document.createElement('p');
+catalogHint.className='muted';
+catalogHint.id='roundTeeCatalogHint';
+catalogHint.setAttribute('aria-live','polite');
+$('course').closest('label').after(catalogHint);
+const comparison=document.createElement('details');
+comparison.id='roundTeeComparison';
+comparison.hidden=true;
+catalogHint.after(comparison);
+let roundCatalog=new Map();
+let rejectedArchiveTees=0;
+const colorKey={white:'weiss',blue:'blau',red:'rot',yellow:'gelb',black:'schwarz',green:'grun',silver:'silber',orange:'orange'};
+const foldTee=v=>String(v??'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/ß/g,'ss').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+function teeIdentity(tee){
+  const words=foldTee(tee).split(' ');
+  if(words.at(-1)==='garmin'&&words.length>1)words.pop();
+  const suffix=words.at(-1);
+  const gender=/^(herren|men|mens|male|m)$/.test(suffix)?'men':/^(damen|ladies|women|womens|female|w)$/.test(suffix)?'women':'';
+  if(gender)words.pop();
+  if(words.length===1)words[0]=colorKey[words[0]]||words[0];
+  return [words.join(' '),gender];
+}
+function ratingNumber(value){
+  if(typeof value==='number')return value;
+  return typeof value==='string'&&/^\d+(?:[.,]\d+)?$/.test(value.trim())?Number(value.trim().replace(',','.')):NaN;
+}
+function catalogCountry(v){
+  const key=foldTee(v);
+  if(/^(|unknown|unbekannt|undefined|null)$/.test(key))return '';
+  return ({de:'deutschland',germany:'deutschland',at:'osterreich',austria:'osterreich',ch:'schweiz',switzerland:'schweiz',fr:'frankreich',france:'frankreich',es:'spanien',spain:'spanien'})[key]||key;
+}
+function personalArchiveRows(){
+  const p=data.profile;
+  if(!p?.id)return [];
+  const legacy=norm(p.name);
+  return data.archive.filter(r=>r&&(r.ownerId===p.id||(!r.ownerId&&legacy&&norm(r.player)===legacy)));
+}
+function buildRoundCatalog(){
+  rejectedArchiveTees=0;
+  const rows=[];
+  function add(c,saved,date='',isNine=false){
+    const name=String(c?.name??'').trim(),tee=String(c?.tee??'').trim();
+    const cr=ratingNumber(c?.cr),slope=ratingNumber(c?.slope);
+    const place=geoKey(name),[teeName,gender]=teeIdentity(tee);
+    if(!place||!teeName||/^(unbekannt|unknown|n a)$/.test(teeName)||isNine||!completeGolfTee(c)||!(cr>0&&cr<=100)||!Number.isInteger(slope)||slope<55||slope>155){
+      if(!saved)rejectedArchiveTees++;
+      return;
+    }
+    const copy={...c,name,tee:saved?tee:tee.replace(/\s+[–—-]\s*Garmin$/i,''),cr,slope,pars:c.pars.slice(),idx:c.idx.slice()};
+    if(!saved)delete copy.personalHidden;
+    const signature=JSON.stringify([cr,slope,copy.pars,copy.idx]);
+    rows.push({c:copy,place,country:catalogCountry(c.country),teeName,gender,signature,saved,date});
+  }
+  for(const c of data.courses)add(c,true);
+  for(const r of personalArchiveRows())add(r.c,false,lifeDate(r.date).slice(0,10),r.dgvRound?.holeCount===9);
+  const countriesByPlace=new Map();
+  for(const row of rows){
+    if(!countriesByPlace.has(row.place))countriesByPlace.set(row.place,new Set());
+    if(row.country)countriesByPlace.get(row.place).add(row.country);
+  }
+  const groups=new Map();
+  for(const row of rows){
+    const split=countriesByPlace.get(row.place).size>1;
+    const key=JSON.stringify([row.place,split?row.country:'']);
+    if(!groups.has(key)){
+      const label=preferredGolfName(row.c.name)+(split?' · '+(row.country?row.c.country:catalogLang('Land unbekannt','Unknown country')):'');
+      groups.set(key,{key,label,rows:[],saved:false});
+    }
+    const group=groups.get(key);
+    group.rows.push(row);
+    group.saved||=row.saved;
+  }
+  for(const group of groups.values()){
+    const named=new Map();
+    for(const row of group.rows){
+      if(!named.has(row.teeName))named.set(row.teeName,[]);
+      named.get(row.teeName).push(row);
+    }
+    const variants=[];
+    for(const [teeName,records] of named){
+      // An unlabeled historical colour can match a rated men's/women's tee only
+      // if exactly one explicit category has the same four pieces of tee data.
+      const bySignature=new Map();
+      for(const row of records){
+        if(!row.gender)continue;
+        if(!bySignature.has(row.signature))bySignature.set(row.signature,new Set());
+        bySignature.get(row.signature).add(row.gender);
+      }
+      const byTee=new Map();
+      for(const row of records){
+        const explicit=bySignature.get(row.signature);
+        if(!row.gender&&explicit?.size>1)continue;
+        const gender=row.gender||(explicit?.size===1?[...explicit][0]:'');
+        // A different rating or hole layout remains an explicit alternative.
+        const key=gender;
+        if(!byTee.has(key))byTee.set(key,new Map());
+        const set=byTee.get(key);
+        if(!set.has(row.signature)){
+          set.set(row.signature,{...row,id:JSON.stringify([group.key,teeName,gender,row.signature])});
+        }else{
+          const current=set.get(row.signature);
+          if(!current.saved&&row.saved)Object.assign(current,{c:row.c,saved:true});
+          else if(!current.saved&&row.date>current.date)current.c=row.c;
+          if(row.date>current.date)current.date=row.date;
+        }
+      }
+      // If all explicitly gendered records share one category, an unmatched
+      // unlabeled rating still needs a deliberate choice rather than a default.
+      const compareAll=byTee.has('')&&byTee.size>1;
+      for(const set of byTee.values()){
+        const list=[...set.values()].sort((a,b)=>Number(b.saved)-Number(a.saved)||b.date.localeCompare(a.date)||a.signature.localeCompare(b.signature));
+        list.forEach((row,i)=>variants.push({...row,conflict:compareAll||list.length>1,ordinal:i+1}));
+      }
+    }
+    group.rows=variants;
+  }
+  return groups;
+}
+function teeRows(key){return roundCatalog.get(key)?.rows||[];}
+function teeOptionLabel(row){
+  const {c,saved,conflict,ordinal,date}=row;
+  if(!conflict)return c.tee+(saved?'':' · '+catalogLang('Archiv','Archive'));
+  const source=saved?catalogLang('Gespeichert','Saved'):catalogLang('Archiv','Archive')+(date?' '+displayGolfDate(date):'');
+  return c.tee+' · '+catalogLang('Variante','Version')+' '+ordinal+' · '+source+' · Par '+par(c)+' / CR '+c.cr+' / Slope '+c.slope;
+}
+function choices(selected,personal=false){
+  let rows=teeRows($('flightCourse').value);
+  if(personal&&!$('allMyTees').checked){
+    const visible=rows.filter(x=>!x.c.personalHidden||x.conflict);
+    if(visible.length)rows=visible;
+  }
+  const prompt=rows.some(r=>r.conflict)||!rows.length;
+  return (prompt?'<option value="" disabled>'+esc(catalogLang('Abschlag wählen','Choose a tee'))+'</option>':'')+rows.map(r=>'<option value="'+esc(r.id)+'"'+(r.id===selected?' selected':'')+'>'+esc(teeOptionLabel(r))+'</option>').join('');
+}
+function showTeeComparison(){
+  const rows=teeRows($('flightCourse').value).filter(r=>r.conflict);
+  comparison.hidden=!rows.length;
+  if(!rows.length){comparison.open=false;comparison.replaceChildren();return;}
+  const title=document.createElement('summary');
+  title.textContent=catalogLang('Abweichende Abschlagsdaten vergleichen','Compare differing tee data');
+  const contents=rows.flatMap(r=>{
+    const name=document.createElement('strong'),p=document.createElement('p');
+    name.textContent=teeOptionLabel(r);
+    p.textContent='Par: '+r.c.pars.join(' · ')+' / SI: '+r.c.idx.join(' · ');
+    return [name,p];
+  });
+  comparison.replaceChildren(title,...contents);
+}
+function configure(){
+  const old=[...$('flightConfig').querySelectorAll('fieldset')].map(f=>[f.querySelector('input').value,f.querySelector('input[type=number]').value,f.querySelector('select').value]);
+  const available=new Set(teeRows($('flightCourse').value).map(r=>r.id));
+  $('flightConfig').innerHTML=Array.from({length:+$('flightCount').value-1},(_,i)=>`<fieldset style="border:1px solid #b9ccd5;border-radius:12px;margin:10px 0"><legend>Mitspieler ${i+2}</legend><label>Name<input id="fn${i}" value="${esc(old[i]?.[0]||'')}"></label><label>Handicap<input id="fh${i}" type="number" min="-10" max="54" step="0.1" value="${esc(old[i]?.[1]||'')}"></label><label>Abschlag<select id="ft${i}">${choices(available.has(old[i]?.[2])?old[i][2]:$('course').value)}</select></label></fieldset>`).join('');
+  // A disabled placeholder is not automatically selected by every browser.
+  if(!$('course').value)for(const select of $('flightConfig').querySelectorAll('select')){
+    if(!available.has(old[+select.id.slice(2)]?.[2])&&select.options[0]?.disabled)select.selectedIndex=0;
+  }
+}
+function refreshTees(preferred){
+  const select=$('course');
+  select.innerHTML=choices(preferred,true);
+  if(select.options[0]?.disabled&&![...select.options].some(o=>o.value&&o.value===preferred))select.selectedIndex=0;
+  const rows=teeRows($('flightCourse').value);
+  catalogHint.textContent=!rows.length?catalogLang('Keine vollständigen Abschläge für eine neue Runde verfügbar.','No complete tees available for a new round.'):
+    rows.some(r=>r.conflict)?catalogLang('Für diesen Platz gibt es abweichende Daten. Bitte wähle den passenden Abschlag.','Tee data differs for this course. Choose the version you want to use.'):
+    catalogLang('Archiv-Abschläge nutzen vollständige Daten deiner Scorekarten.','Archive tees use complete data from your scorecards.');
+  if(rejectedArchiveTees)catalogHint.textContent+=' '+catalogLang('Unvollständige Archivdaten werden nicht angeboten.','Incomplete archive data is not offered.');
+  showTeeComparison();calc();configure();
+}
+refreshRoundSetup=function(selected=$('course').value){
+  const current=$('flightCourse').value;
+  roundCatalog=buildRoundCatalog();
+  roundSetupTees=new Map([...roundCatalog.values()].flatMap(g=>g.rows.map(r=>[r.id,r.c])));
+  const groups=[...roundCatalog.values()].sort((a,b)=>a.label.localeCompare(b.label,document.documentElement.lang==='en'?'en':'de'));
+  $('flightCourse').innerHTML=groups.map(g=>'<option value="'+esc(g.key)+'">'+esc(g.label+(g.saved?'':' · '+catalogLang('Archiv','Archive')))+'</option>').join('');
+  if(roundCatalog.has(current))$('flightCourse').value=current;
+  refreshTees(selected);
+};
+const baseOptions=options;
+options=function(){
+  const previous=$('course').value;
+  baseOptions();
+  // baseOptions refreshes the editor using saved courses only.
+  refreshRoundSetup(previous);
+};
+$('allMyTees').onchange=()=>refreshTees($('course').value);
+$('flightCount').onchange=configure;
+$('flightCourse').onchange=()=>{comparison.open=false;refreshTees();};
+$('course').addEventListener('change',configure);
+options();
+const originalStart=start;start=function(){const guests=[];for(let i=0;i<+$('flightCount').value-1;i++){const name=$('fn'+i).value.trim(),raw=$('fh'+i).value,h=+raw,c=roundSetupTee($('ft'+i).value);if(!name||!raw||!Number.isFinite(h)||h< -10||h>54||!c||!teeRows($('flightCourse').value).some(r=>r.id===$('ft'+i).value))return alert('Bitte alle Mitspielerdaten vollständig eingeben.');guests.push({player:name,hcp:h,c:clone(c),...handicap(c,h),scores:Array(18).fill('')});}if(!data.profile){show('settings');return;}const before=data.round;originalStart();if(data.round&&data.round!==before){data.round.ownerId=data.profile.id;data.round.guests=guests.map((g,i)=>({...g,guestId:'guest-'+Date.now()+'-'+i,date:data.round.date}));profileUI();persist();render();}};
 function players(r){return [r,...(r.guests||[])];}
 function summary(r){const t=totals(r);return `${t[2]}/18 · ${golfFmt(t[0])} Brutto · ${golfFmt(t[1])} Netto`;}
 function button(label,fn){const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=label;b.onclick=fn;return b;}
