@@ -73,6 +73,65 @@ function last20(state){
       return '<article class="wh-round'+(used?' wh-counted':'')+'"><b>'+regionFlag(r.r.c)+safe(r.r.c.name)+'</b><div>'+safe(day(r.date)+' · '+(r.r.c.tee||'–'))+'</div><div>'+safe(dataText)+'</div><small>'+safe(tags.join(' · '))+'</small>'+originButton(r,L('Scorecard öffnen','Open scorecard'))+'</article>';
     }).join('')+'</div>';
 }
+const categoryNames=()=>({
+  all:L('Alle Runden','All rounds'),
+  qualifying:L('Vorgabewirksame Runden (inkl. RPR)','Handicap-qualifying rounds (incl. registered private rounds)'),
+  nonqualifying:L('Nicht vorgabewirksame Runden','Non-handicap-qualifying rounds')
+});
+const categoryKeys=['all','qualifying','nonqualifying'];
+let categoryView=null;
+function categorySection(){
+  return '<section class="wh-section" aria-labelledby="whCategoriesTitle"><h3 id="whCategoriesTitle">'+safe(L('Handicap nach Rundenart','Handicap by round type'))+'</h3>'+
+    '<div class="wh-category-grid" id="whCategoryTiles"></div>'+
+    '<p class="muted">'+safe(L('Ohne eindeutige Zuordnung erscheint eine Runde nur unter „Alle Runden“. Die Kachel zeigt alle zugehörigen Runden; für das Handicap zählen nur geeignete Ergebnisse.', 'Rounds without a clear classification appear only under “All rounds”. Each tile includes every round in its category, but only eligible results enter the handicap calculation.'))+'</p>'+
+    '<div id="whCategoryDetail" hidden></div></section>';
+}
+function categoryRound(x,windowRows,chosen){
+  const r=x.result,played=windowRows.get(x.key),used=chosen.has(x.key),labels=[];
+  if(used)labels.push(L('Für dieses Handicap gewertet','Counted for this handicap'));
+  else if(r.reason)labels.push((reasons()[r.reason]||r.reason));
+  else if(!played)labels.push(L('Außerhalb der letzten 20 gültigen Ergebnisse','Outside the latest 20 eligible results'));
+  if(x.roundCategory==='unknown')labels.push(L('Nicht eindeutig zugeordnet','Unclassified'));
+  if(r.netPoints==null)labels.push(L('Nettopunkte nicht verfügbar','Net points unavailable'));
+  else if(r.netImported)labels.push(L('Nettopunkte aus DGV-Import','Net points from DGV import'));
+  if(r.importedGBE)labels.push(L('GBE aus DGV-Import','Adjusted gross from DGV import'));
+  if(r.sd!=null&&r.pccAssumed&&!r.reason)labels.push(L('PCC 0 angenommen','PCC 0 assumed'));
+  if(played?.esr)labels.push('ESR '+played.esr);
+  const values=[
+    [L('Nettopunkte','Net points'),r.netPoints??'–'],
+    [L('GBE','Adjusted gross'),r.gbe??'–'],
+    ['Score Differential',r.reason?'–':decimal(r.sd)+(played?.esr?' → '+decimal(r.sd+played.esr):'')]
+  ];
+  return '<article class="wh-round wh-category-round'+(used?' wh-counted':'')+'"><b>'+regionFlag(x.r.c)+safe(x.r.c.name||'Golf')+'</b>'+
+    '<div>'+safe(day(x.date)+(x.r.c.tee?' · '+x.r.c.tee:''))+'</div>'+
+    '<dl>'+values.map(([k,v])=>'<div><dt>'+safe(k)+'</dt><dd>'+safe(v)+'</dd></div>').join('')+'</dl>'+
+    '<small>'+safe(labels.join(' · '))+'</small>'+originButton(x,L('Scorecard öffnen','Open scorecard'))+'</article>';
+}
+function renderCategories(bundle,onOrigin){
+  const groups=W.handicapCategories(bundle),names=categoryNames(),tiles=$('whCategoryTiles'),panel=$('whCategoryDetail');
+  tiles.innerHTML=categoryKeys.map((key,i)=>{
+    const {rounds,state}=groups[key];
+    return '<button type="button" class="stat-tile wh-category-tile" data-wh-category="'+key+'" aria-expanded="false" aria-controls="whCategoryDetail">'+
+      '<span class="stat-top"><span aria-hidden="true">'+['📋','🏅','⛳'][i]+'</span><strong>'+safe(hc(state.hi))+'</strong></span>'+
+      '<span class="stat-bottom">'+safe(names[key])+'<span aria-hidden="true">›</span></span>'+
+      '<small>'+safe(rounds.length+' '+(rounds.length===1?L('Runde','round'):L('Runden','rounds')))+'</small>'+
+      '<small>'+safe(L('Inoffizielles Golfbag-Handicap','Unofficial Golfbag handicap'))+'</small></button>';
+  }).join('');
+  const open=(announce=false)=>{
+    for(const b of tiles.children)b.setAttribute('aria-expanded',String(b.dataset.whCategory===categoryView));
+    panel.hidden=!categoryView;
+    if(!categoryView){panel.replaceChildren();return;}
+    const {rounds,state}=groups[categoryView],chosen=new Set(state.used),windowRows=new Map(state.window.map(r=>[r.key,r]));
+    panel.innerHTML='<h4 tabindex="-1">'+safe(names[categoryView])+'</h4><p class="muted">'+
+      safe(L('Gültige Ergebnisse: ','Eligible results: ')+state.count+' · '+L('Davon im aktuellen Fenster: ','In the current window: ')+state.window.length+' · '+L('Grün: für dieses Handicap gewertet.','Green: counted for this handicap.'))+'</p>'+
+      (rounds.length?'<div class="wh-results">'+[...rounds].reverse().map(x=>categoryRound(x,windowRows,chosen)).join('')+'</div>':
+      '<p>'+safe(L('Keine Runden in dieser Kategorie.','No rounds in this category.'))+'</p>');
+    for(const b of panel.querySelectorAll('[data-wh-origin]'))b.onclick=onOrigin;
+    if(announce)panel.querySelector('h4').focus({preventScroll:true});
+  };
+  for(const b of tiles.children)b.onclick=()=>{categoryView=categoryView===b.dataset.whCategory?null:b.dataset.whCategory;open(true);};
+  open();
+}
 function teeCatalog(rated,selected){
   const by=new Map();
   function add(c,holes,offset=0,label=''){
@@ -269,10 +328,10 @@ function showHandicap(){
   const last=o.at(-1),manual=bundle.manual.find(x=>x.date<=hToday());
   const compare=last&&state.hi!=null?W.round(state.hi-last.hi):null;
   detail.dataset.stat='whs';
-  detail.innerHTML='<div id="whsPanel" translate="no"><button type="button" id="whBack" class="secondary stat-back">'+safe(L('‹ Zurück zur Statistik','‹ Back to statistics'))+'</button><div class="stats-hero"><h2>📈 '+safe(title())+'</h2><p>'+safe(L('Zwei getrennte Werte. Golfbag ändert weder den offiziellen Index noch deine Spielvorgabe.','Two independent values. Golfbag does not change your official index or playing handicap.'))+'</p></div>'+
+  detail.innerHTML='<div id="whsPanel" translate="no"><button type="button" id="whBack" class="secondary stat-back">'+safe(L('‹ Zurück zur Statistik','‹ Back to statistics'))+'</button><div class="stats-hero"><h2>📈 '+safe(title())+'</h2><p>'+safe(L('Der DGV-Index bleibt getrennt von den inoffiziellen Golfbag-Handicaps. Deine Spielvorgabe ändert sich nicht.','The DGV index is separate from the unofficial Golfbag handicaps. Your playing handicap stays unchanged.'))+'</p></div>'+
     '<section class="wh-section"><div class="wh-metrics">'+metric(L('Offizieller DGV-Handicap-Index','Official DGV handicap index'),hc(last?.hi),last?L('Importierter Stand vom ','Imported snapshot from ')+day(last.date):manual?L('Kein DGV-Import. Manuell: ','No DGV import. Manual entry: ')+hc(manual.hi):L('Kein DGV-Import','No DGV import'))+
-      metric(L('Golfbag-Handicap','Golfbag handicap'),hc(state.hi),L('Inoffiziell','Unofficial'))+metric(L('Golfbag minus DGV','Golfbag minus DGV'),difference(compare))+metric(L('Geeignete Runden','Eligible rounds'),String(state.count),state.count?L('Davon im aktuellen Fenster: ','In the current window: ')+state.window.length:'')+'</div>'+
-      (state.cap||state.low!=null?'<p>'+safe('Low Handicap Index: '+hc(state.low)+(state.cap?' · '+(state.cap==='hard'?'Hard Cap':'Soft Cap'):''))+'</p>':'')+
+      metric(L('Golfbag-Handicap','Golfbag handicap'),hc(state.hi),L('Inoffiziell','Unofficial'))+metric(L('Golfbag minus DGV','Golfbag minus DGV'),difference(compare))+metric(L('Geeignete Runden','Eligible rounds'),String(state.count),state.count?L('Davon im aktuellen Fenster: ','In the current window: ')+state.window.length:'')+'</div></section>'+categorySection()+
+      '<section class="wh-section">'+(state.cap||state.low!=null?'<p>'+safe('Low Handicap Index: '+hc(state.low)+(state.cap?' · '+(state.cap==='hard'?'Hard Cap':'Soft Cap'):''))+'</p>':'')+
       '<h3>'+safe(L('Handicap-Verlauf','Handicap history'))+'</h3>'+chart(o,state.history)+(openLegacy?'<button id="whLegacy" type="button" class="secondary">'+safe(L('Manuelle Handicap-Einträge und Importverlauf','Manual handicap entries and import history'))+'</button>':'')+'</section>'+
     '<section class="wh-section"><h3>'+safe(L('Die letzten 20 Ergebnisse','The last 20 results'))+'</h3>'+last20(state)+'</section>'+
     '<details class="wh-section"><summary>'+safe(L('Nicht berücksichtigt','Not included')+' · '+(rejected.length+duplicates.length))+'</summary>'+
@@ -291,12 +350,14 @@ function showHandicap(){
   if(linked?.back)$('whBack').textContent=L('‹ Zurück zur Rundenauswahl','‹ Back to round setup');
   $('whBack').onclick=()=>{const back=linked?.back;linked=null;if(back){back();return;}show('stats');$('handicapHistoryTile')?.focus();};
   if($('whLegacy'))$('whLegacy').onclick=()=>openLegacy();
-  const origins=new Map([...state.window,...rejected,...duplicates].map(x=>[x.key,x]));
-  for(const b of detail.querySelectorAll('[data-wh-origin]'))b.onclick=()=>{
-    const x=origins.get(b.dataset.whOrigin),parent=data.archive[x?.i],r=x?.slot?parent?.guests?.[x.slot-1]:parent;
+  const origins=new Map([...bundle.rounds,...duplicates].map(x=>[x.key,x]));
+  function onOrigin(){
+    const x=origins.get(this.dataset.whOrigin),parent=data.archive[x?.i],r=x?.slot?parent?.guests?.[x.slot-1]:parent;
     if(!x||r!==x.r){showHandicap();return;}
     archiveReturn={stat:'whs'};viewRound(x.i,r);
-  };
+  }
+  for(const b of detail.querySelectorAll('[data-wh-origin]'))b.onclick=onOrigin;
+  renderCategories(bundle,onOrigin);
   simulator(bundle);
 }
 const wasRender=renderLifeMenu;

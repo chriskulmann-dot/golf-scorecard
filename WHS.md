@@ -83,3 +83,21 @@ unestablished-index flag uses par + 5 even if a friendly handicap was entered
 for the game. A rated complete 18-hole card can then yield an SD without an
 established index; a nine-hole score still needs an index for the DGV
 extension. Unknown player status is never silently treated as unestablished.
+
+## Handicap by round type
+The All rounds tile contains all unique personal scorecards, including
+unclassified and incomplete cards. The other tiles use the saved round
+classification (qualifying, including registered RPR, or non-qualifying).
+An explicit DGV eligibility flag takes precedence, and DGV RPR is qualifying
+unless expressly marked otherwise. A DGV import with no explicit evidence is
+not classified by its importer-generated tournament label. Conflicting flags
+at the same evidence level stay unclassified. Each category applies the same
+WHS window, selection, adjustments and caps independently to its own eligible
+rounds, with the same archive-derived playing-day inputs. The main chart,
+last-20 view and simulator still use All rounds. No data migration is needed.
+
+Net Stableford uses an unchanged recorded DGV total where available, otherwise
+the stored playing handicap and complete per-hole scores and allocation. The
+playing handicap is distinct from the Course Handicap used to cap adjusted
+gross. Unknown metrics are not filled from partial rounds or from today's
+handicap.

@@ -3,10 +3,14 @@
 'use strict';
 const t=(de,en)=>document.documentElement.lang==='en'?en:de;
 const classify=r=>{
- if(r?.dgvRound)return r.dgvRound.dgvFormatCode==='RPR'?'rpr':'tournament';
+ if(r?.dgvRound){
+  if(r.dgvRound.handicapRelevant===false)return 'casual';
+  if(String(r.dgvRound.dgvFormatCode??'').toUpperCase()==='RPR')return 'rpr';
+  return r.dgvRound.handicapRelevant===true?'tournament':'unknown';
+ }
  return ['tournament','casual','rpr'].includes(r?.roundType)?r.roundType:'unknown';
 };
-const label=k=>({all:t('Alle','All'),tournament:t('Turnier','Tournament'),casual:t('Spaßrunde','Casual round'),rpr:'RPR',unknown:t('Nicht zugeordnet','Unclassified')})[k];
+const label=k=>({all:t('Alle','All'),tournament:t('Vorgabewirksam','Handicap qualifying'),casual:t('Nicht vorgabewirksam','Non-handicap qualifying'),rpr:t('Vorgabewirksam (RPR)','Handicap qualifying (RPR)'),unknown:t('Nicht zugeordnet','Unclassified')})[k];
 function setRoundType(r,k){
  if(!r||r.dgvRound)return;
  if(['tournament','casual','rpr'].includes(k))r.roundType=k;else delete r.roundType;
@@ -29,7 +33,7 @@ function typeText(r){
 const setup=block();
 const startAnchor=$('preview');
 startAnchor.before(setup);
-setup.append(picker('roundTypeSetup',['casual','tournament'],'casual',()=>{}));
+setup.append(picker('roundTypeSetup',['casual','tournament','rpr'],'casual',()=>{}));
 const classificationNote=document.createElement('small');
 classificationNote.textContent=t('Die Auswahl sortiert dein Archiv; sie meldet nichts beim DGV.','This label sorts your archive; it does not submit anything to the DGV.');
 setup.append(classificationNote);
@@ -63,7 +67,7 @@ render=function(){
  if(!r)return;
  const k=classify(r);
  if(r.dgvRound){active.append(typeText(r));return;}
- active.append(picker('roundTypeActive',k==='unknown'||k==='rpr'?['casual','tournament',k]:['casual','tournament'],k,newType=>{setRoundType(r,newType);}));
+ active.append(picker('roundTypeActive',['casual','tournament','rpr',...(k==='unknown'?['unknown']:[])],k,newType=>{setRoundType(r,newType);}));
 };
 render();
 let filter='all';
@@ -104,7 +108,7 @@ viewRound=function(i,selected){
  if(!r||!host)return;
  const el=block(),k=classify(r);
  if(r===data.archive[i]&&!r.dgvRound&&r.ownerId&&r.ownerId===data.profile?.id){
-  el.append(picker('roundTypeArchive',['unknown','casual','tournament',...(k==='rpr'?['rpr']:[])],k,newType=>setRoundType(r,newType)));
+  el.append(picker('roundTypeArchive',['unknown','casual','tournament','rpr'],k,newType=>setRoundType(r,newType)));
  }else el.append(typeText(r));
  host.querySelector('h2')?.after(el);
 };
