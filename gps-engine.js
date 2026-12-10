@@ -19,7 +19,22 @@
   const normalized=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
   const isEstancia=c=>/^la estancia(?: golf(?: (?:resort|club|country club|and country club))?)?$/.test(normalized(c?.name))
     && /^(?:|do|dom|dominikanische republik|dominican republic|republica dominicana)$/.test(normalized(c?.country));
-  const key=(c,canonical)=>isEstancia(c)?'la-estancia-do':'course:'+normalized(canonical||c?.name)+':'+normalized(c?.country)+':'+normalized(c?.location||c?.city)+':'+(c?.pars||[]).join(',');
+  const leipzigPars=[4,4,5,4,3,4,4,3,5,3,5,4,4,4,3,4,4,5];
+  const leipzigSI=[9,13,1,3,15,5,11,17,7,16,2,18,12,10,14,6,8,4];
+  const leipzigCourse=Object.freeze({name:'GolfPark Leipzig',country:'DE',pars:Object.freeze(leipzigPars),idx:Object.freeze(leipzigSI)});
+  function isLeipzig(c) {
+    if(!/^golf ?park leipzig(?: (?:championship(?: course)?|meisterschaftsplatz))?$/.test(normalized(c?.name)) ||
+       !/^(?:|de|deu|deutschland|germany)$/.test(normalized(c?.country)))return false;
+    const p=c.pars, si=c.idx;
+    if(!Array.isArray(p)||![9,18].includes(p.length))return false;
+    // Read only the stored layout. The separate short course has six holes.
+    if(p.length===18&&p.every((x,i)=>x===leipzigPars[i]))
+      return !Array.isArray(si)||si.length!==18||si.every((x,i)=>x==null||x===leipzigSI[i]);
+    if(p.length===18&&p.slice(9).some(x=>x!=null&&x!==''))return false;
+    return [0,9].some(offset=>p.slice(0,9).every((x,i)=>x===leipzigPars[i+offset]));
+  }
+  const legacyKey=(c,canonical)=>'course:'+normalized(canonical||c?.name)+':'+normalized(c?.country)+':'+normalized(c?.location||c?.city)+':'+(c?.pars||[]).join(',');
+  const key=(c,canonical)=>isEstancia(c)?'la-estancia-do':isLeipzig(c)?'golfpark-leipzig':legacyKey(c,canonical);
   function capture(position,now=Date.now()){
     const c=position?.coords, p=[c?.latitude,c?.longitude], time=position?.timestamp;
     return point(p)&&Number.isFinite(c.accuracy)&&c.accuracy>=0&&Number.isFinite(time)&&time>=now-30000&&time<=now+5000?
@@ -27,7 +42,7 @@
   }
   function validPath(p,n){return Array.isArray(p)&&p.length>=n&&p.length<4000&&p.every(point);}
   function pack(p,match){
-    if(p?.schema!==1||p.key!==match||p.attribution!=='© OpenStreetMap contributors'||p.license!=='https://www.openstreetmap.org/copyright'||
+    if(p?.schema!==1||p.key!==match||p.attribution!=='© OpenStreetMap contributors'||!['https://www.openstreetmap.org/copyright','https://opendatacommons.org/licenses/odbl/1-0/'].includes(p.license)||
        typeof p.source!=='string'||!/^https:\/\/www\.openstreetmap\.org\/(?:way|relation)\/\d+$/.test(p.source)||
        !Array.isArray(p.areas)||p.areas.length>24||!p.areas.every(a=>validPath(a,4))||!p.holes||Array.isArray(p.holes)||typeof p.holes!=='object')return false;
     return Object.entries(p.holes).every(([n,h])=>/^(?:[1-9]|1[0-8])$/.test(n)&&h&&
@@ -38,5 +53,5 @@
   }
   function courseHole(record,n){return {...record?.map?.holes?.[n],...record?.manual?.[n]};}
   function coordinate(s){const p=String(s).trim().split(/\s*[;,]\s*/).map(x=>/^-?\d+(?:\.\d+)?$/.test(x)?Number(x):NaN);return point(p)?p:null;}
-  return {fields,point,meters,convert,distances,key,capture,pack,courseHole,coordinate};
+  return {fields,point,meters,convert,distances,key,legacyKey,leipzigCourse,capture,pack,courseHole,coordinate};
 });

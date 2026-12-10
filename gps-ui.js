@@ -14,20 +14,42 @@
   const records=()=>get(keyName,{});
   const clubKey=c=>G.key(c,canonical(c));
   const unit=()=>get(unitKey,'m')==='yd'?'yd':'m';
-  function record(c){return records()[clubKey(c)]||{};}
+  const knownCourses=()=>[...data.courses,...data.archive.map(r=>r.c),data.round?.c].filter(c=>c?.name);
+  function readRecord(c,all){
+    const key=clubKey(c);
+    if(all[key])return all[key];
+    if(key==='golfpark-leipzig'){
+      // Preserve manually mapped points from the earlier GPS pilot's per-course keys.
+      const manual={};
+      for(const oldCourse of [...knownCourses(),c].filter(x=>clubKey(x)===key)){
+        const old=all[G.legacyKey(oldCourse,canonical(oldCourse))];
+        for(const [h,p] of Object.entries(old?.manual||{}))manual[h]={...manual[h],...p};
+      }
+      return {manual};
+    }
+    return {};
+  }
+  function record(c){return readRecord(c,records());}
   function write(c,fn){
-    const all=records(),k=clubKey(c);const next=fn(all[k]||{});
+    const all=records(),k=clubKey(c);const next=fn(readRecord(c,all));
     if(next)all[k]=next;else delete all[k];
     try{set(keyName,all);return true;}catch{
       alert(T('GPS-Daten konnten nicht gespeichert werden. Der bisherige Stand bleibt erhalten.','Could not save GPS data. Your previously saved data remains unchanged.'));
       return false;
     }
   }
-  const mapPath=k=>k==='la-estancia-do'?'gps-la-estancia-do.json':null;
+  const mapPath=k=>({'la-estancia-do':'gps-la-estancia-do.json','golfpark-leipzig':'gps-golfpark-leipzig.json'})[k]??null;
   function attribution(map){
     const p=line(''); const a=E('a',map.attribution+' · ODbL');a.href=map.license;a.target='_blank';a.rel='noopener';
     const src=E('a',T('OSM-Objekt','OSM feature'));src.href=map.source;src.target='_blank';src.rel='noopener';
-    const download=E('a',T('Geodaten (JSON)','Map data (JSON)'));download.href=mapPath(map.key);download.download='';
+    const download=E('a',T('Geodaten (JSON)','Map data (JSON)'));
+    download.href=mapPath(map.key);download.download=mapPath(map.key);
+    download.addEventListener('click',e=>{
+      e.preventDefault(); // Works with the exact stored ODbL package even while offline.
+      const url=URL.createObjectURL(new Blob([JSON.stringify(map)],{type:'application/json'}));
+      const link=E('a');link.href=url;link.download=mapPath(map.key);
+      document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+    });
     p.append(a,' · ',src,' · ',download);return p;
   }
   const management=E('details');management.id='gpsManagement';management.className='setup-group';management.dataset.gpsOwn='1';
@@ -35,15 +57,16 @@
   let selected='';
   function manager(){
     const choices=new Map();
-    for(const c of [...data.courses,...data.archive.map(r=>r.c),data.round?.c])if(c?.name)choices.set(clubKey(c),c);
+    for(const c of [G.leipzigCourse,...knownCourses()])choices.set(clubKey(c),c);
     management.replaceChildren(E('summary',T('📍 GPS-Karten offline','📍 Offline GPS maps')));
     const picker=E('select');picker.id='gpsCourse';picker.setAttribute('aria-label',T('GPS-Golfplatz wählen','Select GPS course'));
     for(const [k,c] of [...choices].sort((a,b)=>a[1].name.localeCompare(b[1].name))){
       const r=record(c),mark=r.map||Object.keys(r.manual||{}).length?' ✓':'';
-      const o=E('option',c.name+mark);o.value=k;picker.append(o);
+      const name=k==='golfpark-leipzig'?'GolfPark Leipzig · '+T('Meisterschaftsplatz','Championship'):c.name;
+      const o=E('option',name+mark);o.value=k;picker.append(o);
     }
     if(choices.has(selected))picker.value=selected;
-    else if(choices.has('la-estancia-do'))picker.value='la-estancia-do';
+    else if(choices.has('golfpark-leipzig'))picker.value='golfpark-leipzig';
     selected=picker.value;
     const c=choices.get(selected);
     picker.onchange=()=>{selected=picker.value;manager();};
@@ -72,7 +95,8 @@
         }catch{status.textContent=T('Download fehlgeschlagen. Gespeicherte Daten bleiben erhalten.','Download failed. Saved data remains available.');action.disabled=false;}
       });
       management.append(action);
-      if(!mapped)management.append(line(T('OpenStreetMap zeigt hier nur eine bestätigte Platzfläche. Nummerierte Bahnen und Grünziele fehlen.','OpenStreetMap only provides a confirmed course area here. Numbered holes and green targets are missing.')));
+      if(k==='la-estancia-do'&&!mapped)management.append(line(T('OpenStreetMap zeigt hier nur eine bestätigte Platzfläche. Nummerierte Bahnen und Grünziele fehlen.','OpenStreetMap only provides a confirmed course area here. Numbered holes and green targets are missing.')));
+      if(k==='golfpark-leipzig')management.append(line(T('18 Bahnen des Meisterschaftsplatzes. Grünpunkte aus OSM-Geometrien berechnet; Abschläge und Hindernisse soweit kartiert.','18 Championship holes. Green targets computed from OSM geometry; mapped tees and hazards only.')));
     }else management.append(line(T('Für diesen Platz gibt es noch kein geprüftes Kartenpaket. Eigene Punkte kannst du trotzdem erfassen.','No verified map package is available for this course. You can still save your own points.')));
     management.append(button(T('GPS-Punkte ansehen oder bearbeiten','View or edit GPS points'),()=>open(c,1,18,true)));
     if(r.map){
@@ -132,7 +156,7 @@
       if(cx>5&&cy>5&&cx<235&&cy<235)svg.append(svgNode('circle',{cx,cy,r:5,fill:'#125adb',stroke:'#fff','stroke-width':'1.5'}));
     }
     const n=svgNode('text',{x:226,y:17,'text-anchor':'middle',fill:'#10243a','font-size':11});n.textContent='N';svg.append(n);
-    host.append(svg,line(hasHole?T('Blau: dein Standort, sofern im Kartenausschnitt.','Blue: your position when inside the map view.'):
+    host.append(svg,line(hasHole?T('Grün: Grünfläche · Oliv: Abschlag · Sand: Bunker · Hellblau: Wasser · Blauer Punkt: du','Green: green · Olive: tee · Sand: bunker · Light blue: water · Blue dot: you'):
       T('Nur kartierte Platzfläche, keine Bahnskizze.','Mapped course area only, not a hole diagram.')));
   }
   function stop(){
@@ -219,13 +243,15 @@
       note.textContent=error||(current?T('GPS-Genauigkeit: ±','GPS accuracy: ±')+G.convert(current.accuracy,u)+' '+u+
         (current.accuracy>20?' · '+T('Ungenau. GPS-Punktaufnahme deaktiviert.','Low accuracy. GPS point capture disabled.'):''):
         watch!==null?T('Warte auf Standort …','Waiting for location …'):T('Standort ist aus.','Location is off.'));
+      if(r.map?.key==='golfpark-leipzig'&&['front','middle','back'].some(k=>G.point(r.map.holes?.[holes.value]?.[k])&&!r.manual?.[holes.value]?.[k]))
+        note.textContent+=' '+T('OSM-Grünziele entlang der Spielrichtung berechnet, keine Fahnenposition.','OSM green targets calculated along the line of play, not a pin position.');
       if(!['front','middle','back'].every(k=>G.point(h[k])))note.textContent+=' '+T('Fehlende Grünpunkte werden nicht geschätzt.','Missing green targets are not estimated.');
       plot(diagram,h,r.map,current?.point);
     }
     holes.onchange=()=>{manualStatus.textContent='';refreshPoint();repaint();};
     pointType.onchange=()=>{manualStatus.textContent='';refreshPoint();};
     modal.addEventListener('close',()=>{if(dialog===modal){stop();dialog=null;}modal.remove();});
-    modal.append(title,course,controls,values,note,geo,diagram,details,attributionHost,close);
+    modal.append(title,course,controls,values,note,geo,diagram,attributionHost,details,close);
     if(record(c).map)attributionHost.append(attribution(record(c).map));
     document.body.append(modal);modal.showModal();refreshPoint();repaint();
   }

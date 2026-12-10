@@ -35,3 +35,30 @@ test('manual points override downloaded points without mutating either',()=>{
  assert.deepEqual(G.courseHole(record,2),{});
  assert.deepEqual(record.map.holes[1].middle,[0,2]);
 });
+
+test('Leipzig package contains 18 validated greens and excludes its separate short layout',()=>{
+ const p=JSON.parse(fs.readFileSync('gps-golfpark-leipzig.json','utf8'));
+ assert.ok(G.pack(p,'golfpark-leipzig'));
+ assert.equal(p.license,'https://opendatacommons.org/licenses/odbl/1-0/');
+ assert.equal(G.key(G.leipzigCourse),'golfpark-leipzig');
+ assert.notEqual(G.key({...G.leipzigCourse,pars:Array(6).fill(3)}),'golfpark-leipzig');
+ assert.notEqual(G.key({...G.leipzigCourse,country:'US'}),'golfpark-leipzig');
+ assert.notEqual(G.key({...G.leipzigCourse,idx:Array(18).fill(1)}),'golfpark-leipzig');
+ const first={...G.leipzigCourse,pars:G.leipzigCourse.pars.slice(0,9)};
+ const last={...G.leipzigCourse,pars:G.leipzigCourse.pars.slice(9).concat(Array(9).fill(null))};
+ assert.equal(G.key(first),'golfpark-leipzig');
+ assert.equal(G.key(last),'golfpark-leipzig');
+ const all=Object.values(p.holes);
+ assert.equal(all.length,18);
+ all.forEach((h,i)=>{
+   assert.equal(h.par,G.leipzigCourse.pars[i]);assert.equal(h.strokeIndex,G.leipzigCourse.idx[i]);
+   assert.ok(h.greens.length===1&&h.tees.length>=1&&h.line.length>=2);
+   assert.ok(h.front[0]>51&&h.front[0]<52);
+   assert.ok(h.front[1]>12&&h.front[1]<13);
+   const depth=G.meters(h.front,h.back);
+   assert.ok(depth>2&&depth<110);
+   assert.ok(Math.abs(G.meters(h.front,h.middle)-G.meters(h.middle,h.back))<0.04);
+ });
+ assert.equal(new Set(all.map(h=>h.sourceWays.green)).size,18);
+ assert.ok(all.some(h=>h.waters.length>0)&&all.some(h=>h.bunkers.length>0));
+});
