@@ -248,14 +248,14 @@
     if(dialog?.open){dialog.close();dialog.remove();stop();}
     dialog=E('dialog');const modal=dialog;dialog.className='gps-dialog';dialog.dataset.gpsOwn='1';
     const title=E('h2',T('GPS-Entfernung','GPS distance'));title.id='gpsTitle';modal.setAttribute('aria-labelledby',title.id);
-    const course=E('p',c.name);
+    const initialKey=clubKey(c),course=E('p',courseName(initialKey,c));
     let liveCourse=c;
-    const importedChoices=new Map([...courseChoices()].filter(([key,x])=>importedKey(key)&&mappedHoles(record(x)).length));
+    const liveChoices=new Map([[initialKey,c],...[...courseChoices()].filter(([key,x])=>key!==initialKey&&mappedHoles(record(x)).length)]);
     const livePicker=E('select');livePicker.id='gpsLiveCourse';livePicker.setAttribute('aria-label',T('Karte für Live-GPS','Map for live GPS'));
-    for(const [key,x] of new Map([[clubKey(c),c],...importedChoices])){
+    for(const [key,x] of liveChoices){
       const opt=E('option',courseName(key,x));opt.value=key;livePicker.append(opt);
     }
-    livePicker.value=clubKey(c);
+    livePicker.value=initialKey;
     const controls=E('div');controls.className='gps-controls';
     const holes=E('select');holes.setAttribute('aria-label',T('GPS-Bahn','GPS hole'));holes.id='gpsHole';
     let sim=false,virtual=null,track=null,simRecord=null,simChoices=new Map(),liveHole=String(hole),moveMarker=null;
@@ -267,8 +267,9 @@
       holes.disabled=!numbers.length;
     }
     function fillLive(preferred){
-      const choices=importedKey(clubKey(liveCourse))?mappedHoles(record(liveCourse)):
-        Array.from({length:count},(_,i)=>String(i+1));
+      const key=clubKey(liveCourse);
+      const choices=importedKey(key)?mappedHoles(record(liveCourse)):
+        Array.from({length:key===initialKey?count:courseLength(liveCourse)},(_,i)=>String(i+1));
       fillHoles(choices,preferred);
     }
     fillLive(hole);
@@ -367,10 +368,19 @@
       hazards.open=false;
       repaint();
     }
+    function chooseLive(key,preferred){
+      const chosen=liveChoices.get(key);
+      if(!chosen)return;
+      liveCourse=chosen;
+      livePicker.value=key;
+      course.textContent=courseName(key,chosen);
+      liveHole=String(preferred);
+    }
     function switchMode(next){
       if(sim===next)return;
       stop();
       if(next)liveHole=holes.value;
+      else if(simChoices.has(simPicker.value))chooseLive(simPicker.value,holes.value);
       sim=next;
       virtual=null;track=null;simRecord=null;moveMarker=null;
       if(next){
@@ -383,6 +393,10 @@
         if(!options.length)simPicker.append(E('option',T('Keine Bahndaten gespeichert','No hole data saved')));
         const key=clubKey(liveCourse);
         if(simChoices.has(key))simPicker.value=key;
+        else if(options.length){
+          const placeholder=E('option',T('Platz für die Simulation wählen','Choose a course for simulation'));
+          placeholder.value='';placeholder.disabled=true;simPicker.prepend(placeholder);simPicker.value='';
+        }
         loadSimCourse(simPicker.value===key?liveHole:'1');
       }else{
         simChoices.clear();
@@ -396,9 +410,9 @@
     livePicker.onchange=()=>{
       if(sim)return;
       stop();
-      liveCourse=importedChoices.get(livePicker.value)||c;
-      course.textContent=courseName(clubKey(liveCourse),liveCourse);
-      liveHole=String(clubKey(liveCourse)===clubKey(c)?hole:(mappedHoles(record(liveCourse))[0]||1));
+      const key=livePicker.value,chosen=liveChoices.get(key);
+      if(!chosen)return;
+      chooseLive(key,key===initialKey?hole:(mappedHoles(record(chosen))[0]||1));
       fillLive(liveHole);refreshPoint();repaint();
     };
     simPicker.onchange=()=>{if(sim)loadSimCourse('1');};
@@ -446,7 +460,8 @@
         geo.textContent=watch!==null?T('Standort stoppen','Stop location'):T('Standort starten','Start location');
         use.disabled=sim||!current||current.accuracy>20;
         simHint.textContent=sim&&!simRecord?
-          T('Lade zuerst eine Karte in der Golfplatzverwaltung herunter. Eine reine Platzumrandung reicht nicht.','Download a map in Course management first. A course boundary alone is not enough.'):
+          (simChoices.size?T('Wähle oben eine heruntergeladene Karte.','Choose a downloaded map above.'):
+            T('Lade zuerst eine Karte in der Golfplatzverwaltung herunter. Eine reine Platzumrandung reicht nicht.','Download a map in Course management first. A course boundary alone is not enough.')):
           [G.teePosition(h)?'':T('Kein Abschlagpunkt.','No tee point.'),track?'':T('Keine kartierte Spiellinie.','No mapped line of play.')].filter(Boolean).join(' ');
         attributionHost.replaceChildren(...(r.map?[attribution(r.map)]:[]));
       }
@@ -457,6 +472,8 @@
         watch!==null?T('Warte auf Standort …','Waiting for location …'):T('Standort ist aus.','Location is off.'));
       if(r.map&&['front','middle','back'].some(k=>G.point(r.map.holes?.[holes.value]?.[k])&&!r.manual?.[holes.value]?.[k]))
         note.textContent+=' '+T('OSM-Grünziele entlang der Spielrichtung berechnet, keine Fahnenposition.','OSM green targets calculated along the line of play, not a pin position.');
+      if(!sim&&clubKey(liveCourse)!==initialKey)
+        note.textContent+=' '+T('Die ausgewählte GPS-Karte ändert die Scorecard nicht.','The selected GPS map does not change the scorecard.');
       if((!sim||simRecord)&&!['front','middle','back'].every(k=>G.point(h[k])))note.textContent+=' '+T('Fehlende Grünpunkte werden nicht geschätzt.','Missing green targets are not estimated.');
       if(moveOnly)moveMarker?.(pos);
       else moveMarker=plot(diagram,h,r.map,pos,sim?setVirtual:null);
