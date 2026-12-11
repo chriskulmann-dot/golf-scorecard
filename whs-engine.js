@@ -294,6 +294,16 @@ function handicapCategories(bundle){
   }
   return groups;
 }
+// Read-only view of deduplicated personal archive results; result.sd is pre-ESR.
+function rankedDifferentials(bundle){
+  const sorted=bundle.rounds.filter(x=>!x.result.reason&&Number.isFinite(x.result.sd))
+    .sort((a,b)=>a.result.sd-b.result.sd||b.date.localeCompare(a.date)||a.i-b.i||a.slot-b.slot);
+  let rank=0;
+  return sorted.map((entry,i)=>{
+    if(!i||entry.result.sd!==sorted[i-1].result.sd)rank=i+1;
+    return {entry,rank};
+  });
+}
 function simulate(state,tee,gbe,playHI,onDate,history=false){
   const ch=courseHandicap(playHI,tee);
   if(playHI==null||!Number.isInteger(gbe)||gbe<tee.holes||gbe>sum(ceilings(tee,ch)))return null;
@@ -309,5 +319,5 @@ function threshold(state,tee,playHI,onDate,accept){
   }
   return null;
 }
-return {number,index,date,round,score,rating,courseHandicap,strokes,ceilings,expectedNine,differential,planCard,stablefordRange,adjustedFromPoints,olderTable,capIndex,empty,append,parts,scorecard,validate,build,handicapCategories,simulate,threshold,sum,teeKey};
+return {number,index,date,round,score,rating,courseHandicap,strokes,ceilings,expectedNine,differential,planCard,stablefordRange,adjustedFromPoints,olderTable,capIndex,empty,append,parts,scorecard,validate,build,handicapCategories,rankedDifferentials,simulate,threshold,sum,teeKey};
 });

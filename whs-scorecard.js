@@ -3,6 +3,7 @@
 (()=>{
 'use strict';
 const L=(de,en)=>document.documentElement.lang==='en'?en:de;
+const playedLabel=()=>L('Gespieltes HCP (Score Differential)','Played HCP (Score Differential)');
 const hNumber=n=>Number.isFinite(n)?new Intl.NumberFormat(L('de-DE','en-GB'),{minimumFractionDigits:1,maximumFractionDigits:1}).format(n):'–';
 const reasons=()=>({
  rating:L('Platz-Rating, Par oder Stroke Index fehlt.','Course rating, par or stroke index is missing.'),
@@ -38,7 +39,7 @@ function content(r,live){
 }
 globalThis.golfbagWHSCardText=(r,live)=>{
  const v=content(r,live);
- return {strokes:v.strokes,headline:'GBE / '+L('Gewertetes Brutto','Adjusted Gross Score')+': '+v.adjusted+'   ·   Score Differential: '+v.sd,
+ return {strokes:v.strokes,headline:'GBE / '+L('Gewertetes Brutto','Adjusted Gross Score')+': '+v.adjusted+'   ·   '+playedLabel()+': '+v.sd,
          note:v.notes.join(' · '),explain:v.explain};
 };
 function flag(r,onChange){
@@ -58,7 +59,7 @@ function card(parent,live,editable=false){
   const labels=[
    [L('Erfasste Schläge','Recorded strokes'),v.strokes],
    [v.pending?L('GBE vorläufig','Adjusted gross (provisional)'):L('GBE','Adjusted Gross Score'),v.adjusted],
-   ['Score Differential',v.sd]
+   [playedLabel(),v.sd]
   ];
   row.innerHTML='<h4>'+esc(p.player||L('Spieler','Player'))+'</h4><dl>'+labels.map(([k,value])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>'+
     (v.notes.length?'<p class="whs-scorecard-note">'+esc(v.notes.join(' · '))+'</p>':'');

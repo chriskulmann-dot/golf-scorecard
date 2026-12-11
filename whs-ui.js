@@ -12,6 +12,7 @@ const decimal=v=>valid(v)?new Intl.NumberFormat(en()?'en-GB':'de-DE',{minimumFra
 const hc=(v,digits=true)=>!valid(v)?'–':(v<0?'+':'')+(digits?decimal(Math.abs(v)):String(Math.abs(v)));
 const difference=v=>!valid(v)?'–':(v>0?'+':v<0?'−':'')+decimal(Math.abs(v));
 const day=v=>W.date(v)?new Intl.DateTimeFormat(en()?'en-GB':'de-DE',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(W.date(v)+'T00:00:00Z')):'–';
+const playedLabel=()=>L('Gespieltes HCP (Score Differential)','Played HCP (Score Differential)');
 const title=()=>L('Handicap und Simulator','Handicap and Simulator');
 const regionFlag=c=>{const land=countryOf(c);return land?architectFlag(land):'';};
 const goalsKey=()=>data.profile?.id?'golfbag-whs-goal:'+encodeURIComponent(data.profile.id):'';
@@ -69,24 +70,25 @@ function last20(state){
     '<div class="wh-results">'+[...state.window].reverse().map(r=>{
       const used=state.used.includes(r.key),last=state.window.length===20&&state.window[0]===r;
       const tags=[used?L('Gewertet','Counted'):'',last?L('Fällt als Nächstes raus','Drops next'):'',r.pccAssumed?'PCC = 0 ('+L('angenommen','assumed')+')':'PCC '+(r.pcc9??r.pcc),r.importedGBE?L('GBE aus DGV-Import','Imported DGV adjusted gross'):'',r.historicalDgvSD?L('Historischer SD aus DGV-Import','Historical SD from DGV import'):r.nine?L('9 Loch · 18-Loch-SD nach DGV-Formel','9 holes · 18-hole SD via DGV formula'):'',r.fromHistory?L('HCPI aus Verlauf','HI from history'):'',r.esr?'ESR '+r.esr:''].filter(Boolean);
-      const dataText=L('Brutto','Gross')+' '+(r.gross??'–')+' · '+L('GBE','Adjusted')+' '+r.gbe+' · CR '+decimal(r.tee.cr)+' / Slope '+r.tee.slope+' · SD '+decimal(r.sd)+(r.esr?' → '+decimal(r.sd+r.esr):'');
+      const dataText=L('Brutto','Gross')+' '+(r.gross??'–')+' · '+L('GBE','Adjusted')+' '+r.gbe+' · CR '+decimal(r.tee.cr)+' / Slope '+r.tee.slope+' · '+playedLabel()+' '+decimal(r.sd)+(r.esr?' → '+decimal(r.sd+r.esr):'');
       return '<article class="wh-round'+(used?' wh-counted':'')+'"><b>'+regionFlag(r.r.c)+safe(r.r.c.name)+'</b><div>'+safe(day(r.date)+' · '+(r.r.c.tee||'–'))+'</div><div>'+safe(dataText)+'</div><small>'+safe(tags.join(' · '))+'</small>'+originButton(r,L('Scorecard öffnen','Open scorecard'))+'</article>';
     }).join('')+'</div>';
 }
 const categoryNames=()=>({
   all:L('Alle Runden','All rounds'),
-  qualifying:L('Vorgabewirksame Runden (inkl. RPR)','Handicap-qualifying rounds (incl. registered private rounds)'),
-  nonqualifying:L('Nicht vorgabewirksame Runden','Non-handicap-qualifying rounds')
+  qualifying:L('Vorgabewirksame Runden (inkl. RPR)','Handicap-qualifying rounds (incl. RPR)'),
+  nonqualifying:L('Nicht vorgabewirksame Runden','Non-handicap-qualifying rounds'),
+  best:L('Bester Score Differential','Best Score Differential')
 });
-const categoryKeys=['all','qualifying','nonqualifying'];
-let categoryView=null;
+const categoryKeys=['all','qualifying','nonqualifying','best'];
+let categoryView=null,bestFilter='all',allSort='date';
 function categorySection(){
-  return '<section class="wh-section" aria-labelledby="whCategoriesTitle"><h3 id="whCategoriesTitle">'+safe(L('Handicap nach Rundenart','Handicap by round type'))+'</h3>'+
+  return '<section class="wh-section" aria-labelledby="whCategoriesTitle"><h3 id="whCategoriesTitle">'+safe(L('Handicap-Analyse','Handicap analysis'))+'</h3>'+
     '<div class="wh-category-grid" id="whCategoryTiles"></div>'+
-    '<p class="muted">'+safe(L('„Nicht vorgabewirksam“ enthält für diese Auswertung auch Runden ohne Kennzeichnung. Vorgabewirksame Runden und RPR bleiben getrennt. Für das Handicap zählen nur geeignete Ergebnisse.', 'For this analysis, “Non-handicap-qualifying” also includes unclassified rounds. Qualifying rounds, including registered private rounds, stay separate. Only eligible results enter the handicap calculation.'))+'</p>'+
+    '<p class="muted">'+safe(L('„Nicht vorgabewirksam“ enthält für diese Auswertung auch Runden ohne Kennzeichnung. RPR zählen zu den vorgabewirksamen Runden. Für das Handicap zählen nur geeignete Ergebnisse.', 'For this analysis, “Non-handicap-qualifying” also includes unclassified rounds. Qualifying rounds, including registered private rounds, stay separate. Only eligible results enter the handicap calculation.'))+'</p>'+
     '<div id="whCategoryDetail" hidden></div></section>';
 }
-function categoryRound(x,windowRows,chosen){
+function categoryRound(x,windowRows,chosen,rank=null){
   const r=x.result,played=windowRows.get(x.key),used=chosen.has(x.key),labels=[];
   if(used)labels.push(L('Für dieses Handicap gewertet','Counted for this handicap'));
   else if(r.reason)labels.push((reasons()[r.reason]||r.reason));
@@ -101,32 +103,100 @@ function categoryRound(x,windowRows,chosen){
   const values=[
     [L('Nettopunkte','Net points'),r.netPoints??'–'],
     [L('GBE','Adjusted gross'),r.gbe??'–'],
-    ['Score Differential',r.reason?'–':decimal(r.sd)+(played?.esr?' → '+decimal(r.sd+played.esr):'')]
+    [playedLabel(),r.reason?'–':decimal(r.sd)+(played?.esr?' → '+decimal(r.sd+played.esr):'')]
   ];
-  return '<article class="wh-round wh-category-round'+(used?' wh-counted':'')+'"><b>'+regionFlag(x.r.c)+safe(x.r.c.name||'Golf')+'</b>'+
+  const rankLabel=rank==null?'':'<span class="wh-rank">'+safe(L('Rang ','Rank ')+rank)+'</span> ';
+  return '<article class="wh-round wh-category-round'+(used?' wh-counted':'')+'"><b>'+rankLabel+regionFlag(x.r.c)+safe(x.r.c.name||'Golf')+'</b>'+
     '<div>'+safe(day(x.date)+(x.r.c.tee?' · '+x.r.c.tee:''))+'</div>'+
     '<dl>'+values.map(([k,v])=>'<div><dt>'+safe(k)+'</dt><dd>'+safe(v)+'</dd></div>').join('')+'</dl>'+
     '<small>'+safe(labels.join(' · '))+'</small>'+originButton(x,L('Scorecard öffnen','Open scorecard'))+'</article>';
 }
+function rankedRound(row){
+  const {entry:x,rank}=row,{r:crow,result:r}=x,c=crow.c;
+  const notes=[
+    r.historicalDgvSD?L('Historischer Wert aus DGV-Import','Historical score from DGV import'):
+      r.nine?L('9 Loch · Ergänzung nach DGV-Formel','9 holes · extended using DGV formula'):'',
+    r.pccAssumed?L('PCC 0 angenommen','PCC 0 assumed'):''
+  ].filter(Boolean);
+  const values=[[L('Nettopunkte','Net points'),r.netPoints??'–'],[L('GBE','Adjusted gross'),r.gbe??'–'],[playedLabel(),decimal(r.sd)]];
+  return '<article class="wh-round wh-category-round wh-ranked-round"><b><span class="wh-rank">'+safe(L('Rang ','Rank ')+rank)+'</span> '+
+    (regionFlag(c)||'<span aria-hidden="true">🌐</span> ')+safe(c.name||'Golf')+'</b>'+
+    '<div>'+safe(day(x.date)+' · '+L('Abschlag: ','Tee: ')+(c.tee||'–'))+'</div>'+
+    '<dl>'+values.map(([k,v])=>'<div><dt>'+safe(k)+'</dt><dd>'+safe(v)+'</dd></div>').join('')+'</dl>'+
+    (notes.length?'<small>'+safe(notes.join(' · '))+'</small>':'')+originButton(x,L('Scorecard öffnen','Open scorecard'))+'</article>';
+}
 function renderCategories(bundle,onOrigin){
-  const groups=W.handicapCategories(bundle),names=categoryNames(),tiles=$('whCategoryTiles'),panel=$('whCategoryDetail');
+  const groups=W.handicapCategories(bundle),ranked=W.rankedDifferentials(bundle);
+  const names=categoryNames(),tiles=$('whCategoryTiles'),panel=$('whCategoryDetail');
   tiles.innerHTML=categoryKeys.map((key,i)=>{
-    const {rounds,state}=groups[key];
+    const best=key==='best',group=groups[key];
+    const count=best?ranked.length:group.rounds.length;
+    const value=best?decimal(ranked[0]?.entry.result.sd):hc(group.state.hi);
     return '<button type="button" class="stat-tile wh-category-tile" data-wh-category="'+key+'" aria-expanded="false" aria-controls="whCategoryDetail">'+
-      '<span class="stat-top"><span aria-hidden="true">'+['📋','🏅','⛳'][i]+'</span><strong>'+safe(hc(state.hi))+'</strong></span>'+
-      '<span class="stat-bottom">'+safe(names[key])+'<span aria-hidden="true">›</span></span>'+
-      '<small>'+safe(rounds.length+' '+(rounds.length===1?L('Runde','round'):L('Runden','rounds')))+'</small>'+
-      '<small>'+safe(L('Inoffizielles Golfbag-Handicap','Unofficial Golfbag handicap'))+'</small></button>';
+      '<span class="stat-top"><span aria-hidden="true">'+['📋','🏅','⛳','🏆'][i]+'</span><strong>'+safe(value)+'</strong></span>'+
+      '<span class="stat-bottom">'+safe(names[key]).replace(/vorgabewirksame/gi,w=>w.slice(0,7)+'&shy;'+w.slice(7))+'</span>'+
+      '<small>'+safe(count+' '+(count===1?L('Runde','round'):L('Runden','rounds')))+'</small>'+
+      '<small>'+safe(best?L('Alle geeigneten Runden','All eligible rounds'):L('Inoffizielles Golfbag-Handicap','Unofficial Golfbag handicap'))+'</small></button>';
   }).join('');
   const open=(announce=false)=>{
     for(const b of tiles.children)b.setAttribute('aria-expanded',String(b.dataset.whCategory===categoryView));
     panel.hidden=!categoryView;
     if(!categoryView){panel.replaceChildren();return;}
-    const {rounds,state}=groups[categoryView],chosen=new Set(state.used),windowRows=new Map(state.window.map(r=>[r.key,r]));
-    panel.innerHTML='<h4 tabindex="-1">'+safe(names[categoryView])+'</h4><p class="muted">'+
-      safe(L('Gültige Ergebnisse: ','Eligible results: ')+state.count+' · '+L('Davon im aktuellen Fenster: ','In the current window: ')+state.window.length+' · '+L('Grün: für dieses Handicap gewertet.','Green: counted for this handicap.'))+'</p>'+
-      (rounds.length?'<div class="wh-results">'+[...rounds].reverse().map(x=>categoryRound(x,windowRows,chosen)).join('')+'</div>':
-      '<p>'+safe(L('Keine Runden in dieser Kategorie.','No rounds in this category.'))+'</p>');
+    const head='<h4 tabindex="-1">'+safe(names[categoryView])+'</h4>';
+    if(categoryView==='best'){
+      panel.innerHTML=head+'<p class="muted">'+safe(L(
+        'Deine geeigneten Runden aus dem gesamten Archiv. Sortiert nach dem ursprünglich gespielten Score Differential, vor späteren Handicap-Anpassungen. Niedriger ist besser.',
+        'Your eligible rounds from the entire archive, ordered by the original Score Differential before later handicap adjustments. Lower is better.'
+      ))+'</p>';
+      const filters={all:L('Alle','All'),qualifying:L('Vorgabewirksam','Qualifying'),nonqualifying:L('Nicht vorgabewirksam','Non-qualifying')};
+      panel.innerHTML+='<div id="whBestFilter" class="wh-best-filter" role="group" aria-label="'+safe(L('Bestenliste nach Rundenart filtern','Filter leaderboard by round type'))+'">'+
+        Object.entries(filters).map(([key,label])=>'<button type="button" class="secondary" data-wh-filter="'+key+
+          '" aria-pressed="false" aria-controls="whBestList">'+safe(label).replace(/vorgabewirksam/gi,w=>w.slice(0,7)+'&shy;'+w.slice(7))+'</button>').join('')+
+        '</div><p class="muted" id="whBestFilterSummary" role="status"></p><div class="wh-results" id="whBestList"></div>';
+      const paint=()=>{
+        for(const b of panel.querySelectorAll('[data-wh-filter]'))b.setAttribute('aria-pressed',String(b.dataset.whFilter===bestFilter));
+        const rows=bestFilter==='all'?ranked:W.rankedDifferentials(groups[bestFilter]);
+        $('whBestFilterSummary').textContent=rows.length
+          ? rows.length+' '+(rows.length===1?L('Runde','round'):L('Runden','rounds'))+' · '+
+            L('Bester Wert: ','Best: ')+decimal(rows[0].entry.result.sd)+(bestFilter==='qualifying'?L(' · inkl. RPR',' · incl. RPR'):'')
+          : L('Keine gültigen Ergebnisse für diesen Filter.','No eligible results for this filter.');
+        const list=$('whBestList');
+        list.innerHTML=rows.map(rankedRound).join('');
+        for(const b of list.querySelectorAll('[data-wh-origin]'))b.onclick=onOrigin;
+      };
+      for(const b of panel.querySelectorAll('[data-wh-filter]'))b.onclick=()=>{bestFilter=b.dataset.whFilter;paint();};
+      paint();
+    }else{
+      const all=categoryView==='all';
+      const {rounds,state}=groups[categoryView],chosen=new Set(state.used),windowRows=new Map(state.window.map(r=>[r.key,r]));
+      panel.innerHTML=head+'<p class="muted">'+
+        safe(L('Gültige Ergebnisse: ','Eligible results: ')+state.count+' · '+L('Davon im aktuellen Fenster: ','In the current window: ')+state.window.length+' · '+L('Grün: für dieses Handicap gewertet.','Green: counted for this handicap.'))+'</p>'+
+        (all?'<div id="whAllSort" class="wh-best-filter wh-all-sort" role="group" aria-label="'+safe(L('Alle Runden sortieren','Sort all rounds'))+'">'+
+          '<button type="button" class="secondary" data-wh-sort="date" aria-controls="whCategoryRounds">'+safe(L('Nach Datum','By date'))+'</button>'+
+          '<button type="button" class="secondary" data-wh-sort="best" aria-controls="whCategoryRounds">'+safe(L('Beste Ergebnisse','Best results'))+'</button></div>'+
+          '<p class="muted" id="whAllSortHint" role="status"></p>':'')+
+        '<div class="wh-results" id="whCategoryRounds"></div>';
+      const paint=()=>{
+        const best=all&&allSort==='best';
+        let rows=[...rounds].reverse().map(entry=>({entry,rank:null}));
+        if(best){
+          const keys=new Set(ranked.map(x=>x.entry.key));
+          rows=[...ranked,...rows.filter(x=>!keys.has(x.entry.key))];
+        }
+        const list=$('whCategoryRounds');
+        list.innerHTML=rows.length?rows.map(({entry,rank})=>categoryRound(entry,windowRows,chosen,rank)).join(''):
+          '<p>'+safe(L('Keine Runden in dieser Kategorie.','No rounds in this category.'))+'</p>';
+        for(const b of list.querySelectorAll('[data-wh-origin]'))b.onclick=onOrigin;
+        if(!all)return;
+        for(const b of panel.querySelectorAll('[data-wh-sort]'))b.setAttribute('aria-pressed',String(b.dataset.whSort===allSort));
+        $('whAllSortHint').textContent=best?L(
+          'Niedrigster ursprünglicher Score Differential zuerst. Runden ohne gültigen Wert stehen am Ende.',
+          'Lowest original Score Differential first. Rounds without a valid result appear last.'
+        ):L('Neueste Runden zuerst.','Most recent rounds first.');
+      };
+      for(const b of panel.querySelectorAll('[data-wh-sort]'))b.onclick=()=>{allSort=b.dataset.whSort;paint();};
+      paint();
+    }
     for(const b of panel.querySelectorAll('[data-wh-origin]'))b.onclick=onOrigin;
     if(announce)panel.querySelector('h4').focus({preventScroll:true});
   };
@@ -223,7 +293,7 @@ function simulator(bundle){
     const thresholdLabel=range?L('Netto-Punkte für eine Verbesserung: ','Net points needed to improve: '):L('Höchstes GBE für eine Verbesserung: ','Highest adjusted gross that improves your index: ');
     const thresholdValue=bound==null?L('in diesem Szenario nicht verfügbar','not available in this scenario'):(range?'≥ '+(range.zero-bound):String(bound));
     const targetText=targetScore==null?L('mit diesem Abschlag nicht erreichbar','not reachable on this tee'):range?L('mindestens ','at least ')+(range.zero-targetScore)+L(' Netto-Punkte',' net points'):'GBE ≤ '+targetScore;
-    out.innerHTML='<div class="wh-metrics">'+metric('Course Handicap',hc(ch,false))+metric('Score Differential',decimal(result?.sd))+
+    out.innerHTML='<div class="wh-metrics">'+metric('Course Handicap',hc(ch,false))+metric(playedLabel(),decimal(result?.sd))+
       metric(L('Neues Golfbag-Handicap','New Golfbag handicap'),hc(result?.hi))+metric(L('Veränderung','Change'),difference(result&&state.hi!=null?W.round(result.hi-state.hi):null))+'</div>'+
       (linked?.hi!=null?'<p>'+safe(L('HCPI aus der Rundenauswahl: ','Handicap index from round setup: ')+hc(linked.hi))+'</p>':'')+
       (state.hi==null?'<p>'+safe(L('Noch kein Golfbag-Vergleichswert; die Berechnung verwendet den vorhandenen Profil- oder Verlaufswert.','No Golfbag baseline yet; the simulation uses the available profile or history value.'))+'</p>':'')+

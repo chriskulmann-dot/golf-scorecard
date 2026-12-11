@@ -232,3 +232,28 @@ test('only corroborated unchanged historical DGV nine-hole cards retain their pu
  }
  assert.equal(a.dgvRound.scoreDifferential,27.2);
 });
+
+test('the all-time personal leaderboard ignores the 20-round window, ESR and round type',()=>{
+ const par=Array(18).fill(4),bogey=Array(18).fill(5),worse=Array(18).fill(6);
+ const oldest=archived(par,1,tee(18,{name:'Old best'}),{roundType:'casual'});
+ const same=archived(par,2,tee(18,{name:'Recent tie'}),{roundType:'rpr'});
+ const subsequent=Array.from({length:22},(_,i)=>archived(bogey,i+3,tee(),{ph:18}));
+ const ownRecent=archived([...bogey.slice(0,10),...par.slice(10)],30,tee(),{roundType:'tournament'});
+ const foreign=archived(Array(18).fill(3),34,tee(),{ownerId:'guest'});
+ const invalid=archived(par,35,tee(18,{cr:null}));
+ const duplicate=JSON.parse(JSON.stringify(oldest));
+ const archive=[invalid,foreign,ownRecent,duplicate,...subsequent,same,oldest];
+ const fingerprint=JSON.stringify(archive),bundle=W.build(archive,'own'),before=JSON.stringify(bundle.state);
+ assert.equal(bundle.state.window.length,20);
+ assert.ok(bundle.state.window.some(x=>x.esr<0));
+ const ranks=W.rankedDifferentials(bundle);
+ assert.equal(ranks.length,25);
+ assert.deepEqual(ranks.slice(0,3).map(x=>[x.rank,x.entry.r.c.name,x.entry.result.sd]),[[1,'Recent tie',0],[1,'Old best',0],[3,'Test Club',10]]);
+ assert.ok(ranks.some(x=>!bundle.state.window.some(e=>e.key===x.entry.key)));
+ assert.equal(ranks[2].entry.result.sd,10);
+ assert.equal(ranks.filter(x=>x.entry.r.c.name==='Old best').length,1);
+ assert.equal(JSON.stringify(archive),fingerprint);
+ assert.equal(JSON.stringify(bundle.state),before);
+ assert.equal(W.rankedDifferentials(W.build([foreign,invalid],'own')).length,0);
+ assert.equal(W.rankedDifferentials(W.build([archived(worse,1)],null)).length,0);
+});
