@@ -158,6 +158,28 @@
   .gps-shot h3,.gps-shot p{margin:4px 0}
   .gps-shot .gps-controls{margin:5px 0}
   .gps-shot output{display:block;font-weight:750}
+  .gps-round-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;
+    padding:4px;margin:0 0 9px;border-radius:12px;background:#e4eff0;border:1px solid #d7e6e8}
+  .gps-round-tabs button{min-width:0;min-height:44px;margin:0;padding:8px 6px;width:100%;border-radius:8px;
+    background:transparent;color:#274659;box-shadow:none;font-weight:650}
+  .gps-round-tabs button[aria-pressed=true]{background:#10243a;color:white}
+  #round .gps-inline{position:static;box-sizing:border-box;width:auto;max-width:none;max-height:none;overflow:visible;
+    margin:0;padding:10px;border-color:#d7e6e8;background:#f3f8f8}
+  .gps-inline h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .gps-inline .gps-course-label{font-weight:750;color:#10243a;margin:0 0 6px;overflow-wrap:anywhere}
+  .gps-inline .gps-mode button{min-height:40px;margin:0;padding:5px;font-size:.88rem;border-radius:9px;
+    border:1px solid #cbdcde;background:#e4eff0;color:#274659;box-shadow:none}
+  .gps-inline .gps-mode button[aria-pressed=true]{background:#124f44;color:#fff;border-color:#124f44}
+  .gps-inline .gps-shot .gps-controls{grid-template-columns:minmax(0,1fr) auto}
+  .gps-inline .gps-shot .gps-controls:has(#gpsShotCancel[hidden]){grid-template-columns:minmax(0,1fr)}
+  .gps-inline #gpsShotCancel{background:#edf4f7;color:#29485b;font-size:.85rem;padding:6px 9px;box-shadow:none}
+  .gps-inline .gps-reading:nth-child(2){background:#dff0e6}
+  .gps-inline .gps-reading:nth-child(2) strong{color:#124f44}
+  .gps-inline .gps-readings small{font-size:clamp(.65rem,2.8vw,.8rem)}
+  .gps-inline .gps-readings strong{font-size:clamp(1.1rem,5vw,1.65rem)}
+  .gps-inline .gps-map-details{margin:8px 0}
+  .gps-inline .gps-map-details summary{padding:8px 0;color:#174353;font-weight:650}
+  #round.gps-distance-open > :is(#printRound,#finishRound,#cancelRound,.round-type-controls){display:none!important}
   .gps-dialog summary{cursor:pointer}.gps-dialog button{min-height:42px}
   .gps-dialog [hidden]{display:none!important}
   .gps-dialog .gps-mode{margin-top:8px}
@@ -170,7 +192,7 @@
   .gps-osm-result{margin-top:5px;overflow-wrap:anywhere}
   .gps-dialog select{min-width:0;width:100%;text-overflow:ellipsis}
   .gps-hazards ol{margin:6px 0;padding-inline-start:25px}
-  @media print{.gps-button,.gps-dialog{display:none!important}}`;
+  @media print{.gps-button,.gps-dialog,.gps-round-tabs,.gps-round-distance{display:none!important}#round.gps-distance-open #roundBody[hidden]{display:block!important}}`;
   document.head.append(style);
   let dialog,watch=null,last=null,error='',expiry,session=0;
   // No coordinates in storage or backups. Only the next shot's start lives in this page's memory.
@@ -250,11 +272,12 @@
     if(watch!==null){navigator.geolocation?.clearWatch(watch);watch=null;}
     clearTimeout(expiry);last=null;error='';
   }
-  function open(c,hole,count,edit=false,startSim=false){
+  function open(c,hole,count,edit=false,startSim=false,inline=null){
     if(dialog?.open){dialog.close();dialog.remove();stop();}
-    dialog=E('dialog');const modal=dialog;dialog.className='gps-dialog';dialog.dataset.gpsOwn='1';
+    dialog=E('dialog');const modal=dialog;dialog.className=inline?'gps-dialog gps-inline':'gps-dialog';dialog.dataset.gpsOwn='1';
     const title=E('h2',T('GPS-Entfernung','GPS distance'));title.id='gpsTitle';modal.setAttribute('aria-labelledby',title.id);
     const initialKey=clubKey(c),course=E('p',courseName(initialKey,c));
+    course.className='gps-course-label';
     let liveCourse=c;
     const liveChoices=new Map([[initialKey,c],...[...courseChoices()].filter(([key,x])=>key!==initialKey&&mappedHoles(record(x)).length)]);
     const livePicker=E('select');livePicker.id='gpsLiveCourse';livePicker.setAttribute('aria-label',T('Karte für Live-GPS','Map for live GPS'));
@@ -274,7 +297,8 @@
     }
     function fillLive(preferred){
       const key=clubKey(liveCourse);
-      const choices=importedKey(key)?mappedHoles(record(liveCourse)):
+      const choices=key===initialKey&&inline?.numbers?inline.numbers:
+        importedKey(key)?mappedHoles(record(liveCourse)):
         Array.from({length:key===initialKey?count:courseLength(liveCourse)},(_,i)=>String(i+1));
       fillHoles(choices,preferred);
     }
@@ -305,6 +329,8 @@
     const values=E('div');values.className='gps-readings';values.id='gpsReadings';
     const note=line('');note.id='gpsStatus';note.setAttribute('aria-live','polite');
     const diagram=E('div');const attributionHost=E('div');
+    const mapDetails=E('details');mapDetails.className='gps-map-details';
+    mapDetails.append(E('summary',T('Bahnskizze & Kartenquelle','Hole map & source')),diagram,attributionHost);
     const details=E('details');details.open=edit;
     details.append(E('summary',T('GPS-Punkte manuell bearbeiten','Edit GPS points manually')));
     const manual=E('div');
@@ -463,6 +489,7 @@
       if(next)liveHole=holes.value;
       else if(simChoices.has(simPicker.value))chooseLive(simPicker.value,holes.value);
       sim=next;
+      if(inline)mapDetails.open=next;
       virtual=null;track=null;simRecord=null;moveMarker=null;
       if(next){
         simChoices=new Map([...courseChoices()].flatMap(([k,x])=>{
@@ -531,6 +558,9 @@
         liveMode.setAttribute('aria-pressed',String(!sim));
         simMode.setAttribute('aria-pressed',String(sim));
         banner.hidden=simPicker.hidden=simControls.hidden=hazards.hidden=!sim;
+        if(inline){
+          mapDetails.hidden=!r.map&&!G.fields.some(k=>G.point(h[k]));
+        }
         course.hidden=geo.hidden=details.hidden=sim;
         livePicker.hidden=sim||livePicker.options.length<2;
         geo.disabled=saveManual.disabled=sim;
@@ -561,16 +591,28 @@
       if(sim)paintHazards(h,u);
       paintShot();
     }
-    holes.onchange=()=>{if(sim)resetSimHole();else{manualStatus.textContent='';refreshPoint();repaint();}};
+    holes.onchange=()=>{
+      const selectedMap=sim?simPicker.value:clubKey(liveCourse);
+      if(selectedMap===initialKey)inline?.onHole(Number(holes.value));
+      if(sim)resetSimHole();else{manualStatus.textContent='';refreshPoint();repaint();}
+    };
     pointType.onchange=()=>{manualStatus.textContent='';refreshPoint();};
     modal.addEventListener('close',()=>{
       invalidateShot();
       virtual=null;track=null;simRecord=null;simChoices.clear();moveMarker=null;
       if(dialog===modal){stop();dialog=null;}modal.remove();
     });
-    modal.append(title,modes,banner,course,livePicker,simPicker,controls,values,note,geo,shots,diagram,simControls,hazards,attributionHost,details,close);
-    document.body.append(modal);modal.showModal();refreshPoint();
+    if(inline){
+      modal.append(title,course,modes,banner,livePicker,simPicker,controls,values,note,geo,shots,mapDetails,simControls,hazards,details);
+      inline.host.append(modal);modal.show();
+    }else{
+      // Moving existing children out of the optional details keeps the course-management dialog unchanged.
+      modal.append(title,modes,banner,course,livePicker,simPicker,controls,values,note,geo,shots,diagram,simControls,hazards,attributionHost,details,close);
+      document.body.append(modal);modal.showModal();
+    }
+    refreshPoint();
     if(startSim)switchMode(true);else repaint();
+    return modal;
   }
   if(OSM){
     const lookup=E('details');lookup.className='setup-group';lookup.id='gpsOsmSearch';lookup.dataset.gpsOwn='1';
@@ -717,25 +759,88 @@
     new MutationObserver(osmText).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
   }
   const old=render;
+  const roundSection=document.getElementById('round'), scoreBody=document.getElementById('roundBody');
+  const tabs=E('div');tabs.id='gpsRoundTabs';tabs.className='gps-round-tabs';tabs.dataset.gpsOwn='1';
+  tabs.setAttribute('role','group');
+  const distanceBody=E('div');distanceBody.id='gpsRoundDistance';distanceBody.className='gps-round-distance';distanceBody.dataset.gpsOwn='1';
+  tabs.hidden=distanceBody.hidden=true;
+  (roundSection.querySelector(':scope > .round-type-controls')||scoreBody).before(tabs);
+  scoreBody.after(distanceBody);
+  let screenRound=null,distanceView=false,selectedPlayHole=null,embedded=null;
+  const scoreTab=button('',()=>setRoundView(false));scoreTab.id='gpsScoreTab';scoreTab.setAttribute('aria-controls',scoreBody.id);
+  const distanceTab=button('',()=>setRoundView(true));distanceTab.id='gpsRoundButton';distanceTab.setAttribute('aria-controls',distanceBody.id);
+  tabs.append(scoreTab,distanceTab);
+  function tabLabels(){
+    tabs.setAttribute('aria-label',T('Bahnansicht','Hole view'));
+    scoreTab.textContent='Score';
+    distanceTab.textContent=T('Distanz','Distance');
+  }
+  tabLabels();
+  function screenState(){
+    scoreTab.setAttribute('aria-pressed',String(!distanceView));
+    distanceTab.setAttribute('aria-pressed',String(distanceView));
+    roundSection.classList.toggle('gps-distance-open',distanceView);
+    scoreBody.hidden=distanceView;
+    distanceBody.hidden=!distanceView;
+  }
+  function closeEmbedded(){
+    if(embedded){
+      embedded.close();embedded.remove();embedded=null;
+      stop();
+    }
+    distanceBody.replaceChildren();
+  }
+  const layoutOf=r=>window.GolfbagWHS.parts(r);
+  const scoreIndex=(r,h)=>h-1-(r.scores?.length===9?layoutOf(r).offset:0);
+  function displayedHole(r){
+    const label=scoreBody.querySelector('.hole-head strong')?.textContent.match(/\d+/);
+    const raw=Number.isInteger(r.flightHole)?r.flightHole:label?Number(label[0])-1:r.scores.findIndex(v=>v===''||v==null);
+    const {n,offset}=layoutOf(r);
+    const number=Math.max(0,raw)+1+(r.scores.length===9?offset:0);
+    return Math.min(offset+n,Math.max(offset+1,number));
+  }
+  function setRoundView(next){
+    if(next===distanceView||!screenRound?.c||roundSection.hidden)return;
+    if(next){
+      const r=screenRound,{n,offset}=layoutOf(r);
+      const nums=Array.from({length:n===9?9:18},(_,i)=>String(i+offset+1));
+      const initial=displayedHole(r);
+      selectedPlayHole=null;
+      distanceView=true;screenState();
+      embedded=open(r.c,initial,nums.length,false,false,{host:distanceBody,numbers:nums,onHole:h=>{
+        if(nums.includes(String(h)))selectedPlayHole=h;
+      }});
+    }else{
+      closeEmbedded();distanceView=false;
+      if(selectedPlayHole!=null&&screenRound===data.round&&!screenRound.flightCompleted){
+        screenRound.flightHole=scoreIndex(screenRound,selectedPlayHole);
+        persist();
+        old();
+      }
+      selectedPlayHole=null;screenState();
+    }
+  }
   render=function(){
     old();
-    const r=data.round,host=document.getElementById('roundBody');
-    if(!r?.c||!host)return;
-    const toggle=button(T('📍 GPS-Entfernung','📍 GPS distance'),()=>{
-      const layout=window.GolfbagWHS.parts(r), count=layout.n===9?9:18, offset=layout.offset;
-      const current=Number.isInteger(r.flightHole)?r.flightHole:Math.max(0,r.scores.findIndex(s=>s===''||s==null));
-      // The scorecard's compact play uses an index in its displayed card.
-      const mapHoles=catalog.find(e=>e.key===clubKey(r.c))?.pars?.length||18;
-      open(r.c,Math.min(mapHoles,offset+Math.min(count-1,current)+1),mapHoles);
-    });
-    toggle.id='gpsRoundButton';toggle.classList.add('gps-button');toggle.dataset.gpsOwn='1';
-    host.prepend(toggle);
+    if(screenRound!==data.round){
+      closeEmbedded();screenRound=data.round;distanceView=false;selectedPlayHole=null;
+    }
+    tabs.hidden=!screenRound?.c;
+    screenState();
   };
   const showBefore=show;
-  show=function(id){showBefore(id);if(id==='courses'&&management.open)manager();};
-  new MutationObserver(()=>{if(dialog?.open)dialog.close();if(management.open)manager();const b=document.getElementById('gpsRoundButton');if(b)b.textContent=T('📍 GPS-Entfernung','📍 GPS distance');})
-    .observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
-  window.addEventListener('pagehide',()=>{if(dialog?.open)dialog.close();stop();});
+  show=function(id){
+    if(id!=='round'&&distanceView)setRoundView(false);
+    showBefore(id);
+    if(id==='courses'&&management.open)manager();
+  };
+  new MutationObserver(()=>{
+    if(distanceView)setRoundView(false);
+    else if(dialog?.open)dialog.close();
+    if(management.open)manager();
+    tabLabels();
+  }).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+  window.addEventListener('pagehide',()=>{if(distanceView)setRoundView(false);else if(dialog?.open)dialog.close();stop();});
   store.ready.then(()=>{manager();});
   if(data.round&&!document.getElementById('round').hidden)render();
 })();
