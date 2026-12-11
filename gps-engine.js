@@ -75,7 +75,60 @@
       ['greens','tees','bunkers','waters'].every(k=>h[k]===undefined||
         (Array.isArray(h[k])&&h[k].length<=40&&h[k].every(v=>validPath(v,4)))));
   }
+  const wrapLon=x=>((x+540)%360)-180;
+  const deltaLon=(a,b)=>wrapLon(a-b);
+  const mix=(a,b,t)=>t===0?a.slice():t===1?b.slice():[a[0]+(b[0]-a[0])*t,wrapLon(a[1]+deltaLon(b[1],a[1])*t)];
+  function route(line){
+    if(!validPath(line,2))return null;
+    let length=0;
+    const segments=[];
+    for(let i=1;i<line.length;i++){
+      const d=meters(line[i-1],line[i]);
+      if(d){segments.push({a:line[i-1],b:line[i],start:length,length:d});length+=d;}
+    }
+    return length?{segments,length}:null;
+  }
+  function along(track,fraction){
+    if(!track||!Number.isFinite(fraction))return null;
+    const distance=Math.max(0,Math.min(1,fraction))*track.length;
+    const s=track.segments.find(s=>distance<=s.start+s.length)||track.segments.at(-1);
+    return mix(s.a,s.b,Math.max(0,Math.min(1,(distance-s.start)/s.length)));
+  }
+  function segmentTo(pos,a,b){
+    const lonScale=Math.cos(pos[0]*rad);
+    const x=deltaLon(a[1],pos[1])*lonScale,y=a[0]-pos[0];
+    const dx=deltaLon(b[1],a[1])*lonScale,dy=b[0]-a[0];
+    const d=dx*dx+dy*dy;
+    const t=d?Math.max(0,Math.min(1,-(x*dx+y*dy)/d)):0;
+    return {t,distance:meters(pos,mix(a,b,t))};
+  }
+  function progress(track,pos){
+    if(!track||!point(pos))return 0;
+    let best=Infinity,result=0;
+    for(const s of track.segments){
+      const hit=segmentTo(pos,s.a,s.b);
+      if(hit.distance<best){best=hit.distance;result=(s.start+s.length*hit.t)/track.length;}
+    }
+    return result;
+  }
+  function polygonDistance(pos,polygon){
+    if(!point(pos)||!validPath(polygon,4))return null;
+    let inside=false,best=Infinity;
+    for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){
+      const a=polygon[j],b=polygon[i];
+      const ax=deltaLon(a[1],pos[1]),bx=deltaLon(b[1],pos[1]),ay=a[0]-pos[0],by=b[0]-pos[0];
+      if((ay>0)!==(by>0)&&ax+(bx-ax)*(-ay)/(by-ay)>0)inside=!inside;
+      best=Math.min(best,segmentTo(pos,a,b).distance);
+    }
+    return inside?0:best;
+  }
+  function teePosition(h){
+    if(point(h?.tee))return h.tee.slice();
+    const start=h?.line?.[0];
+    // A routing start is a tee only when it falls inside a mapped tee polygon.
+    return point(start)&&h.tees?.some(p=>polygonDistance(start,p)===0)?start.slice():null;
+  }
   function courseHole(record,n){return {...record?.map?.holes?.[n],...record?.manual?.[n]};}
   function coordinate(s){const p=String(s).trim().split(/\s*[;,]\s*/).map(x=>/^-?\d+(?:\.\d+)?$/.test(x)?Number(x):NaN);return point(p)?p:null;}
-  return {fields,point,meters,convert,distances,key,legacyKey,catalogMatch,validateBackup,leipzigCourse,capture,pack,courseHole,coordinate};
+  return {fields,point,meters,convert,distances,key,legacyKey,catalogMatch,validateBackup,leipzigCourse,capture,pack,courseHole,coordinate,route,along,progress,polygonDistance,teePosition,wrapLon};
 });

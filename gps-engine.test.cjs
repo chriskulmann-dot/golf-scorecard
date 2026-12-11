@@ -102,3 +102,34 @@ test('all listed GPS maps have separately sourced and valid OSM green targets',(
    }
  }
 });
+
+test('simulation slider follows cumulative line lengths through a dogleg',()=>{
+ const line=[[0,0],[0,.001],[.003,.001],[.003,.001]];
+ const r=G.route(line);
+ assert.deepEqual(G.along(r,0),line[0]);
+ assert.deepEqual(G.along(r,1),line[2]);
+ const middle=G.along(r,.5);
+ assert.ok(G.meters(middle,[.001,.001])<0.001);
+ assert.ok(Math.abs(G.progress(r,middle)-.5)<1e-8);
+ assert.ok(G.meters(G.along(G.route([[0,179.99],[0,-179.99]]),.5),[0,180])<0.001);
+});
+test('simulation handles missing or degenerate routes without creating coordinates',()=>{
+ for(const line of [null,[[0,0]],[[0,0],[0,0]],[[0,0],[90,181]]]){
+  assert.equal(G.route(line),null);
+  assert.equal(G.along(G.route(line),.5),null);
+ }
+});
+test('simulation hazard distances use closest edge rather than center and zero inside',()=>{
+ const square=[[0,0],[0,.001],[.001,.001],[.001,0],[0,0]];
+ assert.equal(G.polygonDistance([.0005,.0005],square),0);
+ assert.ok(Math.abs(G.polygonDistance([.0005,.002],square)-111.195)<.01);
+ assert.equal(G.polygonDistance(null,square),null);
+ assert.equal(G.polygonDistance([0,0],null),null);
+});
+test('simulated tee uses a stored point or a route start inside a mapped tee only',()=>{
+ const h=require('./gps-golfpark-leipzig.json').holes[1];
+ assert.deepEqual(G.teePosition(h),h.line[0]);
+ assert.equal(G.teePosition({line:h.line}),null);
+ assert.equal(G.teePosition({line:[[0,0],h.line[0]],tees:h.tees}),null);
+ assert.deepEqual(G.teePosition({tee:[0,0]}),[0,0]);
+});

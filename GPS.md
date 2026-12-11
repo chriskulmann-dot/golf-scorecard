@@ -24,3 +24,13 @@ In **Course management → Offline GPS maps** choose a course. The button downlo
 
 - [OpenGC](https://www.opengc.net/api-docs) was used only as a discovery index for course names and OSM objects. Unverified OpenGC scorecard coordinates are never green targets; the audited open snapshot had no populated holeLayouts for the archive's matched courses.
 - [GolfAPI.io](https://golfapi.io/) advertises a full export including coordinates.csv and [point coordinates](https://documenter.getpostman.com/view/1756312/UVeDsT2b). Its public documentation example is not a free dataset. Its site prohibits third-party redistribution; Golfbag includes no GolfAPI.io data and makes no GolfAPI.io network request.
+
+## GPS-Simulation / GPS simulation
+
+In der Scorecard **GPS-Entfernung → GPS-Simulation** oder unter **Golfplatzverwaltung → GPS-Karten offline → GPS-Simulation öffnen**. Die Simulation funktioniert auch ohne aktive Runde. Wähle einen Platz und eine Bahn mit lokal verfügbaren Daten. Die Auswahl enthält heruntergeladene Karten mit Bahndaten und eigene GPS-Punkte. Eine reine Platzumrandung ohne Bahndaten reicht nicht. Lade fehlende Karten zuerst online in der Golfplatzverwaltung.
+
+Der Abschlagknopf nutzt einen hinterlegten Abschlagpunkt oder den Anfang der Spiellinie, wenn dieser in einer kartierten Abschlagfläche liegt. Tippe auf die Bahnskizze oder nutze den Regler, wenn eine Spiellinie kartiert ist. Der Regler läuft nach Entfernung entlang der kartierten Linie. Bunker- und Wasserwerte zeigen die horizontale Entfernung zum nächstgelegenen Rand des jeweiligen kartierten Hindernisses (0 innerhalb); einzelne eigene Hindernispunkte sind separat gekennzeichnet. Nicht kartierte Punkte und Flächen werden nicht ergänzt. Alle Entfernungen nutzen dieselbe Luftlinienberechnung wie Live-GPS.
+
+Open **GPS distance → GPS simulation** in the scorecard, or **Course management → Offline GPS maps → Open GPS simulation**, even without an active round. Choose a locally available course and hole. Download missing maps while online. A course boundary alone is not a hole map. Set the player at a stored tee or a mapped line start within a tee polygon, tap the hole diagram or move along the mapped line of play with the slider. Bunker and water distances are to the closest mapped edge (zero inside); personal hazard points are labeled separately. Unmapped features are not guessed.
+
+Simulation never requests device location, stops an active live watch and cannot edit or capture GPS targets. Virtual positions are discarded on hole/course change, exit or close. Live GPS never restarts automatically. The shared metres/yards preference is the only setting written by the simulator.

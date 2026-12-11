@@ -61,14 +61,28 @@
   const management=E('details');management.id='gpsManagement';management.className='setup-group';management.dataset.gpsOwn='1';
   document.getElementById('geoMaintenance').after(management);
   let selected='';
-  function manager(){
+  function courseChoices(){
     const choices=new Map();
     for(const c of [G.leipzigCourse,...catalog,...knownCourses()])choices.set(clubKey(c),c);
+    return choices;
+  }
+  function courseName(k,c){
+    return catalog.find(e=>e.key===k)?.name||(k==='golfpark-leipzig'?'GolfPark Leipzig · '+T('Meisterschaftsplatz','Championship'):c.name);
+  }
+  function mappedHoles(r){
+    const keys=[...new Set([...Object.keys(r.map?.holes||{}),...Object.keys(r.manual||{})])];
+    return keys.filter(n=>{
+      const h=G.courseHole(r,n);
+      return G.fields.some(k=>G.point(h[k]))||G.route(h.line)||['greens','tees','bunkers','waters'].some(k=>h[k]?.length);
+    }).sort((a,b)=>a-b);
+  }
+  function manager(){
+    const choices=courseChoices();
     management.replaceChildren(E('summary',T('📍 GPS-Karten offline','📍 Offline GPS maps')));
     const picker=E('select');picker.id='gpsCourse';picker.setAttribute('aria-label',T('GPS-Golfplatz wählen','Select GPS course'));
     for(const [k,c] of [...choices].sort((a,b)=>a[1].name.localeCompare(b[1].name))){
       const r=record(c),mark=r.map||Object.keys(r.manual||{}).length?' ✓':'';
-      const name=catalog.find(e=>e.key===k)?.name||(k==='golfpark-leipzig'?'GolfPark Leipzig · '+T('Meisterschaftsplatz','Championship'):c.name);
+      const name=courseName(k,c);
       const o=E('option',name+mark);o.value=k;picker.append(o);
     }
     if(choices.has(selected))picker.value=selected;
@@ -76,7 +90,9 @@
     selected=picker.value;
     const c=choices.get(selected);
     picker.onchange=()=>{selected=picker.value;manager();};
-    management.append(picker);
+    const launch=button(T('GPS-Simulation öffnen','Open GPS simulation'),()=>open(c,1,courseLength(c),false,true));
+    launch.id='gpsOpenSimulation';
+    management.append(picker,launch);
     if(!c)return;
     const r=record(c),k=clubKey(c),path=packagePath(k),length=catalog.find(e=>e.key===k)?.pars?.length||18;
     const ready=Object.keys(r.manual||{}).length, mapped=Object.keys(r.map?.holes||{}).length;
@@ -115,6 +131,7 @@
   }
   management.addEventListener('toggle',()=>{if(management.open)manager();});
 
+  const courseLength=c=>catalog.find(e=>e.key===clubKey(c))?.pars?.length||18;
   const style=E('style');
   style.textContent=`
   .gps-button{width:auto;max-width:100%;margin:4px 0;padding:8px 13px}
@@ -128,6 +145,15 @@
   .gps-plot{display:block;width:100%;max-height:37vh;max-height:37dvh;background:#e4efec;border-radius:10px}
   .gps-dialog label,.gps-dialog input{min-width:0;max-width:100%;box-sizing:border-box}
   .gps-dialog summary{cursor:pointer}.gps-dialog button{min-height:42px}
+  .gps-dialog [hidden]{display:none!important}
+  .gps-dialog .gps-mode{margin-top:8px}
+  .gps-dialog .gps-mode [aria-pressed=true]{background:#124f44;color:white}
+  .gps-sim-banner{position:sticky;top:0;z-index:1;padding:8px;margin:8px 0;border-radius:9px;
+    background:#ffd478;color:#322000;font-weight:800;text-align:center;letter-spacing:.08em}
+  .gps-dialog .gps-range{display:block;width:100%;padding:4px 0}
+  .gps-plot.gps-interactive{cursor:crosshair;touch-action:manipulation}
+  .gps-dialog select{min-width:0;width:100%;text-overflow:ellipsis}
+  .gps-hazards ol{margin:6px 0;padding-inline-start:25px}
   @media print{.gps-button,.gps-dialog{display:none!important}}`;
   document.head.append(style);
   let dialog,watch=null,last=null,error='',expiry,session=0;
@@ -135,7 +161,7 @@
     front:'#157552',middle:'#064b3d',back:'#239974',tee:'#566e21',bunker:'#a05c18',water:'#156495'};
   function svgNode(tag,attrs){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);
     for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);return e;}
-  function plot(host,h,map,pos){
+  function plot(host,h,map,pos,onPick){
     host.replaceChildren();
     const hasHole=G.fields.some(k=>G.point(h[k]))||h.line||['greens','tees','bunkers','waters'].some(k=>h[k]?.length);
     if(!hasHole&&!map?.areas?.length)return;
@@ -152,34 +178,97 @@
     const svg=svgNode('svg',{viewBox:'0 0 240 240',class:'gps-plot',role:'img','aria-label':hasHole?
       T('Kartierte Merkmale dieser Bahn, Norden oben','Mapped features on this hole, north up'):
       T('Kartierte Platzfläche, keine Bahnzuordnung','Mapped course area, not assigned to a hole')});
-    for(const [k,p] of layers)svg.append(svgNode('polygon',{points:p.map(v=>toXY(v).join(',')).join(' '),fill:css[k],stroke:'#48695d','stroke-width':'.7'}));
+    const hazardIds={bunkers:0,waters:0}, labels=[];
+    for(const [k,p] of layers){
+      const polygon=svgNode('polygon',{points:p.map(v=>toXY(v).join(',')).join(' '),fill:css[k],stroke:'#48695d','stroke-width':'.7'});
+      if(onPick&&k in hazardIds){
+        const label=(k==='bunkers'?'B':'W')+(++hazardIds[k]);
+        const title=svgNode('title',{});title.textContent=label;polygon.append(title);
+        const xy=p.map(toXY);
+        const x=xy.reduce((a,v)=>a+v[0],0)/xy.length,y=xy.reduce((a,v)=>a+v[1],0)/xy.length;
+        const tag=svgNode('text',{x,y,'text-anchor':'middle',fill:'#10243a',stroke:'#fff','stroke-width':'2','paint-order':'stroke','font-size':'8','pointer-events':'none'});
+        tag.textContent=label;labels.push(tag);
+      }
+      svg.append(polygon);
+    }
+    svg.append(...labels);
     if(path.length)svg.append(svgNode('polyline',{points:path.map(v=>toXY(v).join(',')).join(' '),stroke:'#305b48','stroke-width':'2',fill:'none','stroke-dasharray':'5 3'}));
     for(const [k,p] of points){
       const [cx,cy]=toXY(p),dot=svgNode('circle',{cx,cy,r:k==='middle'?5:3.5,fill:css[k],stroke:'#fff','stroke-width':'1'});
       const title=svgNode('title',{});title.textContent=coordLabel(k);dot.append(title);svg.append(dot);
     }
-    if(pos){
-      const [cx,cy]=toXY(pos);
-      if(cx>5&&cy>5&&cx<235&&cy<235)svg.append(svgNode('circle',{cx,cy,r:5,fill:'#125adb',stroke:'#fff','stroke-width':'1.5'}));
+    const marker=svgNode('circle',{r:onPick?6.5:5,fill:onPick?'#99205c':'#125adb',stroke:'#fff','stroke-width':onPick?2.5:1.5,'pointer-events':'none'});
+    marker.dataset.gpsPlayer=onPick?'simulated':'live';
+    const markerTitle=svgNode('title',{});markerTitle.textContent=onPick?T('Virtuelle Position','Virtual position'):T('Deine Position','Your location');
+    marker.append(markerTitle);svg.append(marker);
+    const move=p=>{
+      const [cx,cy]=p?toXY(p):[-1,-1];
+      const visible=cx>=0&&cy>=0&&cx<=240&&cy<=240;
+      marker.setAttribute('visibility',visible?'visible':'hidden');
+      if(visible){marker.setAttribute('cx',cx);marker.setAttribute('cy',cy);}
+    };
+    move(pos);
+    if(onPick&&hasHole){
+      svg.classList.add('gps-interactive');
+      svg.addEventListener('click',e=>{
+        const screen=svg.getScreenCTM();
+        if(!screen||Math.abs(lng)<1e-8)return;
+        const pixel=svg.createSVGPoint();pixel.x=e.clientX;pixel.y=e.clientY;
+        const p=pixel.matrixTransform(screen.inverse());
+        if(p.x<0||p.y<0||p.x>240||p.y>240)return;
+        const location=[p0[0]+midY+(120-p.y)/scale,G.wrapLon(p0[1]+(midX+(p.x-120)/scale)/lng)];
+        if(G.point(location))onPick(location);
+      });
     }
     const n=svgNode('text',{x:226,y:17,'text-anchor':'middle',fill:'#10243a','font-size':11});n.textContent='N';svg.append(n);
-    host.append(svg,line(hasHole?T('Grün: Grünfläche · Oliv: Abschlag · Sand: Bunker · Hellblau: Wasser · Blauer Punkt: du','Green: green · Olive: tee · Sand: bunker · Light blue: water · Blue dot: you'):
+    host.append(svg,line(hasHole?
+      T('Grün: Grünfläche · Oliv: Abschlag · Sand: Bunker · Hellblau: Wasser','Green: green · Olive: tee · Sand: bunker · Light blue: water')+' · '+
+      (onPick?T('Magenta: virtuelle Position','Magenta: virtual position'):T('Blauer Punkt: du','Blue dot: you')):
       T('Nur kartierte Platzfläche, keine Bahnskizze.','Mapped course area only, not a hole diagram.')));
+    return move;
   }
   function stop(){
     session++;
     if(watch!==null){navigator.geolocation?.clearWatch(watch);watch=null;}
     clearTimeout(expiry);last=null;error='';
   }
-  function open(c,hole,count,edit=false){
+  function open(c,hole,count,edit=false,startSim=false){
     if(dialog?.open){dialog.close();dialog.remove();stop();}
     dialog=E('dialog');const modal=dialog;dialog.className='gps-dialog';dialog.dataset.gpsOwn='1';
     const title=E('h2',T('GPS-Entfernung','GPS distance'));title.id='gpsTitle';modal.setAttribute('aria-labelledby',title.id);
     const course=E('p',c.name);
     const controls=E('div');controls.className='gps-controls';
     const holes=E('select');holes.setAttribute('aria-label',T('GPS-Bahn','GPS hole'));holes.id='gpsHole';
-    for(let i=1;i<=count;i++){const o=E('option',T('Bahn ','Hole ')+i);o.value=i;holes.append(o);}
-    holes.value=String(hole);
+    let sim=false,virtual=null,track=null,simRecord=null,simChoices=new Map(),liveHole=String(hole),moveMarker=null;
+    function fillHoles(numbers,selected){
+      holes.replaceChildren(...numbers.map(n=>{
+        const o=E('option',T('Bahn ','Hole ')+n);o.value=n;return o;
+      }));
+      if(numbers.includes(String(selected)))holes.value=selected;
+      holes.disabled=!numbers.length;
+    }
+    fillHoles(Array.from({length:count},(_,i)=>String(i+1)),hole);
+    const modes=E('div');modes.className='gps-controls gps-mode';
+    const liveMode=button(T('Live-GPS','Live GPS'),()=>switchMode(false));
+    const simMode=button(T('GPS-Simulation','GPS simulation'),()=>switchMode(true));
+    modes.append(liveMode,simMode);
+    const banner=E('p','SIMULATION');banner.className='gps-sim-banner';banner.hidden=true;
+    const simPicker=E('select');simPicker.id='gpsSimCourse';
+    simPicker.setAttribute('aria-label',T('Golfplatz für die Simulation','Simulation course'));simPicker.hidden=true;
+    const simControls=E('div');simControls.hidden=true;
+    const tee=button(T('Auf den Abschlag setzen','Set position on tee'),()=>{
+      if(sim)setVirtual(G.teePosition(simHole()));
+    });
+    tee.id='gpsSimTee';
+    const rangeLabel=E('label',T('Entlang der Spiellinie','Along the line of play'));rangeLabel.htmlFor='gpsSimRange';
+    const slider=E('input');slider.id='gpsSimRange';slider.type='range';
+    slider.min='0';slider.max='100';slider.step='1';slider.className='gps-range';slider.defaultValue='0';
+    slider.oninput=()=>{if(sim&&track)setVirtual(G.along(track,Number(slider.value)/100),false);};
+    const simHint=line('');simHint.id='gpsSimHint';
+    const hazards=E('details');hazards.className='gps-hazards';hazards.id='gpsSimHazards';hazards.hidden=true;
+    const hazardList=E('div');
+    hazards.append(E('summary',T('Entfernungen zu Hindernissen','Distances to hazards')),hazardList);
+    simControls.append(tee,rangeLabel,slider,simHint);
     const units=button('',()=>{try{set(unitKey,unit()==='m'?'yd':'m');}catch{} repaint();});units.id='gpsUnits';
     controls.append(holes,units);
     const values=E('div');values.className='gps-readings';values.id='gpsReadings';
@@ -190,18 +279,19 @@
     const manual=E('div');
     details.append(line(T('Speichere deine Position direkt am Ziel oder gib Koordinaten als Breite, Länge ein. Eigene Punkte bleiben lokal und sind in deiner JSON-Datensicherung enthalten.','Save your position while standing on the target or enter latitude, longitude. Your points stay on this device and are included in your JSON backup.')),manual);
     const geo=button(T('Standort starten','Start location'),()=>{
+      if(sim||!modal.open)return;
       if(watch!==null){stop();repaint();return;}
       if(!navigator.geolocation){error=T('Standort ist in diesem Browser nicht verfügbar.','Location is unavailable in this browser.');repaint();return;}
       const token=++session;
       try{
         watch=navigator.geolocation.watchPosition(p=>{
-          if(session!==token||!modal.open)return;
+          if(session!==token||!modal.open||sim)return;
           last=G.capture(p);error=last?'':T('GPS-Position nicht aktuell.','GPS fix is out of date.');
           clearTimeout(expiry);
           if(last)expiry=setTimeout(()=>{last=null;error=T('GPS-Position nicht aktuell.','GPS fix is out of date.');repaint();},Math.max(0,last.time+30000-Date.now()));
           repaint();
         },e=>{
-          if(session!==token||!modal.open)return;
+          if(session!==token||!modal.open||sim)return;
           const message=e.code===1?T('Standort nicht freigegeben. Prüfe die Standortberechtigung.','Location denied. Check the site’s location permission.'):
             T('Kein frischer GPS-Empfang. Versuche es im Freien.','No fresh GPS fix. Try outdoors.');
           if(e.code===1)stop();else{clearTimeout(expiry);last=null;}
@@ -217,50 +307,137 @@
     input.setAttribute('aria-label',T('Koordinaten (Breite, Länge)','Coordinates (latitude, longitude)'));
     const manualStatus=line('');manualStatus.setAttribute('aria-live','polite');
     const save=async(p)=>{
+      if(sim||!modal.open)return;
       if(!G.point(p)){manualStatus.textContent=T('Bitte gültige Koordinaten eingeben. Beispiel: 18.44000, -68.86500','Enter valid coordinates. Example: 18.44000, -68.86500');return;}
       const h=holes.value,k=pointType.value;
       if(!await write(c,old=>({...old,manual:{...old.manual,[h]:{...old.manual?.[h],[k]:p}}})))return;
       manualStatus.textContent=T('Eigener Punkt gespeichert.','Personal point saved.');refreshPoint();repaint();if(management.open)manager();
     };
     const use=button(T('Aktuellen Standort als Punkt speichern','Save current location as target'),()=>{
-      if(last&&last.accuracy<=20&&Date.now()-last.time<=30000)save(last.point);
+      if(!sim&&last&&last.accuracy<=20&&Date.now()-last.time<=30000)save(last.point);
     });use.id='gpsUseLocation';
     const remove=button(T('Eigenen Punkt entfernen','Remove personal point'),async()=>{
+      if(sim||!modal.open)return;
       const h=holes.value,k=pointType.value;
       if(!record(c).manual?.[h]?.[k]||!confirm(T('Diesen eigenen Punkt entfernen?','Remove this personal point?')))return;
       await write(c,old=>{const m={...old.manual},row={...m[h]};delete row[k];if(Object.keys(row).length)m[h]=row;else delete m[h];return {...old,manual:m};});
       refreshPoint();repaint();if(management.open)manager();
     });
-    manual.append(pointType,input,button(T('Koordinaten speichern','Save coordinates'),()=>save(G.coordinate(input.value))),use,remove,manualStatus);
+    const saveManual=button(T('Koordinaten speichern','Save coordinates'),()=>save(G.coordinate(input.value)));
+    manual.append(pointType,input,saveManual,use,remove,manualStatus);
     function refreshPoint(){
       const h=record(c).manual?.[holes.value],k=pointType.value;
       input.value=h?.[k]?.join(', ')||'';remove.disabled=!h?.[k];
     }
-    function repaint(){
-      const u=unit(),r=record(c),h=G.courseHole(r,holes.value);
-      const current=last&&Date.now()-last.time<=30000?last:null;
-      const d=G.distances(current?.point,h,u);
+    const simHole=()=>G.courseHole(simRecord,holes.value);
+    function loadSimCourse(preferred){
+      simRecord=simChoices.get(simPicker.value)?.record||null;
+      fillHoles(mappedHoles(simRecord||{}),preferred);
+      resetSimHole();
+    }
+    function resetSimHole(){
+      const h=simHole();
+      track=G.route(h.line);
+      virtual=G.teePosition(h)||G.along(track,0);
+      slider.value=String(Math.round(G.progress(track,virtual)*100));
+      hazards.open=false;
+      repaint();
+    }
+    function switchMode(next){
+      if(sim===next)return;
+      stop();
+      if(next)liveHole=holes.value;
+      sim=next;
+      virtual=null;track=null;simRecord=null;moveMarker=null;
+      if(next){
+        simChoices=new Map([...courseChoices()].flatMap(([k,x])=>{
+          const r=record(x);
+          return mappedHoles(r).length?[[k,{name:courseName(k,x),record:r}]]:[];
+        }));
+        const options=[...simChoices].sort((a,b)=>a[1].name.localeCompare(b[1].name));
+        simPicker.replaceChildren(...options.map(([k,x])=>{const o=E('option',x.name);o.value=k;return o;}));
+        if(!options.length)simPicker.append(E('option',T('Keine Bahndaten gespeichert','No hole data saved')));
+        const key=clubKey(c);
+        if(simChoices.has(key))simPicker.value=key;
+        loadSimCourse(simPicker.value===key?liveHole:'1');
+      }else{
+        simChoices.clear();
+        simPicker.replaceChildren();
+        slider.value='0';
+        fillHoles(Array.from({length:count},(_,i)=>String(i+1)),liveHole);
+        refreshPoint();
+        repaint();
+      }
+    }
+    simPicker.onchange=()=>{if(sim)loadSimCourse('1');};
+    function setVirtual(p,sync=true){
+      if(!sim||!G.point(p))return;
+      virtual=p.slice();
+      if(sync)slider.value=String(Math.round(G.progress(track,virtual)*100));
+      repaint(true);
+    }
+    function paintHazards(h,u){
+      const list=E('ol');
+      for(const [key,field,label] of [['bunkers','bunker',T('Bunker','Bunker')],['waters','water',T('Wasser','Water')]]){
+        (h[key]||[]).forEach((polygon,i)=>{
+          const distance=G.convert(G.polygonDistance(virtual,polygon),u);
+          list.append(E('li',label+' ('+(field==='bunker'?'B':'W')+(i+1)+'): '+(distance===null?'–':distance+' '+u)));
+        });
+        if(G.point(h[field])){
+          const distance=G.convert(G.meters(virtual,h[field]),u);
+          list.append(E('li',coordLabel(field)+' ('+T('eigener Punkt','personal point')+'): '+(distance===null?'–':distance+' '+u)));
+        }
+      }
+      hazardList.replaceChildren(list.childElementCount?list:line(T('Keine Hindernisse für diese Bahn kartiert.','No hazards mapped for this hole.')));
+    }
+    function repaint(moveOnly=false){
+      const u=unit(),r=sim?simRecord||{}:record(c),h=G.courseHole(r,holes.value);
+      const current=!sim&&last&&Date.now()-last.time<=30000?last:null;
+      const pos=sim?virtual:current?.point;
+      const d=G.distances(pos,h,u);
       units.textContent=T('Einheit: ','Unit: ')+u;units.setAttribute('aria-label',T('Meter oder Yards umschalten','Toggle metres or yards'));
       values.replaceChildren(...Object.entries(d).map(([k,v])=>{
         const p=E('div');p.className='gps-reading';
         p.append(E('small',coordLabel(k)),E('strong',v===null?'–':v+' '+u));return p;
       }));
-      geo.textContent=watch!==null?T('Standort stoppen','Stop location'):T('Standort starten','Start location');
-      use.disabled=!current||current.accuracy>20;
-      note.textContent=error||(current?T('GPS-Genauigkeit: ±','GPS accuracy: ±')+G.convert(current.accuracy,u)+' '+u+
+      if(!moveOnly){
+        liveMode.setAttribute('aria-pressed',String(!sim));
+        simMode.setAttribute('aria-pressed',String(sim));
+        banner.hidden=simPicker.hidden=simControls.hidden=hazards.hidden=!sim;
+        course.hidden=geo.hidden=details.hidden=sim;
+        geo.disabled=saveManual.disabled=sim;
+        if(sim)remove.disabled=true;
+        simPicker.disabled=!simChoices.size;
+        slider.disabled=!track;
+        tee.disabled=!G.teePosition(h);
+        geo.textContent=watch!==null?T('Standort stoppen','Stop location'):T('Standort starten','Start location');
+        use.disabled=sim||!current||current.accuracy>20;
+        simHint.textContent=sim&&!simRecord?
+          T('Lade zuerst eine Karte in der Golfplatzverwaltung herunter. Eine reine Platzumrandung reicht nicht.','Download a map in Course management first. A course boundary alone is not enough.'):
+          [G.teePosition(h)?'':T('Kein Abschlagpunkt.','No tee point.'),track?'':T('Keine kartierte Spiellinie.','No mapped line of play.')].filter(Boolean).join(' ');
+        attributionHost.replaceChildren(...(r.map?[attribution(r.map)]:[]));
+      }
+      note.textContent=sim?(virtual?T('Virtuelle Position. Keine Standortfreigabe nötig.','Virtual position. No location permission required.'):
+        simRecord?T('Tippe auf die Bahnskizze oder nutze den Regler, falls vorhanden.','Tap the hole diagram or use the slider if available.'):''):
+        error||(current?T('GPS-Genauigkeit: ±','GPS accuracy: ±')+G.convert(current.accuracy,u)+' '+u+
         (current.accuracy>20?' · '+T('Ungenau. GPS-Punktaufnahme deaktiviert.','Low accuracy. GPS point capture disabled.'):''):
         watch!==null?T('Warte auf Standort …','Waiting for location …'):T('Standort ist aus.','Location is off.'));
       if(r.map&&['front','middle','back'].some(k=>G.point(r.map.holes?.[holes.value]?.[k])&&!r.manual?.[holes.value]?.[k]))
         note.textContent+=' '+T('OSM-Grünziele entlang der Spielrichtung berechnet, keine Fahnenposition.','OSM green targets calculated along the line of play, not a pin position.');
-      if(!['front','middle','back'].every(k=>G.point(h[k])))note.textContent+=' '+T('Fehlende Grünpunkte werden nicht geschätzt.','Missing green targets are not estimated.');
-      plot(diagram,h,r.map,current?.point);
+      if((!sim||simRecord)&&!['front','middle','back'].every(k=>G.point(h[k])))note.textContent+=' '+T('Fehlende Grünpunkte werden nicht geschätzt.','Missing green targets are not estimated.');
+      if(moveOnly)moveMarker?.(pos);
+      else moveMarker=plot(diagram,h,r.map,pos,sim?setVirtual:null);
+      if(sim)paintHazards(h,u);
     }
-    holes.onchange=()=>{manualStatus.textContent='';refreshPoint();repaint();};
+    holes.onchange=()=>{if(sim)resetSimHole();else{manualStatus.textContent='';refreshPoint();repaint();}};
     pointType.onchange=()=>{manualStatus.textContent='';refreshPoint();};
-    modal.addEventListener('close',()=>{if(dialog===modal){stop();dialog=null;}modal.remove();});
-    modal.append(title,course,controls,values,note,geo,diagram,attributionHost,details,close);
-    if(record(c).map)attributionHost.append(attribution(record(c).map));
-    document.body.append(modal);modal.showModal();refreshPoint();repaint();
+    modal.addEventListener('close',()=>{
+      virtual=null;track=null;simRecord=null;simChoices.clear();moveMarker=null;
+      if(dialog===modal){stop();dialog=null;}modal.remove();
+    });
+    modal.append(title,modes,banner,course,simPicker,controls,values,note,geo,diagram,simControls,hazards,attributionHost,details,close);
+    document.body.append(modal);modal.showModal();refreshPoint();
+    if(startSim)switchMode(true);else repaint();
   }
   const old=render;
   render=function(){
