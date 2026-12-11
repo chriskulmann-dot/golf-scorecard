@@ -1,6 +1,6 @@
 (()=>{
   'use strict';
-  const G=window.GolfbagGPS, store=window.GolfbagGPSStore, unitKey='golfbag-gps-unit-v1';
+  const G=window.GolfbagGPS, OSM=window.GolfbagOSM, store=window.GolfbagGPSStore, unitKey='golfbag-gps-unit-v1';
   const T=(de,en)=>document.documentElement.lang==='en'?en:de;
   const E=(tag,s)=>{const n=document.createElement(tag);if(s!=null)n.textContent=s;return n;};
   const button=(label,fn)=>{const n=E('button',label);n.type='button';n.className='secondary';n.onclick=fn;return n;};
@@ -13,12 +13,14 @@
   function set(k,v){localStorage.setItem(k,JSON.stringify(v));}
   const catalog=window.GolfbagGPSCatalog||[];
   const records=()=>store.records();
-  const clubKey=c=>catalog.includes(c)?c.key:G.catalogMatch(c,catalog)||G.key(c,canonical(c));
+  const importedKey=k=>typeof k==='string'&&/^osm-(?:way|relation)-[1-9]\d{0,15}$/.test(k);
+  const clubKey=c=>importedKey(c?.osmKey)?c.osmKey:catalog.includes(c)?c.key:G.catalogMatch(c,catalog)||G.key(c,canonical(c));
   const unit=()=>get(unitKey,'m')==='yd'?'yd':'m';
   const knownCourses=()=>[...data.courses,...data.archive.map(r=>r.c),data.round?.c].filter(c=>c?.name);
   function readRecord(c,all){
     const key=clubKey(c);
     if(all[key])return all[key];
+    if(importedKey(key))return {};
     if(!key.startsWith('course:')){
       // Preserve manually mapped points from the earlier GPS pilot's per-course keys.
       const manual={};
@@ -64,16 +66,21 @@
   function courseChoices(){
     const choices=new Map();
     for(const c of [G.leipzigCourse,...catalog,...knownCourses()])choices.set(clubKey(c),c);
+    for(const [key,r] of Object.entries(records())){
+      if(importedKey(key)&&(r.map||Object.keys(r.manual||{}).length))
+        choices.set(key,{osmKey:key,name:r.map?.name||r.label||key,country:r.map?.country||'',place:r.map?.place||''});
+    }
     return choices;
   }
   function courseName(k,c){
+    if(importedKey(k))return c.name+' · '+[c.country,'OSM'].filter(Boolean).join(' · ');
     return catalog.find(e=>e.key===k)?.name||(k==='golfpark-leipzig'?'GolfPark Leipzig · '+T('Meisterschaftsplatz','Championship'):c.name);
   }
   function mappedHoles(r){
     const keys=[...new Set([...Object.keys(r.map?.holes||{}),...Object.keys(r.manual||{})])];
     return keys.filter(n=>{
       const h=G.courseHole(r,n);
-      return G.fields.some(k=>G.point(h[k]))||G.route(h.line)||['greens','tees','bunkers','waters'].some(k=>h[k]?.length);
+      return G.fields.some(k=>G.point(h[k]))||G.route(h.line)||['greens','tees','fairways','bunkers','waters'].some(k=>h[k]?.length);
     }).sort((a,b)=>a-b);
   }
   function manager(){
@@ -94,7 +101,7 @@
     launch.id='gpsOpenSimulation';
     management.append(picker,launch);
     if(!c)return;
-    const r=record(c),k=clubKey(c),path=packagePath(k),length=catalog.find(e=>e.key===k)?.pars?.length||18;
+    const r=record(c),k=clubKey(c),path=packagePath(k),length=courseLength(c);
     const ready=Object.keys(r.manual||{}).length, mapped=Object.keys(r.map?.holes||{}).length;
     const targets=Array.from({length},(_,i)=>G.courseHole(r,i+1)).filter(h=>['front','middle','back'].every(field=>G.point(h[field]))).length;
     const status=line(T('Offline-Karte: ','Offline map: ')+(r.map?T('gespeichert','saved'):T('nicht gespeichert','not saved'))+
@@ -120,18 +127,21 @@
       if(k==='la-estancia-do'&&!mapped)management.append(line(T('OpenStreetMap zeigt hier nur eine bestätigte Platzfläche. Nummerierte Bahnen und Grünziele fehlen.','OpenStreetMap only provides a confirmed course area here. Numbered holes and green targets are missing.')));
       if(catalog.some(e=>e.key===k))management.append(line(T('Grünziele aus OSM-Geometrien berechnet. Keine Fahnenposition.','Green targets calculated from OSM geometry. Not pin positions.')));
       if(k==='golfpark-leipzig')management.append(line(T('18 Bahnen des Meisterschaftsplatzes. Grünpunkte aus OSM-Geometrien berechnet; Abschläge und Hindernisse soweit kartiert.','18 Championship holes. Green targets computed from OSM geometry; mapped tees and hazards only.')));
-    }else management.append(line(T('Für diesen Platz gibt es noch kein geprüftes Kartenpaket. Eigene Punkte kannst du trotzdem erfassen.','No verified map package is available for this course. You can still save your own points.')));
-    management.append(button(T('GPS-Punkte ansehen oder bearbeiten','View or edit GPS points'),()=>open(c,1,length,true)));
+    }else if(importedKey(k))management.append(line(T('Separater OSM-Import. Deine vorhandenen Karten und Scorecards bleiben getrennt.', 'Separate OSM import. Your existing maps and scorecards stay separate.')));
+    else management.append(line(T('Für diesen Platz gibt es noch kein geprüftes Kartenpaket. Eigene Punkte kannst du trotzdem erfassen.','No verified map package is available for this course. You can still save your own points.')));
+    management.append(button(T('GPS-Punkte ansehen oder bearbeiten','View or edit GPS points'),()=>open(c,Number(mappedHoles(r)[0]||1),length,true)));
     if(r.map){
       management.append(button(T('Heruntergeladene Karte löschen','Delete downloaded map'),async()=>{
         if(!confirm(T('Nur die Karte löschen? Deine eigenen GPS-Punkte bleiben erhalten.','Delete the map only? Your personal GPS points will be kept.')))return;
-        if(await write(c,old=>({manual:old.manual||{}})))manager();
+        if(await write(c,old=>({manual:old.manual||{},...(importedKey(k)?{label:old.label||c.name}:{})})))manager();
       }),attribution(r.map));
     }
   }
   management.addEventListener('toggle',()=>{if(management.open)manager();});
 
-  const courseLength=c=>catalog.find(e=>e.key===clubKey(c))?.pars?.length||18;
+  const courseLength=c=>importedKey(clubKey(c))?
+    Math.max(1,Math.min(18,Number(record(c).map?.osmSummary?.expected)||0),...mappedHoles(record(c)).map(Number)):
+    catalog.find(e=>e.key===clubKey(c))?.pars?.length||18;
   const style=E('style');
   style.textContent=`
   .gps-button{width:auto;max-width:100%;margin:4px 0;padding:8px 13px}
@@ -152,20 +162,22 @@
     background:#ffd478;color:#322000;font-weight:800;text-align:center;letter-spacing:.08em}
   .gps-dialog .gps-range{display:block;width:100%;padding:4px 0}
   .gps-plot.gps-interactive{cursor:crosshair;touch-action:manipulation}
+  #gpsOsmForm label{display:block;font-weight:600;margin-top:6px} #gpsOsmForm input{width:100%;box-sizing:border-box}
+  .gps-osm-result{margin-top:5px;overflow-wrap:anywhere}
   .gps-dialog select{min-width:0;width:100%;text-overflow:ellipsis}
   .gps-hazards ol{margin:6px 0;padding-inline-start:25px}
   @media print{.gps-button,.gps-dialog{display:none!important}}`;
   document.head.append(style);
   let dialog,watch=null,last=null,error='',expiry,session=0;
-  const css={greens:'#38a475',tees:'#556b2f',bunkers:'#e6b56c',waters:'#398bb7',areas:'#b1d3bd',
+  const css={greens:'#38a475',tees:'#556b2f',fairways:'#bddbc6',bunkers:'#e6b56c',waters:'#398bb7',areas:'#b1d3bd',
     front:'#157552',middle:'#064b3d',back:'#239974',tee:'#566e21',bunker:'#a05c18',water:'#156495'};
   function svgNode(tag,attrs){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);
     for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);return e;}
   function plot(host,h,map,pos,onPick){
     host.replaceChildren();
-    const hasHole=G.fields.some(k=>G.point(h[k]))||h.line||['greens','tees','bunkers','waters'].some(k=>h[k]?.length);
+    const hasHole=G.fields.some(k=>G.point(h[k]))||h.line||['greens','tees','fairways','bunkers','waters'].some(k=>h[k]?.length);
     if(!hasHole&&!map?.areas?.length)return;
-    const layers=hasHole?['greens','tees','bunkers','waters'].flatMap(k=>(h[k]||[]).map(p=>[k,p])):
+    const layers=hasHole?['fairways','greens','tees','bunkers','waters'].flatMap(k=>(h[k]||[]).map(p=>[k,p])):
       map.areas.map(a=>['areas',a]);
     const points=G.fields.filter(k=>G.point(h[k])).map(k=>[k,h[k]]);
     const path=h.line||[], coords=[...layers.flatMap(x=>x[1]),...points.map(x=>x[1]),...path];
@@ -222,7 +234,7 @@
     }
     const n=svgNode('text',{x:226,y:17,'text-anchor':'middle',fill:'#10243a','font-size':11});n.textContent='N';svg.append(n);
     host.append(svg,line(hasHole?
-      T('Grün: Grünfläche · Oliv: Abschlag · Sand: Bunker · Hellblau: Wasser','Green: green · Olive: tee · Sand: bunker · Light blue: water')+' · '+
+      T('Dunkelgrün: Grün · Hellgrün: Fairway · Oliv: Abschlag · Sand: Bunker · Hellblau: Wasser','Dark green: green · Pale green: fairway · Olive: tee · Sand: bunker · Light blue: water')+' · '+
       (onPick?T('Magenta: virtuelle Position','Magenta: virtual position'):T('Blauer Punkt: du','Blue dot: you')):
       T('Nur kartierte Platzfläche, keine Bahnskizze.','Mapped course area only, not a hole diagram.')));
     return move;
@@ -237,6 +249,13 @@
     dialog=E('dialog');const modal=dialog;dialog.className='gps-dialog';dialog.dataset.gpsOwn='1';
     const title=E('h2',T('GPS-Entfernung','GPS distance'));title.id='gpsTitle';modal.setAttribute('aria-labelledby',title.id);
     const course=E('p',c.name);
+    let liveCourse=c;
+    const importedChoices=new Map([...courseChoices()].filter(([key,x])=>importedKey(key)&&mappedHoles(record(x)).length));
+    const livePicker=E('select');livePicker.id='gpsLiveCourse';livePicker.setAttribute('aria-label',T('Karte für Live-GPS','Map for live GPS'));
+    for(const [key,x] of new Map([[clubKey(c),c],...importedChoices])){
+      const opt=E('option',courseName(key,x));opt.value=key;livePicker.append(opt);
+    }
+    livePicker.value=clubKey(c);
     const controls=E('div');controls.className='gps-controls';
     const holes=E('select');holes.setAttribute('aria-label',T('GPS-Bahn','GPS hole'));holes.id='gpsHole';
     let sim=false,virtual=null,track=null,simRecord=null,simChoices=new Map(),liveHole=String(hole),moveMarker=null;
@@ -247,7 +266,12 @@
       if(numbers.includes(String(selected)))holes.value=selected;
       holes.disabled=!numbers.length;
     }
-    fillHoles(Array.from({length:count},(_,i)=>String(i+1)),hole);
+    function fillLive(preferred){
+      const choices=importedKey(clubKey(liveCourse))?mappedHoles(record(liveCourse)):
+        Array.from({length:count},(_,i)=>String(i+1));
+      fillHoles(choices,preferred);
+    }
+    fillLive(hole);
     const modes=E('div');modes.className='gps-controls gps-mode';
     const liveMode=button(T('Live-GPS','Live GPS'),()=>switchMode(false));
     const simMode=button(T('GPS-Simulation','GPS simulation'),()=>switchMode(true));
@@ -310,7 +334,7 @@
       if(sim||!modal.open)return;
       if(!G.point(p)){manualStatus.textContent=T('Bitte gültige Koordinaten eingeben. Beispiel: 18.44000, -68.86500','Enter valid coordinates. Example: 18.44000, -68.86500');return;}
       const h=holes.value,k=pointType.value;
-      if(!await write(c,old=>({...old,manual:{...old.manual,[h]:{...old.manual?.[h],[k]:p}}})))return;
+      if(!await write(liveCourse,old=>({...old,manual:{...old.manual,[h]:{...old.manual?.[h],[k]:p}}})))return;
       manualStatus.textContent=T('Eigener Punkt gespeichert.','Personal point saved.');refreshPoint();repaint();if(management.open)manager();
     };
     const use=button(T('Aktuellen Standort als Punkt speichern','Save current location as target'),()=>{
@@ -319,14 +343,14 @@
     const remove=button(T('Eigenen Punkt entfernen','Remove personal point'),async()=>{
       if(sim||!modal.open)return;
       const h=holes.value,k=pointType.value;
-      if(!record(c).manual?.[h]?.[k]||!confirm(T('Diesen eigenen Punkt entfernen?','Remove this personal point?')))return;
-      await write(c,old=>{const m={...old.manual},row={...m[h]};delete row[k];if(Object.keys(row).length)m[h]=row;else delete m[h];return {...old,manual:m};});
+      if(!record(liveCourse).manual?.[h]?.[k]||!confirm(T('Diesen eigenen Punkt entfernen?','Remove this personal point?')))return;
+      await write(liveCourse,old=>{const m={...old.manual},row={...m[h]};delete row[k];if(Object.keys(row).length)m[h]=row;else delete m[h];return {...old,manual:m};});
       refreshPoint();repaint();if(management.open)manager();
     });
     const saveManual=button(T('Koordinaten speichern','Save coordinates'),()=>save(G.coordinate(input.value)));
     manual.append(pointType,input,saveManual,use,remove,manualStatus);
     function refreshPoint(){
-      const h=record(c).manual?.[holes.value],k=pointType.value;
+      const h=record(liveCourse).manual?.[holes.value],k=pointType.value;
       input.value=h?.[k]?.join(', ')||'';remove.disabled=!h?.[k];
     }
     const simHole=()=>G.courseHole(simRecord,holes.value);
@@ -357,18 +381,26 @@
         const options=[...simChoices].sort((a,b)=>a[1].name.localeCompare(b[1].name));
         simPicker.replaceChildren(...options.map(([k,x])=>{const o=E('option',x.name);o.value=k;return o;}));
         if(!options.length)simPicker.append(E('option',T('Keine Bahndaten gespeichert','No hole data saved')));
-        const key=clubKey(c);
+        const key=clubKey(liveCourse);
         if(simChoices.has(key))simPicker.value=key;
         loadSimCourse(simPicker.value===key?liveHole:'1');
       }else{
         simChoices.clear();
         simPicker.replaceChildren();
         slider.value='0';
-        fillHoles(Array.from({length:count},(_,i)=>String(i+1)),liveHole);
+        fillLive(liveHole);
         refreshPoint();
         repaint();
       }
     }
+    livePicker.onchange=()=>{
+      if(sim)return;
+      stop();
+      liveCourse=importedChoices.get(livePicker.value)||c;
+      course.textContent=courseName(clubKey(liveCourse),liveCourse);
+      liveHole=String(clubKey(liveCourse)===clubKey(c)?hole:(mappedHoles(record(liveCourse))[0]||1));
+      fillLive(liveHole);refreshPoint();repaint();
+    };
     simPicker.onchange=()=>{if(sim)loadSimCourse('1');};
     function setVirtual(p,sync=true){
       if(!sim||!G.point(p))return;
@@ -391,7 +423,7 @@
       hazardList.replaceChildren(list.childElementCount?list:line(T('Keine Hindernisse für diese Bahn kartiert.','No hazards mapped for this hole.')));
     }
     function repaint(moveOnly=false){
-      const u=unit(),r=sim?simRecord||{}:record(c),h=G.courseHole(r,holes.value);
+      const u=unit(),r=sim?simRecord||{}:record(liveCourse),h=G.courseHole(r,holes.value);
       const current=!sim&&last&&Date.now()-last.time<=30000?last:null;
       const pos=sim?virtual:current?.point;
       const d=G.distances(pos,h,u);
@@ -405,6 +437,7 @@
         simMode.setAttribute('aria-pressed',String(sim));
         banner.hidden=simPicker.hidden=simControls.hidden=hazards.hidden=!sim;
         course.hidden=geo.hidden=details.hidden=sim;
+        livePicker.hidden=sim||livePicker.options.length<2;
         geo.disabled=saveManual.disabled=sim;
         if(sim)remove.disabled=true;
         simPicker.disabled=!simChoices.size;
@@ -435,9 +468,127 @@
       virtual=null;track=null;simRecord=null;simChoices.clear();moveMarker=null;
       if(dialog===modal){stop();dialog=null;}modal.remove();
     });
-    modal.append(title,modes,banner,course,simPicker,controls,values,note,geo,diagram,simControls,hazards,attributionHost,details,close);
+    modal.append(title,modes,banner,course,livePicker,simPicker,controls,values,note,geo,diagram,simControls,hazards,attributionHost,details,close);
     document.body.append(modal);modal.showModal();refreshPoint();
     if(startSim)switchMode(true);else repaint();
+  }
+  if(OSM){
+    const lookup=E('details');lookup.className='setup-group';lookup.id='gpsOsmSearch';lookup.dataset.gpsOwn='1';
+    management.after(lookup);
+    function osmText(){
+      const old=lookup.querySelector('form');
+      const oldValues=old?[...old.querySelectorAll('input')].map(x=>x.value):[];
+      const summary=E('summary',T('🌍 GPS-Karten in OpenStreetMap suchen','🌍 Find GPS maps in OpenStreetMap'));
+      const form=E('form');form.id='gpsOsmForm';
+      const status=line('');status.id='gpsOsmStatus';status.setAttribute('role','status');
+      const output=E('div');output.id='gpsOsmOutput';
+      const inputs=[
+        ['name',T('Golfplatzname','Golf course name'),'GolfPark Leipzig'],
+        ['place',T('Ort','Town or city'),'Leipzig'],
+        ['country',T('Land oder Ländercode','Country or country code'),T('Deutschland oder DE','Germany or DE')]
+      ].map(([key,label,example],i)=>{
+        const field=E('label',label),input=E('input');input.type='search';input.name=key;input.id='gpsOsm-'+key;
+        input.maxLength=100;input.placeholder=example;input.value=oldValues[i]||'';field.htmlFor=input.id;
+        form.append(field,input);return input;
+      });
+      const submit=E('button',T('OSM-Suche starten','Search OSM'));submit.type='submit';submit.className='secondary';
+      form.append(submit);
+      function showError(e){
+        const messages={
+          short:T('Gib einen Platznamen, einen Ort oder ein Land ein.','Enter a course name, town or country.'),
+          country:T('Land nicht erkannt. Nutze z. B. DE oder DO.','Country not recognized. Try DE or DO.'),
+          wait:T('Der Dienst drosselt Anfragen. Versuche es später erneut.','The service is limiting requests. Try again later.'),
+          offline:T('Keine Verbindung. Heruntergeladene Karten funktionieren offline.','No connection. Downloaded maps still work offline.'),
+          'no-area':T('Keine eindeutige kartierte Platzfläche. Es wird keine Karte gespeichert.','No unambiguous mapped course area. No map will be saved.'),
+          incomplete:T('Antwort begrenzt oder unvollständig. Keine Karte gespeichert.','The response was capped or incomplete. No map saved.')
+        };
+        status.textContent=Object.hasOwn(messages,e.message)?messages[e.message]:
+          T('Kartendienst nicht erreichbar oder ungültige Antwort. Gespeicherte Karten bleiben erhalten.','Map service unavailable or returned invalid data. Saved maps are unchanged.');
+      }
+      async function display(c,trigger,host){
+        if(submit.disabled)return;
+        submit.disabled=true;trigger.disabled=true;status.textContent=T('Kartierte Bahnen werden geprüft …','Checking mapped holes …');
+        host.replaceChildren();
+        try{
+          const map=await OSM.preview(c),x=map.osmSummary;
+          status.textContent=x.complete?T('Vorschau bereit.','Preview ready.'):T('Keine vollständigen Grünziele gefunden.','No complete green targets found.');
+          const result=E('section');result.id='gpsOsmPreview';
+          result.append(E('h3',map.name),line(c.place||c.country),attribution(map));
+          result.append(line(T('Eindeutig zugeordnete Bahnen: ','Unambiguous numbered holes: ')+x.numbered+(x.expected?' / '+x.expected:'')+' · '+
+            T('Bahnen mit allen drei Grünzielen: ','Holes with all three green targets: ')+x.complete+
+            (!x.expected?' · '+T('Gesamtzahl laut OSM unbekannt.','Total number not known from OSM.') : '')));
+          const table=E('ul');
+          for(const [k,de,en] of [['greens','Grüns','Greens'],['tees','Abschläge','Tees'],['fairways','Fairways','Fairways'],['bunkers','Bunker','Bunkers'],['waters','Wasserhindernisse','Water hazards']]){
+            table.append(E('li',T(de,en)+': '+x[k]+' '+T('gefunden','found')+', '+x.assigned[k]+' '+T('zugeordnet','assigned')));
+          }
+          result.append(table,line(T('Nicht zugeordnete Spiellinien: ','Unassigned lines of play: ')+x.unassignedRoutes+
+            (x.ambiguous.length?' · '+T('Mehrdeutige Bahnnummern: ','Ambiguous hole numbers: ')+x.ambiguous.join(', '):'')));
+          const picture=E('div');const holePicker=E('select');holePicker.id='gpsOsmHole';
+          holePicker.setAttribute('aria-label',T('Bahn für Vorschau','Preview hole'));
+          for(const n of Object.keys(map.holes)){
+            const h=map.holes[n],o=E('option',T('Bahn ','Hole ')+n+
+              (h.middle?' ✓':' · '+T('Grünziele fehlen','green targets missing')));
+            o.value=n;holePicker.append(o);
+          }
+          if(holePicker.options.length)result.append(holePicker);
+          const paint=()=>plot(picture,map.holes[holePicker.value]||{},map);
+          holePicker.onchange=paint;paint();result.append(picture);
+          if(x.numbered){
+            result.append(line(T('OSM-Daten können unvollständig sein. Prüfe Platz und Bahn vor der Nutzung. Die Karte ersetzt keine vorhandene Karte.', 'OSM data may be incomplete. Verify the course and hole before use. This map does not replace an existing map.')));
+            const saved=()=>T('Karte bereits offline gespeichert','Map already saved offline');
+            const download=button(records()[map.key]?.map?saved():T('OSM-Karte offline speichern','Save OSM map offline'),async()=>{
+              if(download.disabled)return;
+              download.disabled=true;
+              try{
+                await store.save(all=>{
+                  const old=all[map.key]||{};
+                  if(old.map)return all;
+                  return {...all,[map.key]:{...old,map,label:map.name}};
+                });
+                selected=map.key;manager();download.textContent=saved();
+                status.textContent=T('Karte gespeichert. Öffne sie in Live-GPS oder der Simulation.','Map saved. Open it in Live GPS or simulation.');
+                if(!result.querySelector('#gpsOsmUse')){
+                  const useMap=button(T('GPS-Simulation mit dieser Karte öffnen','Open this map in GPS simulation'),()=>{
+                    const choice=courseChoices().get(map.key);
+                    if(choice)open(choice,Number(Object.keys(map.holes)[0]),courseLength(choice),false,true);
+                  });
+                  useMap.id='gpsOsmUse';result.append(useMap);
+                }
+              }catch{status.textContent=T('GPS-Karte konnte nicht gespeichert werden.','Could not save the GPS map.');download.disabled=false;}
+            });
+            download.id='gpsOsmDownload';download.disabled=!!records()[map.key]?.map;result.append(download);
+          }else result.append(line(T('Nur Platzfläche, keine sicher zugeordneten Bahnen. Kein Offline-Import möglich.','Course boundary only, no verified hole assignments. Cannot import offline.')));
+          host.replaceChildren(result);
+        }catch(e){showError(e);}finally{if(host.isConnected){submit.disabled=false;trigger.disabled=false;}}
+      }
+      form.addEventListener('submit',async event=>{
+        event.preventDefault();if(submit.disabled)return;
+        submit.disabled=true;output.replaceChildren();status.textContent=T('Suche läuft …','Searching …');
+        try{
+          const [name,place,country]=inputs.map(x=>x.value);
+          const found=await OSM.search({name,place,country});
+          status.textContent=found.length?T('Wähle den passenden Platz.','Choose the matching course.'):
+            T('Kein passender OSM-Treffer. Prüfe Schreibweise, Ort oder Land.','No matching OSM result. Check spelling, town or country.');
+          const list=E('div'),viewer=E('div');
+          for(const c of found){
+            const item=E('div');
+            const trigger=button(c.name,()=>display(c,trigger,viewer));
+            trigger.classList.add('gps-osm-result');trigger.disabled=!c.box||c.type==='node';
+            const link=E('a','OSM');link.href='https://www.openstreetmap.org/'+c.type+'/'+c.id;link.target='_blank';link.rel='noopener';
+            const loc=line([c.place||c.country,trigger.disabled?T('Keine prüfbare Platzfläche','No verifiable course area'):''].filter(Boolean).join(' · '));
+            loc.append(' · ',link);item.append(trigger,loc);list.append(item);
+          }
+          output.replaceChildren(list,viewer);
+        }catch(e){showError(e);}finally{submit.disabled=false;}
+      });
+      const credit=line(T('Nur öffentliche Platznamen eingeben. Die Suche sendet diese an Photon; die Platzgeometrie kommt von Overpass. Keine Standortdaten werden gesendet. ','Enter public course names only. Search terms go to Photon; course geometry comes from Overpass. No device location is sent. '));
+      for(const [name,url] of [['© OpenStreetMap contributors · ODbL','https://www.openstreetmap.org/copyright'],['Photon','https://github.com/komoot/photon'],['Overpass','https://ovp.dresel.systems/en/'],['Private.coffee','https://overpass.private.coffee/']]){
+        const a=E('a',name);a.href=url;a.target='_blank';a.rel='noopener';credit.append(a,' ');
+      }
+      lookup.replaceChildren(summary,form,status,output,credit);
+    }
+    osmText();
+    new MutationObserver(osmText).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
   }
   const old=render;
   render=function(){

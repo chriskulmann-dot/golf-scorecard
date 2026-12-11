@@ -50,7 +50,8 @@
       ||Object.keys(x.records).length>2000||!['m','yd'].includes(x.unit))throw Error('Invalid GPS backup');
     const entries=Object.entries(x.records).map(([key,v])=>{
       if(key.length>400||!/^[a-z0-9][a-z0-9 :,.-]*$/.test(key)||['constructor','prototype'].includes(key)
-        ||!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['map','manual'].includes(k)))throw Error('Invalid GPS entry');
+        ||!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['map','manual','label'].includes(k)))throw Error('Invalid GPS entry');
+      if(v.label!==undefined&&(typeof v.label!=='string'||v.label.length>130||!/^osm-(?:way|relation)-[1-9]\d{0,15}$/.test(key)))throw Error('Invalid GPS label');
       if(v.map!==undefined&&!pack(v.map,key))throw Error('Invalid GPS map');
       if(v.manual!==undefined&&(!v.manual||typeof v.manual!=='object'||Array.isArray(v.manual)
         ||!Object.entries(v.manual).every(([n,h])=>/^(?:[1-9]|1[0-8])$/.test(n)&&h&&typeof h==='object'&&!Array.isArray(h)
@@ -69,10 +70,16 @@
     if(p?.schema!==1||p.key!==match||p.attribution!=='© OpenStreetMap contributors'||!['https://www.openstreetmap.org/copyright','https://opendatacommons.org/licenses/odbl/1-0/'].includes(p.license)||
        typeof p.source!=='string'||!/^https:\/\/www\.openstreetmap\.org\/(?:way|relation)\/\d+$/.test(p.source)||
        !Array.isArray(p.areas)||p.areas.length>24||!p.areas.every(a=>validPath(a,4))||!p.holes||Array.isArray(p.holes)||typeof p.holes!=='object')return false;
+    if(/^osm-(?:way|relation)-/.test(match)){
+      const source=/^osm-(way|relation)-([1-9]\d{0,15})$/.exec(match);
+      if(!source||p.osm!==true||p.source!=='https://www.openstreetmap.org/'+source[1]+'/'+source[2]||
+         typeof p.name!=='string'||!p.name.trim()||p.name.length>130||
+         p.osmSummary?.expected!=null&&(!Number.isInteger(p.osmSummary.expected)||p.osmSummary.expected<1||p.osmSummary.expected>18))return false;
+    }
     return Object.entries(p.holes).every(([n,h])=>/^(?:[1-9]|1[0-8])$/.test(n)&&h&&
       fields.every(k=>h[k]===undefined||point(h[k]))&&
       (h.line===undefined||validPath(h.line,2))&&
-      ['greens','tees','bunkers','waters'].every(k=>h[k]===undefined||
+      ['greens','tees','fairways','bunkers','waters'].every(k=>h[k]===undefined||
         (Array.isArray(h[k])&&h[k].length<=40&&h[k].every(v=>validPath(v,4)))));
   }
   const wrapLon=x=>((x+540)%360)-180;
