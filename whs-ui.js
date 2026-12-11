@@ -81,7 +81,7 @@ const categoryNames=()=>({
   best:L('Bester Score Differential','Best Score Differential')
 });
 const categoryKeys=['all','qualifying','nonqualifying','best'];
-let categoryView=null;
+let categoryView=null,bestFilter='all';
 function categorySection(){
   return '<section class="wh-section" aria-labelledby="whCategoriesTitle"><h3 id="whCategoriesTitle">'+safe(L('Handicap-Analyse','Handicap analysis'))+'</h3>'+
     '<div class="wh-category-grid" id="whCategoryTiles"></div>'+
@@ -146,8 +146,25 @@ function renderCategories(bundle,onOrigin){
       panel.innerHTML=head+'<p class="muted">'+safe(L(
         'Deine geeigneten Runden aus dem gesamten Archiv. Sortiert nach dem ursprünglich gespielten Score Differential, vor späteren Handicap-Anpassungen. Niedriger ist besser.',
         'Your eligible rounds from the entire archive, ordered by the original Score Differential before later handicap adjustments. Lower is better.'
-      ))+'</p>'+(ranked.length?'<div class="wh-results">'+ranked.map(rankedRound).join('')+'</div>':
-        '<p>'+safe(L('Noch keine Runde mit gültigem Score Differential.','No round with a valid Score Differential yet.'))+'</p>');
+      ))+'</p>';
+      const filters={all:L('Alle','All'),qualifying:L('Vorgabewirksam','Qualifying'),nonqualifying:L('Nicht vorgabewirksam','Non-qualifying')};
+      panel.innerHTML+='<div id="whBestFilter" class="wh-best-filter" role="group" aria-label="'+safe(L('Bestenliste nach Rundenart filtern','Filter leaderboard by round type'))+'">'+
+        Object.entries(filters).map(([key,label])=>'<button type="button" class="secondary" data-wh-filter="'+key+
+          '" aria-pressed="false" aria-controls="whBestList">'+safe(label).replace(/vorgabewirksam/gi,w=>w.slice(0,7)+'&shy;'+w.slice(7))+'</button>').join('')+
+        '</div><p class="muted" id="whBestFilterSummary" role="status"></p><div class="wh-results" id="whBestList"></div>';
+      const paint=()=>{
+        for(const b of panel.querySelectorAll('[data-wh-filter]'))b.setAttribute('aria-pressed',String(b.dataset.whFilter===bestFilter));
+        const rows=bestFilter==='all'?ranked:W.rankedDifferentials(groups[bestFilter]);
+        $('whBestFilterSummary').textContent=rows.length
+          ? rows.length+' '+(rows.length===1?L('Runde','round'):L('Runden','rounds'))+' · '+
+            L('Bester Wert: ','Best: ')+decimal(rows[0].entry.result.sd)+(bestFilter==='qualifying'?L(' · inkl. RPR',' · incl. RPR'):'')
+          : L('Keine gültigen Ergebnisse für diesen Filter.','No eligible results for this filter.');
+        const list=$('whBestList');
+        list.innerHTML=rows.map(rankedRound).join('');
+        for(const b of list.querySelectorAll('[data-wh-origin]'))b.onclick=onOrigin;
+      };
+      for(const b of panel.querySelectorAll('[data-wh-filter]'))b.onclick=()=>{bestFilter=b.dataset.whFilter;paint();};
+      paint();
     }else{
       const {rounds,state}=groups[categoryView],chosen=new Set(state.used),windowRows=new Map(state.window.map(r=>[r.key,r]));
       panel.innerHTML=head+'<p class="muted">'+
