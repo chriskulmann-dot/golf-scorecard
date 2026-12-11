@@ -110,3 +110,7 @@ the stored playing handicap and complete per-hole scores and allocation. The
 playing handicap is distinct from the Course Handicap used to cap adjusted
 gross. Unknown metrics are not filled from partial rounds or from today's
 handicap.
+
+### Best Score Differential / Bester Score Differential
+
+The personal all-time leaderboard is a read-only view of the same deduplicated, eligible own archive rounds as the handicap analysis. It uses the original rounded round differential (`result.sd`), not `sd + ESR`, independently of round type and without a 20-round limit. Ties share a rank. Existing PCC assumptions and historical or nine-hole calculations stay as marked by the engine. “Played HCP (Score Differential)” describes that round, not a new Handicap Index; no scorecard or handicap calculation is changed.
