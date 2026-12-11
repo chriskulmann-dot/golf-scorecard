@@ -35,6 +35,30 @@
   }
   const legacyKey=(c,canonical)=>'course:'+normalized(canonical||c?.name)+':'+normalized(c?.country)+':'+normalized(c?.location||c?.city)+':'+(c?.pars||[]).join(',');
   const key=(c,canonical)=>isEstancia(c)?'la-estancia-do':isLeipzig(c)?'golfpark-leipzig':legacyKey(c,canonical);
+  function catalogMatch(c,catalog){
+    const n=normalized(c?.name), country=normalized(c?.country);
+    let pars=c?.pars;
+    if(Array.isArray(pars)&&pars.length===18&&pars.slice(9).every(x=>x==null||x===''))pars=pars.slice(0,9);
+    if(!Array.isArray(pars)||![9,18].includes(pars.length)||!pars.every(Number.isInteger))return null;
+    const hits=catalog.filter(e=>[e.name,...(e.aliases||[])].some(a=>normalized(a)===n)
+      &&[e.country,...(e.countryAliases||[])].some(a=>normalized(a)===country)
+      &&Array.isArray(e.pars)&&e.pars.length===pars.length&&pars.every((p,i)=>p===e.pars[i]));
+    return hits.length===1?hits[0].key:null;
+  }
+  function validateBackup(x){
+    if(x?.version!==1||!x.records||typeof x.records!=='object'||Array.isArray(x.records)
+      ||Object.keys(x.records).length>2000||!['m','yd'].includes(x.unit))throw Error('Invalid GPS backup');
+    const entries=Object.entries(x.records).map(([key,v])=>{
+      if(key.length>400||!/^[a-z0-9][a-z0-9 :,.-]*$/.test(key)||['constructor','prototype'].includes(key)
+        ||!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['map','manual'].includes(k)))throw Error('Invalid GPS entry');
+      if(v.map!==undefined&&!pack(v.map,key))throw Error('Invalid GPS map');
+      if(v.manual!==undefined&&(!v.manual||typeof v.manual!=='object'||Array.isArray(v.manual)
+        ||!Object.entries(v.manual).every(([n,h])=>/^(?:[1-9]|1[0-8])$/.test(n)&&h&&typeof h==='object'&&!Array.isArray(h)
+          &&Object.entries(h).every(([k,v])=>fields.includes(k)&&point(v)))))throw Error('Invalid GPS targets');
+      return [key,v];
+    });
+    return {version:1,unit:x.unit,records:Object.fromEntries(entries)};
+  }
   function capture(position,now=Date.now()){
     const c=position?.coords, p=[c?.latitude,c?.longitude], time=position?.timestamp;
     return point(p)&&Number.isFinite(c.accuracy)&&c.accuracy>=0&&Number.isFinite(time)&&time>=now-30000&&time<=now+5000?
@@ -53,5 +77,5 @@
   }
   function courseHole(record,n){return {...record?.map?.holes?.[n],...record?.manual?.[n]};}
   function coordinate(s){const p=String(s).trim().split(/\s*[;,]\s*/).map(x=>/^-?\d+(?:\.\d+)?$/.test(x)?Number(x):NaN);return point(p)?p:null;}
-  return {fields,point,meters,convert,distances,key,legacyKey,leipzigCourse,capture,pack,courseHole,coordinate};
+  return {fields,point,meters,convert,distances,key,legacyKey,catalogMatch,validateBackup,leipzigCourse,capture,pack,courseHole,coordinate};
 });

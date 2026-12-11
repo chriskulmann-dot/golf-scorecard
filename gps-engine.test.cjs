@@ -62,3 +62,43 @@ test('Leipzig package contains 18 validated greens and excludes its separate sho
  assert.equal(new Set(all.map(h=>h.sourceWays.green)).size,18);
  assert.ok(all.some(h=>h.waters.length>0)&&all.some(h=>h.bunkers.length>0));
 });
+
+test('new maps require an exact name, country and ordered full par signature',()=>{
+ const e={key:'example',name:'Example Golf Club',country:'United Kingdom',countryAliases:['England'],aliases:['Example'],pars:[4,4,3,4,5,4,4,3,4,4,4,3,5,4,4,3,4,4]};
+ assert.equal(G.catalogMatch({name:'Example',country:'England',pars:e.pars},[e]),e.key);
+ assert.equal(G.catalogMatch({name:'Example',country:'Germany',pars:e.pars},[e]),null);
+ assert.equal(G.catalogMatch({name:'Example',country:'England',pars:e.pars.slice(0,9)},[e]),null);
+ assert.equal(G.catalogMatch({name:'Example annex',country:'England',pars:e.pars},[e]),null);
+ assert.equal(G.catalogMatch(e,[e,{...e,key:'another'}]),null);
+});
+test('GPS backup validates portable maps and manual points without touching the source',()=>{
+ const p=JSON.parse(fs.readFileSync('gps-golfpark-leipzig.json','utf8'));
+ const bundle={version:1,unit:'yd',records:{[p.key]:{map:p,manual:{1:{front:[12,33]}}}}};
+ assert.deepEqual(G.validateBackup(JSON.parse(JSON.stringify(bundle))),bundle);
+ for(const bad of [
+   {...bundle,records:{bad:{map:p}}},
+   {...bundle,records:{[p.key]:{manual:{1:{front:[120,33]}}}}},
+   {...bundle,records:JSON.parse('{"__proto__":{"manual":{}}}')},
+ ])assert.throws(()=>G.validateBackup(bad));
+});
+
+test('all listed GPS maps have separately sourced and valid OSM green targets',()=>{
+ require('./gps-catalog.js');
+ const catalog=globalThis.GolfbagGPSCatalog;
+ assert.ok(catalog.length);
+ assert.equal(new Set(catalog.map(c=>c.key)).size,catalog.length);
+ for(const c of catalog){
+   const p=JSON.parse(fs.readFileSync('gps-'+c.key+'.json','utf8'));
+   assert.ok(G.pack(p,c.key));
+   assert.equal(G.catalogMatch(c,catalog),c.key);
+   for(const [n,h] of Object.entries(p.holes)){
+     assert.ok(+n<=c.pars.length);
+     assert.equal(c.pars[+n-1],h.par);
+     assert.equal(h.targetMethod,'osm-green-polygon-intersection');
+     const depth=G.meters(h.front,h.back);
+     assert.ok(depth>2&&depth<110);
+     assert.ok(Math.abs(G.meters(h.front,h.middle)-G.meters(h.middle,h.back))<.07);
+     assert.match(h.sourceWays.green,/^https:\/\/www\.openstreetmap\.org\/(?:way|relation)\/\d+$/);
+   }
+ }
+});
