@@ -65,6 +65,19 @@
     return point(p)&&Number.isFinite(c.accuracy)&&c.accuracy>=0&&Number.isFinite(time)&&time>=now-30000&&time<=now+5000?
       {point:p,accuracy:c.accuracy,time}:null;
   }
+  function shotFix(position,requestedAt,now=Date.now()){
+    const fix=capture(position,now);
+    if(!fix||!Number.isFinite(requestedAt)||fix.time<Math.max(requestedAt-1500,now-5000))
+      return {error:'stale'};
+    if(fix.accuracy>20)return {error:'coarse'};
+    return {fix};
+  }
+  function shotDistance(start,end){
+    if(!start||!end||!Number.isFinite(start.time)||!Number.isFinite(end.time)||end.time<=start.time||
+       ![start.accuracy,end.accuracy].every(n=>Number.isFinite(n)&&n>=0&&n<=20))return null;
+    const distance=meters(start.point,end.point);
+    return distance===null?null:{distance,startAccuracy:start.accuracy,endAccuracy:end.accuracy};
+  }
   function validPath(p,n){return Array.isArray(p)&&p.length>=n&&p.length<4000&&p.every(point);}
   function pack(p,match){
     if(p?.schema!==1||p.key!==match||p.attribution!=='© OpenStreetMap contributors'||!['https://www.openstreetmap.org/copyright','https://opendatacommons.org/licenses/odbl/1-0/'].includes(p.license)||
@@ -137,5 +150,5 @@
   }
   function courseHole(record,n){return {...record?.map?.holes?.[n],...record?.manual?.[n]};}
   function coordinate(s){const p=String(s).trim().split(/\s*[;,]\s*/).map(x=>/^-?\d+(?:\.\d+)?$/.test(x)?Number(x):NaN);return point(p)?p:null;}
-  return {fields,point,meters,convert,distances,key,legacyKey,catalogMatch,validateBackup,leipzigCourse,capture,pack,courseHole,coordinate,route,along,progress,polygonDistance,teePosition,wrapLon};
+  return {fields,point,meters,convert,distances,key,legacyKey,catalogMatch,validateBackup,leipzigCourse,capture,shotFix,shotDistance,pack,courseHole,coordinate,route,along,progress,polygonDistance,teePosition,wrapLon};
 });

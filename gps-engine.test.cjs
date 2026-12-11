@@ -133,3 +133,20 @@ test('simulated tee uses a stored point or a route start inside a mapped tee onl
  assert.equal(G.teePosition({line:[[0,0],h.line[0]],tees:h.tees}),null);
  assert.deepEqual(G.teePosition({tee:[0,0]}),[0,0]);
 });
+
+test('shot measurement uses fresh, accurate, independently timestamped fixes',()=>{
+ const now=Date.now();
+ const fix=(lon,accuracy,timestamp)=>({coords:{latitude:0,longitude:lon,accuracy},timestamp});
+ const first=G.shotFix(fix(0,4,now),now,now).fix;
+ const second=G.shotFix(fix(.002,5,now+60000),now+60000,now+60001).fix;
+ const m=G.shotDistance(first,second);
+ assert.equal(G.convert(m.distance,'m'),222);
+ assert.equal(G.convert(m.distance,'yd'),243);
+ assert.deepEqual([m.startAccuracy,m.endAccuracy],[4,5]);
+ assert.equal(G.shotFix(fix(.01,21,now),now,now).error,'coarse');
+ assert.equal(G.shotFix(fix(.01,2,now-2100),now,now).error,'stale');
+ assert.equal(G.shotFix(fix(.01,2,now),now,now+6000).error,'stale');
+ assert.equal(G.shotDistance(first,{...second,time:first.time}),null);
+ assert.equal(G.shotDistance(first,{...second,accuracy:40}),null);
+ assert.equal(G.shotDistance(first,{...second,point:[180,0]}),null);
+});

@@ -154,6 +154,10 @@
   .gps-reading strong{display:block;font-size:1.3rem}
   .gps-plot{display:block;width:100%;max-height:37vh;max-height:37dvh;background:#e4efec;border-radius:10px}
   .gps-dialog label,.gps-dialog input{min-width:0;max-width:100%;box-sizing:border-box}
+  .gps-shot{padding:9px;background:#fff;border-radius:10px;margin:8px 0}
+  .gps-shot h3,.gps-shot p{margin:4px 0}
+  .gps-shot .gps-controls{margin:5px 0}
+  .gps-shot output{display:block;font-weight:750}
   .gps-dialog summary{cursor:pointer}.gps-dialog button{min-height:42px}
   .gps-dialog [hidden]{display:none!important}
   .gps-dialog .gps-mode{margin-top:8px}
@@ -169,6 +173,8 @@
   @media print{.gps-button,.gps-dialog{display:none!important}}`;
   document.head.append(style);
   let dialog,watch=null,last=null,error='',expiry,session=0;
+  // No coordinates in storage or backups. Only the next shot's start lives in this page's memory.
+  let shotStart=null,shotLast=null;
   const css={greens:'#38a475',tees:'#556b2f',fairways:'#bddbc6',bunkers:'#e6b56c',waters:'#398bb7',areas:'#b1d3bd',
     front:'#157552',middle:'#064b3d',back:'#239974',tee:'#566e21',bunker:'#a05c18',water:'#156495'};
   function svgNode(tag,attrs){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);
@@ -325,6 +331,80 @@
       }catch{stop();error=T('Der Standort konnte nicht gestartet werden.','Location could not start.');}
       repaint();
     });
+    const shots=E('section');shots.className='gps-shot';shots.id='gpsShot';
+    const shotHeading=E('h3',T('Schlagweite','Shot distance'));shotHeading.id='gpsShotTitle';
+    shots.setAttribute('aria-labelledby',shotHeading.id);
+    const shotStatus=line('');shotStatus.id='gpsShotStatus';shotStatus.setAttribute('role','status');
+    const shotResult=E('output');shotResult.id='gpsShotResult';
+    const shotControls=E('div');shotControls.className='gps-controls';
+    let shotMessage='',shotRequest=0,locatingShot=false,shotTimer;
+    const measure=button('',measureShot);measure.id='gpsShotMeasure';
+    const cancelShot=button('',()=>{
+      const measuring=shotStart||locatingShot;
+      invalidateShot();
+      if(measuring)shotStart=null;else shotLast=null;
+      paintShot();
+    });
+    cancelShot.id='gpsShotCancel';
+    shotControls.append(measure,cancelShot);
+    shots.append(shotHeading,shotControls,shotStatus,shotResult);
+    function invalidateShot(){
+      shotRequest++;clearTimeout(shotTimer);locatingShot=false;shotMessage='';
+    }
+    function paintShot(){
+      const u=unit();
+      shots.hidden=sim;
+      measure.disabled=sim||locatingShot;
+      measure.textContent=shotStart?T('Hier liegt der Ball','Ball is here'):T('Schlag messen','Measure shot');
+      cancelShot.hidden=!shotStart&&!shotLast&&!locatingShot;
+      cancelShot.textContent=shotStart||locatingShot?T('Abbrechen','Cancel'):T('Ergebnis löschen','Clear result');
+      shotStatus.textContent=shotMessage||(shotStart?
+        T('Startpunkt erfasst. Tippe wieder, wenn du am Ball bist.','Start recorded. Tap again when you reach the ball.'):
+        T('Am Ball starten. Gemessen wird die Luftlinie, nicht dein Laufweg.','Start at the ball. Measures straight-line distance, not your route.'));
+      shotResult.textContent=shotLast?
+        T('Letzter Schlag: ca. ','Last shot: about ')+G.convert(shotLast.distance,u)+' '+u+
+          ' · GPS ±'+G.convert(shotLast.startAccuracy,u)+' / ±'+G.convert(shotLast.endAccuracy,u)+' '+u:'';
+    }
+    function measureShot(){
+      if(sim||!modal.open||locatingShot)return;
+      if(!navigator.geolocation?.getCurrentPosition){
+        shotMessage=T('Auf diesem Gerät ist kein Standort verfügbar.','Location is unavailable on this device.');
+        paintShot();return;
+      }
+      const requestedAt=Date.now(),token=++shotRequest;
+      locatingShot=true;
+      shotMessage=T('GPS-Punkt wird erfasst. Bleib kurz stehen.','Getting a GPS point. Hold still for a moment.');
+      paintShot();
+      const active=()=>locatingShot&&token===shotRequest&&modal.open&&!sim;
+      const finish=message=>{
+        if(!active())return;
+        locatingShot=false;clearTimeout(shotTimer);shotMessage=message;paintShot();
+      };
+      const noFix=()=>T('Kein frischer GPS-Punkt. Bleib kurz stehen und versuche es erneut.','No fresh GPS point. Hold still and try again.');
+      shotTimer=setTimeout(()=>finish(noFix()),16000);
+      try{
+        navigator.geolocation.getCurrentPosition(position=>{
+          if(!active())return;
+          const current=G.shotFix(position,requestedAt);
+          if(!current.fix){
+            finish(current.error==='coarse'?
+              T('GPS zu ungenau. Warte auf ±20 m oder besser und versuche es erneut.','GPS not accurate enough. Wait for ±20 m or better and try again.'):noFix());
+            return;
+          }
+          if(!shotStart){
+            shotStart=current.fix;
+            finish('');
+            return;
+          }
+          const result=G.shotDistance(shotStart,current.fix);
+          if(!result){finish(noFix());return;}
+          shotLast=result;shotStart=null;
+          finish('');
+        },error=>finish(error.code===1?
+          T('Standort nicht freigegeben. Erlaube den Standort für die App und versuche es erneut.','Location denied. Allow location for the app and try again.'):noFix()),
+        {enableHighAccuracy:true,maximumAge:0,timeout:12000});
+      }catch{finish(noFix());}
+    }
     const close=button(T('Schließen','Close'),()=>{stop();modal.close();});
     const pointType=E('select');pointType.id='gpsPointType';pointType.setAttribute('aria-label',T('Zielpunkt','Target'));
     for(const k of G.fields){const o=E('option',coordLabel(k));o.value=k;pointType.append(o);}
@@ -378,6 +458,7 @@
     }
     function switchMode(next){
       if(sim===next)return;
+      invalidateShot();
       stop();
       if(next)liveHole=holes.value;
       else if(simChoices.has(simPicker.value))chooseLive(simPicker.value,holes.value);
@@ -478,14 +559,16 @@
       if(moveOnly)moveMarker?.(pos);
       else moveMarker=plot(diagram,h,r.map,pos,sim?setVirtual:null);
       if(sim)paintHazards(h,u);
+      paintShot();
     }
     holes.onchange=()=>{if(sim)resetSimHole();else{manualStatus.textContent='';refreshPoint();repaint();}};
     pointType.onchange=()=>{manualStatus.textContent='';refreshPoint();};
     modal.addEventListener('close',()=>{
+      invalidateShot();
       virtual=null;track=null;simRecord=null;simChoices.clear();moveMarker=null;
       if(dialog===modal){stop();dialog=null;}modal.remove();
     });
-    modal.append(title,modes,banner,course,livePicker,simPicker,controls,values,note,geo,diagram,simControls,hazards,attributionHost,details,close);
+    modal.append(title,modes,banner,course,livePicker,simPicker,controls,values,note,geo,shots,diagram,simControls,hazards,attributionHost,details,close);
     document.body.append(modal);modal.showModal();refreshPoint();
     if(startSim)switchMode(true);else repaint();
   }
