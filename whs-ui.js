@@ -86,6 +86,8 @@ function categorySection(){
   return '<section class="wh-section" aria-labelledby="whCategoriesTitle"><h3 id="whCategoriesTitle">'+safe(L('Handicap-Analyse','Handicap analysis'))+'</h3>'+
     '<div class="wh-category-grid" id="whCategoryTiles"></div>'+
     '<p class="muted">'+safe(L('„Nicht vorgabewirksam“ enthält für diese Auswertung auch Runden ohne Kennzeichnung. RPR zählen zu den vorgabewirksamen Runden. Für das Handicap zählen nur geeignete Ergebnisse.', 'For this analysis, “Non-handicap-qualifying” also includes unclassified rounds. Qualifying rounds, including registered private rounds, stay separate. Only eligible results enter the handicap calculation.'))+'</p>'+
+    '<button type="button" class="stat-tile wh-form-tile" id="whFormTile" aria-expanded="false" aria-controls="whCategoryDetail">'+
+    '<span aria-hidden="true">📈</span><span>'+safe(formTitle())+'</span></button>'+
     '<div id="whCategoryDetail" hidden></div></section>';
 }
 function categoryRound(x,windowRows,chosen,rank=null){
@@ -138,10 +140,17 @@ function renderCategories(bundle,onOrigin){
       '<small>'+safe(count+' '+(count===1?L('Runde','round'):L('Runden','rounds')))+'</small>'+
       '<small>'+safe(best?L('Alle geeigneten Runden','All eligible rounds'):L('Inoffizielles Golfbag-Handicap','Unofficial Golfbag handicap'))+'</small></button>';
   }).join('');
+  const formTile=$('whFormTile');
   const open=(announce=false)=>{
+    formTile.setAttribute('aria-expanded',String(categoryView==='form'));
     for(const b of tiles.children)b.setAttribute('aria-expanded',String(b.dataset.whCategory===categoryView));
     panel.hidden=!categoryView;
     if(!categoryView){panel.replaceChildren();return;}
+    if(categoryView==='form'){
+      renderForm(panel,groups,onOrigin);
+      if(announce)panel.querySelector('h4').focus({preventScroll:true});
+      return;
+    }
     const head='<h4 tabindex="-1">'+safe(names[categoryView])+'</h4>';
     if(categoryView==='best'){
       panel.innerHTML=head+'<p class="muted">'+safe(L(
@@ -201,8 +210,81 @@ function renderCategories(bundle,onOrigin){
     if(announce)panel.querySelector('h4').focus({preventScroll:true});
   };
   for(const b of tiles.children)b.onclick=()=>{categoryView=categoryView===b.dataset.whCategory?null:b.dataset.whCategory;open(true);};
+  formTile.onclick=()=>{categoryView=categoryView==='form'?null:'form';open(true);};
   open();
 }
+const formTitle=()=>L('Meine Spielform','My playing form');
+let formFilter='all',formSelected=null;
+function formChart({rows,rolling}){
+  // Uniform spacing by round (not by calendar day), keeping each point tappable.
+  const width=Math.max(244,56+rows.length*44),height=178,left=24,top=27,bottom=151;
+  let lo=Infinity,hi=-Infinity;
+  for(const row of rows){lo=Math.min(lo,row.result.sd);hi=Math.max(hi,row.result.sd);}
+  lo=Math.floor(lo)-1;hi=Math.ceil(hi)+1;
+  const x=i=>rows.length===1?width/2:left+i*(width-left-33)/(rows.length-1);
+  const y=v=>top+(v-lo)/(hi-lo)*(bottom-top);
+  const points=values=>values.map((v,i)=>v==null?'':x(i)+','+y(v)).filter(Boolean).join(' ');
+  const series=(v,c,d)=>'<polyline fill="none" stroke="'+c+'" stroke-width="2" '+(d?'stroke-dasharray="6 4" ':'')+'points="'+points(v)+'"/>';
+  const grid=[lo,(lo+hi)/2,hi].map(v=>'<path d="M'+left+' '+y(v)+'H'+(width-20)+'" stroke="#c4d7dd"/>').join('');
+  const numberStyle=(i,v)=>'left:'+x(i)+'px;top:'+y(v)+'px';
+  const axis='<svg class="wh-form-axis" viewBox="0 0 45 '+height+'" aria-hidden="true">'+
+    [lo,(lo+hi)/2,hi].map(v=>'<text x="40" y="'+(y(v)+4)+'" text-anchor="end">'+safe(decimal(v))+'</text>').join('')+'</svg>';
+  return '<div class="wh-form-plot">'+axis+'<div class="wh-form-scroll" id="whFormScroll"><div class="wh-form-chart" style="width:'+width+'px;height:'+height+'px">'+
+    '<svg viewBox="0 0 '+width+' '+height+'" aria-hidden="true">'+grid+series(rows.map(r=>r.result.sd),'#007d70',false)+series(rolling,'#784a9a',true)+
+    rolling.map((v,i)=>v==null?'':'<circle cx="'+x(i)+'" cy="'+y(v)+'" r="2.5" fill="#784a9a"/>').join('')+'</svg>'+
+    rows.map((r,i)=>'<button type="button" data-wh-form-point="'+i+'" aria-pressed="false" aria-controls="whFormPointDetail" style="'+numberStyle(i,r.result.sd)+'" aria-label="'+
+      safe(day(r.date)+' · '+(r.r.c.name||'Golf')+' · '+decimal(r.result.sd))+'"><span aria-hidden="true"></span></button>').join('')+'</div></div></div>'+
+    '<div class="wh-form-dates"><span>'+safe(day(rows[0].date))+'</span><span>'+safe(day(rows.at(-1).date))+'</span></div>';
+}
+function renderForm(panel,groups,onOrigin){
+  const names=categoryNames(),filters=['all','qualifying','nonqualifying'];
+  panel.innerHTML='<h4 tabindex="-1">📈 '+safe(formTitle())+'</h4><p class="muted">'+safe(L(
+    'So hast du tatsächlich gespielt: ursprüngliche Score Differentials vor späteren ESR-Anpassungen. Niedriger ist besser. Die Spielform ändert dein Handicap nicht.',
+    'How you played: original Score Differentials before later ESR adjustments. Lower is better. Playing form does not change your handicap.'))+'</p>'+
+    '<div class="wh-best-filter" role="group" aria-label="'+safe(L('Spielform nach Rundenart filtern','Filter playing form by round type'))+'">'+
+    filters.map(k=>'<button type="button" class="secondary" data-wh-form-filter="'+k+'" aria-controls="whFormBody">'+safe(names[k]).replace(/vorgabewirksame/gi,w=>w.slice(0,7)+'&shy;'+w.slice(7))+'</button>').join('')+
+    '</div><div id="whFormBody"></div>';
+  const paint=()=>{
+    for(const b of panel.querySelectorAll('[data-wh-form-filter]'))b.setAttribute('aria-pressed',String(b.dataset.whFormFilter===formFilter));
+    const body=$('whFormBody'),form=GolfbagForm.analyze(groups[formFilter]),{rows,windows,best,known,below}=form;
+    if(!rows.length){body.innerHTML='<p role="status">'+safe(L('Keine gültigen Ergebnisse für diesen Filter.','No eligible results for this filter.'))+'</p>';return;}
+    const summary=(known?new Intl.NumberFormat(en()?'en-GB':'de-DE',{style:'percent',maximumFractionDigits:1}).format(below/known):'–');
+    body.innerHTML='<div class="wh-metrics wh-form-metrics">'+metric(L('Persönlicher Bestwert','Personal best'),decimal(best.result.sd),best.r.c.name||'')+
+      metric(L('Besser als Spieltags-Handicap','Better than playing-day handicap'),summary,known?L(below+' von '+known+' mit bekanntem HCP',below+' of '+known+' with known handicap'):L('Kein Spieltags-Handicap bekannt','No playing-day handicap known'))+'</div>'+
+      '<table class="wh-form-table"><caption>'+safe(L('Durchschnittliches gespieltes HCP','Average played HCP'))+'</caption><thead><tr>'+
+      [L('Runden','Rounds'),L('Letzte','Latest'),L('Davor','Previous'),L('Tendenz','Trend')].map(v=>'<th scope="col">'+safe(v)+'</th>').join('')+
+      '</tr></thead><tbody>'+windows.map(({size,current,previous,delta})=>{
+        const dir=delta==null?'':delta<0?'wh-form-better':delta>0?'wh-form-worse':'';
+        const arrow=delta==null?'':delta<0?'↓ ':delta>0?'↑ ':'→ ';
+        const desc=delta==null?L('Noch kein Vergleich','Not enough rounds to compare'):delta<0?L('Verbessert','Improved'):delta>0?L('Verschlechtert','Declined'):L('Unverändert','Unchanged');
+        return '<tr><th scope="row">'+size+'</th><td>'+safe(decimal(current))+'</td><td>'+safe(decimal(previous))+'</td><td class="'+dir+'"><span aria-label="'+safe(desc+(delta==null?'':': '+difference(delta)+' HCP'))+'">'+safe(arrow+difference(delta))+'</span></td></tr>';
+      }).join('')+'</tbody></table>'+
+      '<p class="muted">'+safe(L('Tendenz in HCP-Punkten gegenüber den gleich vielen Runden davor. Ein Strich bedeutet: noch nicht genug Runden.', 'Trend in handicap points versus the preceding block of the same size. A dash means there are not enough rounds yet.'))+'</p>'+
+      '<h5>'+safe(L('Gespieltes HCP im Verlauf','Played HCP over time'))+'</h5>'+
+      '<p class="muted">'+safe(L('Niedrigere Werte stehen oben. Jeder Punkt ist eine Runde. Zum Blättern seitlich wischen, für die Scorecard einen Punkt antippen.',
+      'Lower values are at the top. Each dot is one round. Swipe sideways to browse and tap a dot for its scorecard.'))+'</p>'+
+      '<p class="wh-form-legend"><span>━ '+safe(L('Gespieltes HCP','Played HCP'))+'</span><span>┅ '+safe(L('Ø 5 Runden','5-round average'))+'</span></p>'+
+      formChart(form)+'<div id="whFormPointDetail" class="wh-round" aria-live="polite"></div>';
+    const buttons=[...body.querySelectorAll('[data-wh-form-point]')];
+    const select=i=>{
+      const row=rows[i];formSelected=row.key;
+      for(const b of buttons)b.setAttribute('aria-pressed',String(Number(b.dataset.whFormPoint)===i));
+      const card=$('whFormPointDetail'),c=row.r.c;
+      card.innerHTML='<b>'+(regionFlag(c)||'<span aria-hidden="true">🌐</span> ')+safe(c.name||'Golf')+'</b><div>'+safe(day(row.date)+' · '+playedLabel()+': '+decimal(row.result.sd))+'</div>'+
+        (form.rolling[i]==null?'':'<small>'+safe(L('Ø 5 Runden: ','5-round average: ')+decimal(form.rolling[i]))+'</small>')+
+        originButton(row,L('Scorecard öffnen','Open scorecard'));
+      card.querySelector('[data-wh-origin]').onclick=onOrigin;
+    };
+    buttons.forEach((b,i)=>{b.onclick=()=>select(i);});
+    const selected=rows.findIndex(r=>r.key===formSelected),idx=selected<0?rows.length-1:selected;
+    select(idx);
+    const scroll=$('whFormScroll');
+    scroll.scrollLeft=buttons[idx].offsetLeft-scroll.clientWidth/2;
+  };
+  for(const b of panel.querySelectorAll('[data-wh-form-filter]'))b.onclick=()=>{formFilter=b.dataset.whFormFilter;formSelected=null;paint();};
+  paint();
+}
+
 function teeCatalog(rated,selected){
   const by=new Map();
   function add(c,holes,offset=0,label=''){
