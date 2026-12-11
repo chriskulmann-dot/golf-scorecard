@@ -34,7 +34,7 @@
     return [0,9].some(offset=>p.slice(0,9).every((x,i)=>x===leipzigPars[i+offset]));
   }
   const legacyKey=(c,canonical)=>'course:'+normalized(canonical||c?.name)+':'+normalized(c?.country)+':'+normalized(c?.location||c?.city)+':'+(c?.pars||[]).join(',');
-  const key=(c,canonical)=>isEstancia(c)?'la-estancia-do':isLeipzig(c)?'golfpark-leipzig':legacyKey(c,canonical);
+  const key=(c,canonical)=>isEstancia(c)?'la-estancia-do':isLeipzig(c)?'golfpark-leipzig':isGuava(c)?'guavaberry-do':legacyKey(c,canonical);
   function catalogMatch(c,catalog){
     const n=normalized(c?.name), country=normalized(c?.country);
     let pars=c?.pars;
@@ -50,7 +50,8 @@
       ||Object.keys(x.records).length>2000||!['m','yd'].includes(x.unit))throw Error('Invalid GPS backup');
     const entries=Object.entries(x.records).map(([key,v])=>{
       if(key.length>400||!/^[a-z0-9][a-z0-9 :,.-]*$/.test(key)||['constructor','prototype'].includes(key)
-        ||!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['map','manual','label'].includes(k)))throw Error('Invalid GPS entry');
+        ||!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['map','manual','label','survey'].includes(k)))throw Error('Invalid GPS entry');
+      if(v.survey!==undefined&&!validSurvey(v.survey))throw Error('Invalid GPS survey');
       if(v.label!==undefined&&(typeof v.label!=='string'||v.label.length>130||!/^osm-(?:way|relation)-[1-9]\d{0,15}$/.test(key)))throw Error('Invalid GPS label');
       if(v.map!==undefined&&!pack(v.map,key))throw Error('Invalid GPS map');
       if(v.manual!==undefined&&(!v.manual||typeof v.manual!=='object'||Array.isArray(v.manual)
@@ -148,7 +149,67 @@
     // A routing start is a tee only when it falls inside a mapped tee polygon.
     return point(start)&&h.tees?.some(p=>polygonDistance(start,p)===0)?start.slice():null;
   }
-  function courseHole(record,n){return {...record?.map?.holes?.[n],...record?.manual?.[n]};}
+  const greenVariants=['main','left','right','alternate'];
+  const teeColors=['white','yellow','red','blue','black','green','gold','silver','orange','purple'];
+  const greenFields=['front','middle','back'];
+  const surveySlots=[
+    ...greenVariants.flatMap(k=>greenFields.map(f=>'green:'+k+':'+f)),
+    ...teeColors.map(k=>'tee:'+k),
+    ...['bunker','water'].flatMap(k=>Array.from({length:12},(_,i)=>k+':'+(i+1)))
+  ];
+  const ownObject=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
+  function surveyObservation(x){
+    return ownObject(x)&&Object.keys(x).every(k=>['point','source','accuracy','at'].includes(k))&&point(x.point)&&
+      (x.source==='gps'?Number.isFinite(x.accuracy)&&x.accuracy>=0&&x.accuracy<=20:x.source==='manual'&&x.accuracy===null)&&
+      typeof x.at==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(x.at)&&Number.isFinite(Date.parse(x.at));
+  }
+  function validSurvey(x){
+    return ownObject(x)&&Object.keys(x).length<=18&&Object.entries(x).every(([h,slots])=>
+      /^(?:[1-9]|1[0-8])$/.test(h)&&ownObject(slots)&&Object.keys(slots).length<=surveySlots.length&&
+      Object.entries(slots).every(([slot,obs])=>surveySlots.includes(slot)&&surveyObservation(obs)));
+  }
+  function surveyUpdate(record,n,slot,observation){
+    if(!/^(?:[1-9]|1[0-8])$/.test(String(n))||!surveySlots.includes(slot)||
+       (observation!==null&&!surveyObservation(observation)))throw Error('Invalid GPS observation');
+    const survey={...record.survey}, row={...survey[n]};
+    if(observation===null)delete row[slot];
+    else row[slot]={...observation,point:observation.point.slice()};
+    if(Object.keys(row).length)survey[n]=row;else delete survey[n];
+    return {...record,survey};
+  }
+  function surveyOptions(record,n){
+    const row=record?.survey?.[n]||{};
+    return {greens:greenVariants.filter(k=>greenFields.some(f=>row['green:'+k+':'+f])),
+      tees:teeColors.filter(k=>row['tee:'+k])};
+  }
+  function courseHole(record,n,green='main',tee=''){
+    const h={...record?.map?.holes?.[n],...record?.manual?.[n]}, row=record?.survey?.[n]||{};
+    const surveySources={};
+    if(green!=='main'){
+      for(const f of greenFields)delete h[f];
+      delete h.greens;delete h.line; // Never use a line/green from the other variant.
+    }
+    for(const f of greenFields){
+      const o=row['green:'+green+':'+f];
+      if(o){h[f]=o.point;surveySources[f]=o.source;}
+    }
+    if(tee){
+      delete h.tee;delete h.tees;
+      const o=row['tee:'+tee];
+      if(o){h.tee=o.point;surveySources.tee=o.source;}
+    }
+    const surveyHazards=Object.entries(row).filter(([k])=>/^(?:bunker|water):/.test(k))
+      .map(([key,value])=>({key,point:value.point,source:value.source}));
+    return {...h,...(Object.keys(surveySources).length?{surveySources}:{}),...(surveyHazards.length?{surveyHazards}:{})};
+  }
+  // Club documentation identifies two greens, not coordinates. Do not guess which green is in play.
+  const guavaPars=[4,4,5,3,4,4,3,5,4,5,4,4,3,4,3,4,5,4];
+  function isGuava(c){
+    return /^guavaberry(?: (?:golf|resort|and|country|club))*$/i.test(normalized(c?.name))&&
+      /^(?:|do|dom|dominikanische republik|dominican republic|republica dominicana)$/.test(normalized(c?.country))&&
+      Array.isArray(c?.pars)&&c.pars.length===18&&guavaPars.every((p,i)=>p===Number(c.pars[i]));
+  }
+  const dualGuava=(c,n)=>Number(n)===13&&isGuava(c);
   function coordinate(s){const p=String(s).trim().split(/\s*[;,]\s*/).map(x=>/^-?\d+(?:\.\d+)?$/.test(x)?Number(x):NaN);return point(p)?p:null;}
-  return {fields,point,meters,convert,distances,key,legacyKey,catalogMatch,validateBackup,leipzigCourse,capture,shotFix,shotDistance,pack,courseHole,coordinate,route,along,progress,polygonDistance,teePosition,wrapLon};
+  return {fields,point,meters,convert,distances,key,legacyKey,catalogMatch,validateBackup,leipzigCourse,capture,shotFix,shotDistance,pack,courseHole,coordinate,route,along,progress,polygonDistance,teePosition,wrapLon,greenVariants,teeColors,surveySlots,surveyOptions,surveyUpdate,dualGuava};
 });

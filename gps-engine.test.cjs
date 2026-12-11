@@ -150,3 +150,41 @@ test('shot measurement uses fresh, accurate, independently timestamped fixes',()
  assert.equal(G.shotDistance(first,{...second,accuracy:40}),null);
  assert.equal(G.shotDistance(first,{...second,point:[180,0]}),null);
 });
+
+test('survey points keep measured and edited origins and never mix two greens',()=>{
+ const empty={manual:{13:{middle:[0,1]}},map:{holes:{13:{middle:[0,2],front:[0,2],line:[[0,1],[0,2]],greens:[]}}}};
+ const gps={point:[0,3],source:'gps',accuracy:4,at:'2026-12-11T15:20:00.000Z'};
+ const manual={point:[0,4],source:'manual',accuracy:null,at:gps.at};
+ let r=G.surveyUpdate(empty,13,'green:left:middle',gps);
+ r=G.surveyUpdate(r,13,'green:right:front',manual);
+ r=G.surveyUpdate(r,13,'tee:white',gps);
+ r=G.surveyUpdate(r,13,'tee:red',manual);
+ r=G.surveyUpdate(r,13,'bunker:1',gps);
+ r=G.surveyUpdate(r,13,'water:1',manual);
+ assert.equal(empty.survey,undefined);
+ assert.deepEqual(G.surveyOptions(r,13),{greens:['left','right'],tees:['white','red']});
+ assert.deepEqual(G.courseHole(r,13,'left','white').middle,[0,3]);
+ assert.equal(G.courseHole(r,13,'left','white').front,undefined);
+ assert.equal(G.courseHole(r,13,'left','white').line,undefined);
+ assert.deepEqual(G.courseHole(r,13,'right','red').front,[0,4]);
+ assert.equal(G.courseHole(r,13,'right','red').middle,undefined);
+ assert.deepEqual(G.courseHole(r,13,'right','red').tee,[0,4]);
+ assert.equal(G.courseHole(r,13,'right','red').surveySources.front,'manual');
+ assert.deepEqual(G.courseHole(r,13,'').surveyHazards.map(x=>x.source),['gps','manual']);
+ const clean=G.validateBackup({version:1,unit:'m',records:{'guavaberry-do':{survey:r.survey,manual:r.manual}}});
+ assert.deepEqual(clean.records['guavaberry-do'].survey,r.survey);
+ const removed=G.surveyUpdate(r,13,'green:left:middle',null);
+ assert.equal(G.courseHole(removed,13,'left').middle,undefined);
+ assert.deepEqual(G.courseHole(removed,13).middle,[0,1]);
+ assert.throws(()=>G.surveyUpdate(r,13,'tee:red',{...gps,accuracy:21}),/Invalid/);
+ assert.throws(()=>G.surveyUpdate(r,19,'tee:red',gps),/Invalid/);
+ assert.throws(()=>G.surveyUpdate(r,13,'__proto__',gps),/Invalid/);
+});
+test('Guavaberry’s numbered dual green matches official par layout without inventing coordinates',()=>{
+ const c={name:'Guavaberry Golf & Country Club',country:'Dominikanische Republik',pars:[4,4,5,3,4,4,3,5,4,5,4,4,3,4,3,4,5,4]};
+ assert.equal(G.key(c),'guavaberry-do');
+ assert.equal(G.dualGuava(c,13),true);
+ assert.equal(G.dualGuava(c,12),false);
+ assert.equal(G.dualGuava({...c,name:'Los Marlins'},13),false);
+ assert.deepEqual(G.courseHole({},13,'right'),{});
+});
