@@ -62,6 +62,21 @@
     }
     return [...results.values()];
   }
+  function localReference({name,place,country}){
+    const n=norm(name).replace(/[^a-z0-9]+/g,' ').trim();
+    const city=norm(place).replace(/[^a-z0-9]+/g,' ').trim();
+    const code=countryCode(country);
+    if(!/^la estancia(?: golf(?: course 1| resort| club| country club| golf course)?)?$/.test(n)||
+       !['','la romana','la estancia','san rafael del yuma','bayahibe','la altagracia'].includes(city)||
+       !['','DO'].includes(code))return null;
+    if(!city&&!code)return null; // An unqualified name can refer to Spain or elsewhere.
+    return {type:'way',id:446230829,name:'La Estancia Golf Resort',country:'DO',place:'La Estancia, San Rafael del Yuma · DO',bundle:'la-estancia-do'};
+  }
+  function referenceBounds(c,map){
+    if(c.bundle!=='la-estancia-do'||map.source!==source(c)||!G.pack(map,c.bundle)||!map.areas.length)return null;
+    const [s,w,n,e]=bounds(map.areas);
+    return bbox([w,n,e,s],map.areas[0][0]);
+  }
   function safeCourse(c){
     return ['way','relation'].includes(c?.type)&&idOK(c.id)&&Array.isArray(c.box)&&c.box.length===4&&
       G.point(c.box.slice(0,2))&&G.point(c.box.slice(2))&&c.box[2]>c.box[0]&&c.box[3]>c.box[1]&&
@@ -309,5 +324,5 @@
     const body=new URLSearchParams({data:query(c)});
     return request('geometry:'+osmKey(c)+':'+c.box.join(','),provider(c.country),{method:'POST',body},864e5,raw=>convert(c,raw));
   }
-  return {query,candidates,convert,greenTargets,provider,countryCode,search,preview};
+  return {query,candidates,convert,greenTargets,provider,countryCode,localReference,referenceBounds,search,preview};
 });

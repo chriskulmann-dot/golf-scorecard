@@ -493,27 +493,45 @@
       });
       const submit=E('button',T('OSM-Suche starten','Search OSM'));submit.type='submit';submit.className='secondary';
       form.append(submit);
-      function showError(e){
+      function showError(e,stage='search'){
         const messages={
           short:T('Gib einen Platznamen, einen Ort oder ein Land ein.','Enter a course name, town or country.'),
           country:T('Land nicht erkannt. Nutze z. B. DE oder DO.','Country not recognized. Try DE or DO.'),
           wait:T('Der Dienst drosselt Anfragen. Versuche es später erneut.','The service is limiting requests. Try again later.'),
           offline:T('Keine Verbindung. Heruntergeladene Karten funktionieren offline.','No connection. Downloaded maps still work offline.'),
+          timeout:T('Der Dienst hat nicht rechtzeitig geantwortet. Bitte später erneut versuchen.','The service timed out. Please try again later.'),
           'no-area':T('Keine eindeutige kartierte Platzfläche. Es wird keine Karte gespeichert.','No unambiguous mapped course area. No map will be saved.'),
           incomplete:T('Antwort begrenzt oder unvollständig. Keine Karte gespeichert.','The response was capped or incomplete. No map saved.')
         };
         status.textContent=Object.hasOwn(messages,e.message)?messages[e.message]:
-          T('Kartendienst nicht erreichbar oder ungültige Antwort. Gespeicherte Karten bleiben erhalten.','Map service unavailable or returned invalid data. Saved maps are unchanged.');
+          (stage==='search'?T('Die OSM-Ortssuche konnte nicht abgeschlossen werden. Das ist kein „Platz nicht gefunden“.','Could not complete the OSM place search. This does not mean the course was not found.'):
+            stage==='reference'?T('Die mitgelieferte Vorschau konnte nicht geöffnet werden. Öffne die App einmal online neu.','Could not open the bundled preview. Reopen the app once while online.'):
+            T('Die OSM-Bahndaten konnten nicht abgefragt werden. Gespeicherte Karten bleiben erhalten.','Could not retrieve OSM hole data. Saved maps are unchanged.'));
       }
-      async function display(c,trigger,host){
+      async function display(c,trigger,host,preserve=false){
         if(submit.disabled)return;
         submit.disabled=true;trigger.disabled=true;status.textContent=T('Kartierte Bahnen werden geprüft …','Checking mapped holes …');
-        host.replaceChildren();
+        if(!preserve)host.replaceChildren();
         try{
-          const map=await OSM.preview(c),x=map.osmSummary;
-          status.textContent=x.complete?T('Vorschau bereit.','Preview ready.'):T('Keine vollständigen Grünziele gefunden.','No complete green targets found.');
+          let map,box;
+          if(c.bundle){
+            const response=await fetch(packagePath(c.bundle));
+            if(!response.ok)throw Error('network');
+            map=await response.json();box=OSM.referenceBounds(c,map);
+            if(!box||Object.keys(map.holes).length)throw Error('invalid');
+          }else map=await OSM.preview(c);
+          const x=map.osmSummary||{expected:null,numbered:0,complete:0,unassignedRoutes:0,ambiguous:[],
+            greens:0,tees:0,fairways:0,bunkers:0,waters:0,assigned:{greens:0,tees:0,fairways:0,bunkers:0,waters:0}};
+          status.textContent=c.bundle?T('Mitgelieferte OSM-Vorschau.','Bundled OSM preview.'):
+            x.complete?T('Vorschau bereit.','Preview ready.'):T('Keine vollständigen Grünziele gefunden.','No complete green targets found.');
           const result=E('section');result.id='gpsOsmPreview';
           result.append(E('h3',map.name),line(c.place||c.country),attribution(map));
+          if(c.bundle){
+            result.append(line(T('Das ist der gespeicherte OSM-Ausschnitt, keine aktuelle Online-Abfrage.', 'This is the bundled OSM snapshot, not a live query.')));
+            const refresh=button(T('Aktuellen OSM-Stand prüfen','Check current OSM data'),()=>
+              display({...c,box,bundle:null},refresh,host,true));
+            refresh.id='gpsOsmRefresh';result.append(refresh);
+          }
           result.append(line(T('Eindeutig zugeordnete Bahnen: ','Unambiguous numbered holes: ')+x.numbered+(x.expected?' / '+x.expected:'')+' · '+
             T('Bahnen mit allen drei Grünzielen: ','Holes with all three green targets: ')+x.complete+
             (!x.expected?' · '+T('Gesamtzahl laut OSM unbekannt.','Total number not known from OSM.') : '')));
@@ -559,14 +577,22 @@
             download.id='gpsOsmDownload';download.disabled=!!records()[map.key]?.map;result.append(download);
           }else result.append(line(T('Nur Platzfläche, keine sicher zugeordneten Bahnen. Kein Offline-Import möglich.','Course boundary only, no verified hole assignments. Cannot import offline.')));
           host.replaceChildren(result);
-        }catch(e){showError(e);}finally{if(host.isConnected){submit.disabled=false;trigger.disabled=false;}}
+        }catch(e){showError(e,c.bundle?'reference':'geometry');}finally{if(host.isConnected){submit.disabled=false;trigger.disabled=false;}}
       }
       form.addEventListener('submit',async event=>{
         event.preventDefault();if(submit.disabled)return;
+        const [name,place,country]=inputs.map(x=>x.value);
+        const args={name,place,country};
+        const reference=OSM.localReference(args);
+        if(reference){
+          const viewer=E('div'),inert=E('button');
+          output.replaceChildren(viewer);
+          await display(reference,inert,viewer);
+          return;
+        }
         submit.disabled=true;output.replaceChildren();status.textContent=T('Suche läuft …','Searching …');
         try{
-          const [name,place,country]=inputs.map(x=>x.value);
-          const found=await OSM.search({name,place,country});
+          const found=await OSM.search(args);
           status.textContent=found.length?T('Wähle den passenden Platz.','Choose the matching course.'):
             T('Kein passender OSM-Treffer. Prüfe Schreibweise, Ort oder Land.','No matching OSM result. Check spelling, town or country.');
           const list=E('div'),viewer=E('div');

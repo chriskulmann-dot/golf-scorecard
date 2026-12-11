@@ -63,3 +63,15 @@ test('checks relation boundaries, excludes other courses and relation holes',()=
  const m=H.convert({...course,type:'relation',id:77},{elements:[relation,line,green]});
  A.equal(m.areas.length,1);A.equal(m.osmSummary.numbered,0);
 });
+
+test('the saved Dominican reference recognizes La Romana without sending a fuzzy search',()=>{
+ const c=H.localReference({name:'La Estancia',place:'La Romana',country:''});
+ A.equal(c.id,446230829);A.equal(c.country,'DO');
+ const map=require('./gps-la-estancia-do.json');
+ A.equal(Object.keys(map.holes).length,0);
+ A.ok(H.query({...c,box:H.referenceBounds(c,map)}).includes('way(446230829)'));
+ A.equal(H.localReference({name:'La Estancia',place:'La Romana',country:'ES'}),null);
+ A.equal(H.localReference({name:'La Estancia',place:'',country:''}),null);
+ A.equal(H.localReference({name:'La Estancia Golf',place:'',country:'Dominikanische Republik'}).id,c.id);
+ A.equal(H.localReference({name:'La Estancia',place:'Chiclana',country:''}),null);
+});
