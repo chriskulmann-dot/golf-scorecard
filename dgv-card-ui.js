@@ -9,7 +9,11 @@ const btn=text=>$el('button',text,{type:'button'});
 const root=new URL('./',location.href),assets=new URL('__dgv_tools/',root),toolsCache='golfbag-dgv-tools-v1',inboxCache='golfbag-dgv-share-v1';
 const asset=name=>new URL(name,assets).href;
 const dialog=$el('dialog','',{id:'dgvCardDialog',translate:'no','aria-labelledby':'dgvCardTitle'});document.body.append(dialog);
-const launcher=btn(''),courseLauncher=btn(''),generalLauncher=btn('');launcher.id='dgvCardLaunch';launcher.className=courseLauncher.className='secondary';courseLauncher.id='dgvPhotoCourseLaunch';generalLauncher.id='dgvPhotoGeneralLaunch';generalLauncher.className='home-link';
+const launcher=btn(''),courseLauncher=btn(''),generalLauncher=btn('');launcher.id='dgvCardLaunch';launcher.className=courseLauncher.className='secondary';courseLauncher.id='dgvPhotoCourseLaunch';generalLauncher.id='dgvPhotoGeneralLaunch';generalLauncher.className='dgv-home-import';
+const launcherIcon=$el('span','',{class:'dgv-home-icon','aria-hidden':'true'});
+launcherIcon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l1.6-2h4.8L16 6h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/><circle cx="12" cy="13" r="3.2"/></svg>';
+const launcherTitle=$el('b'),launcherHint=$el('small'),launcherCopy=$el('span','',{class:'dgv-home-copy'});
+launcherCopy.append(launcherTitle,launcherHint);generalLauncher.append(launcherIcon,launcherCopy,$el('span','›',{class:'dgv-home-arrow','aria-hidden':'true'}));
 launcher.onclick=()=>open();courseLauncher.onclick=()=>open(null,false,true);generalLauncher.onclick=()=>open(null,false,false,true);
 function attachLaunch(){
   const parent=document.getElementById('dgvImportGroup');
@@ -19,8 +23,9 @@ function attachLaunch(){
   if(place&&!courseLauncher.isConnected)place.before(courseLauncher);
   courseLauncher.textContent=L('📷 Platz aus Scorekarte anlegen','📷 Add course from a scorecard');
   const homeGrid=document.getElementById('homePlay')?.closest('.home-grid');
-  if(homeGrid&&!generalLauncher.isConnected)homeGrid.after(generalLauncher);
-  generalLauncher.textContent=L('📷 Scorekarte importieren','📷 Import a scorecard');
+  if(homeGrid&&!generalLauncher.isConnected)homeGrid.append(generalLauncher);
+  launcherTitle.textContent=L('Scorekarte importieren','Import a scorecard');
+  launcherHint.textContent=L('Foto, Screenshot oder PDF auswählen','Choose a photo, screenshot or PDF');
 }
 attachLaunch();
 window.addEventListener('DOMContentLoaded',attachLaunch,{once:true});
@@ -494,7 +499,7 @@ function open(initial=null,shareError=false,preferCourse=false,general=false){
   }
   if(shareError)status(out,'Keine gültige Datei empfangen. Wähle eine PNG-, JPEG- oder PDF-Datei aus.','No supported file received. Choose a PNG, JPEG or PDF.');
   else if(picked)status(out,'Datei empfangen. Du kannst sie jetzt erkennen lassen oder manuell eingeben.','File received. You can recognize it now or enter it manually.');
-  dialog.append($el('div','',{class:'dgv-dialog-top'}),intro,pack,label,source,pageLabel,inspect,manual,out,original,editor);
+  dialog.append($el('div','',{class:'dgv-dialog-top'}),intro,label,source,pageLabel,pack,inspect,manual,out,original,editor);
   dialog.firstChild.append(heading,close);dialog.showModal();
 }
 (async()=>{

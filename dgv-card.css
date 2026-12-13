@@ -17,3 +17,15 @@
 #dgvCardDialog .dgv-check input{width:20px;flex:0 0 20px;margin:8px 0}
 .dgv-notice,#dgvCardPlan{background:#e4eff0;border-radius:8px;padding:8px}
 .dgv-file-name{overflow-wrap:anywhere}
+
+/* The public photo import is a main action, not part of settings. */
+#home .home-grid .dgv-home-import{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;min-width:0;min-height:76px;margin:0;padding:13px 14px;text-align:left;background:#e1f1f3;border:2px solid #087e87;color:#0a3446;border-radius:15px}
+#home .home-grid .dgv-home-import:hover{background:#d3ebed}
+#home .home-grid .dgv-home-import:focus-visible{outline:3px solid #0a3446;outline-offset:2px}
+#home .home-grid .dgv-home-import span{margin:0}
+#home .dgv-home-import .dgv-home-icon{display:grid;place-items:center;width:42px;height:42px;margin:0;border-radius:11px;background:#0a727a;color:white}
+#home .dgv-home-import .dgv-home-icon svg{width:25px;height:25px}
+#home .dgv-home-import .dgv-home-copy{display:block;min-width:0;color:inherit;overflow-wrap:anywhere}
+#home .dgv-home-import b{display:block;font-size:1.06rem;line-height:1.17;color:#0a3446}
+#home .dgv-home-import small{display:block;margin:4px 0 0;font-size:.77rem;line-height:1.2;color:#275363}
+#home .dgv-home-import .dgv-home-arrow{color:#0a5961;font-size:1.45rem;line-height:1;width:auto}
