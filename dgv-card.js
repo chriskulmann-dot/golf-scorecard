@@ -40,7 +40,7 @@ function fields(line){
 }
 function decode(text,history=[]){
   const lines=String(text??'').slice(0,150000).split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
-  const res={club:'',event:'',date:'',tee:'',country:'',hcp:'',cr:'',slope:'',ph:'',gbe:'',roundType:'',holes:[]};
+  const res={club:'',event:'',date:'',tee:'',country:'',city:'',architect:'',hcp:'',cr:'',slope:'',ph:'',gbe:'',roundType:'',holes:[]};
   const tag=(re)=>{
     const found=lines.map(l=>l.match(re)?.[1]?.trim()).filter(Boolean);
     return new Set(found).size===1?found[0]:'';
@@ -50,6 +50,9 @@ function decode(text,history=[]){
   res.date=date(tag(/^(?:Datum|Spieldatum|Date|Gespielt am)\s*[:|]?\s*((?:\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d\d-\d\d))$/i))
     ||date(tag(/^(\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d\d-\d\d)$/));
   res.tee=tag(/^(?:Abschlag|Tee(?:s)?)\s*[:|]\s*(.+)$/i);
+  res.country=tag(/^(?:Land|Country)\s*[:|]\s*(.+)$/i);
+  res.city=tag(/^(?:Ort|Location|City)\s*[:|]\s*(.+)$/i);
+  res.architect=tag(/^(?:Architekt(?:en)?|Golfplatzarchitekt|Course Architect|Architect(?:s)?)\s*[:|]\s*(.+)$/i);
   for(const [key,re] of Object.entries({
     hcp:/\b(?:HCPI|Handicap-Index|Handicap Index)\s*[:=]?\s*([+-]?\d{1,2}(?:[.,]\d)?)(?=\s|$)/i,
     cr:/\b(?:CR|Course Rating)\s*[:=]?\s*(\d{2}(?:[.,]\d)?)(?=\s|$)/i,
@@ -76,7 +79,7 @@ function decode(text,history=[]){
   for(const line of lines){
     const parts=line.split(/\s*\|\s*|\s{2,}|\t+/).filter(Boolean);
     const schema=parts.map(field);
-    if(schema[0]==='no'&&schema.includes('par')&&(schema.includes('strokes')||schema.includes('adjusted'))&&new Set(schema.filter(Boolean)).size===schema.filter(Boolean).length){
+    if(schema[0]==='no'&&schema.includes('par')&&(schema.includes('strokes')||schema.includes('adjusted')||schema.includes('si'))&&new Set(schema.filter(Boolean)).size===schema.filter(Boolean).length){
       vertical=schema;horizontal=null;continue;
     }
     if(vertical&&parts.length===vertical.length&&num(parts[0],1,18,true)!=null){
@@ -224,12 +227,58 @@ function plan(d,data,owner){
     return count?{code:'merge',count,target:a,row:{...a,scores}}:{code:'duplicate'};
   }
   const meta={source:'Golf.de · reviewed file',event:d.event||'',gbe:num(d.gbe,9,999,true),
+    ...(d.placeQid?{placeSource:'https://www.wikidata.org/wiki/'+d.placeQid}:{}),
     holeGBE:d.holes.map(h=>read('adjusted',h.adjusted)),strokesReceived:d.holes.map(h=>read('allowance',h.allowance))};
   const arr=(k,empty,fn)=>Array.from({length:18},(_,i)=>{const h=d.holes[i-offset];return h?(fn(h[k])??empty):empty;});
   return {code:'add',row:{ownerId:owner,player:data.profile.name,date:cd,holeCount:n,nineSide:offset?'back':'front',
-    c:{name,tee:d.tee||'',country:d.country||'',cr:num(d.cr,20,90),slope:num(d.slope,55,155,true),pars:arr('par',null,v=>read('par',v)),idx:arr('si',null,v=>read('si',v))},
+    c:{name,tee:d.tee||'',country:d.country||'',location:d.city||'',architect:d.architect||'',cr:num(d.cr,20,90),slope:num(d.slope,55,155,true),pars:arr('par',null,v=>read('par',v)),idx:arr('si',null,v=>read('si',v))},
     hcp:hcp(d.hcp),ph:num(d.ph,-20,100,true),scores:arr('strokes','',score),dgvCardImport:meta,
     ...(['tournament','rpr','casual'].includes(d.roundType)?{roundType:d.roundType}:{})}};
 }
-return {decode,layoutText,historyFor,candidate,plan,newHole,num,date,club};
+const trim=v=>String(v??'').trim();
+const placeName=v=>canon(v).replace(/\b(e v|gmbh)\b/g,'').replace(/\s+/g,' ').trim();
+function matchingCourses(d,courses,key=placeName){
+  const k=key(d.club);return k?courses.filter(c=>key(c.name)===k):[];
+}
+function coursePlan(d,courses,key=placeName,sameTee=(a,b)=>canon(a)===canon(b),countryKey=canon){
+  const name=trim(d.club),tee=trim(d.tee),country=trim(d.country);
+  if(!name||!tee)return {code:'courseRequired'};
+  if(d.holes.length!==18||d.holes.some((h,i)=>h.no!==i+1))return {code:'courseLayout'};
+  const pars=d.holes.map(h=>read('par',h.par)),idx=d.holes.map(h=>read('si',h.si));
+  const cr=num(d.cr,20,90),slope=num(d.slope,55,155,true);
+  if(cr==null||slope==null||pars.some(v=>v==null)||idx.some(v=>v==null)||new Set(idx).size!==18)return {code:'courseIncomplete'};
+  const same=matchingCourses(d,courses,key);
+  const knownCountries=new Set(same.map(c=>countryKey(c.country)).filter(Boolean));
+  if(knownCountries.size>1&&!country)return {code:'courseAmbiguous'};
+  const matches=same.filter(c=>(!country||!countryKey(c.country)||countryKey(c.country)===countryKey(country))&&sameTee(c.tee,tee));
+  if(matches.some(c=>num(c.cr,20,90)!==cr||num(c.slope,55,155,true)!==slope||
+    JSON.stringify(c.pars)!==JSON.stringify(pars)||JSON.stringify(c.idx)!==JSON.stringify(idx)))return {code:'courseConflict'};
+  if(matches.length)return {code:'courseExists',course:matches[0]};
+  return {code:'courseAdd',course:{name,tee,country,location:trim(d.city),architect:trim(d.architect),pars,idx,cr,slope,
+    ...(d.placeQid?{placeSource:'https://www.wikidata.org/wiki/'+d.placeQid}:{})}};
+}
+function applyTee(d,c){
+  const out={...d,holes:d.holes.map(h=>({...h}))};
+  // Selection is explicit. Prefer reviewed/recognized readings; fill only blank cells.
+  for(const [k,v] of Object.entries({country:c.country,city:c.location||c.city,architect:c.architect,tee:c.tee,cr:c.cr,slope:c.slope})){
+    if(missing(out[k])&&!missing(v))out[k]=v;
+  }
+  for(const h of out.holes){
+    if(missing(h.par)&&read('par',c.pars?.[h.no-1])!=null)h.par=c.pars[h.no-1];
+    if(missing(h.si)&&read('si',c.idx?.[h.no-1])!=null)h.si=c.idx[h.no-1];
+  }
+  return out;
+}
+function achievements(d){
+  const totals={played:0,pars:0,birdies:0,eagles:0,albatrosses:0,hio:0,strokes:0,complete:true};
+  for(const h of d.holes){
+    const v=score(h.strokes),p=read('par',h.par);
+    if(!Number.isInteger(v)){totals.complete=false;continue;}
+    totals.played++;totals.strokes+=v;
+    if(v===1)totals.hio++;
+    if(p!=null){const k=({0:'pars',1:'birdies',2:'eagles',3:'albatrosses'})[p-v];if(k)totals[k]++;}
+  }
+  return totals;
+}
+return {decode,layoutText,historyFor,candidate,plan,newHole,num,date,club,coursePlan,matchingCourses,applyTee,achievements};
 });

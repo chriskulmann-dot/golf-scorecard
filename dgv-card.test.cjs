@@ -56,3 +56,35 @@ test('Golf.de single-hole scoring view keeps own score separate from CHCP and SI
   const r=C.decode('Scorekarte\nMEIN SCORE gelb\n465 m\n6\nBOGEY\nLOCH PAR CHCP HCP\n18 5 1 6').draft;
   A.deepEqual(r.holes,[{no:18,par:5,si:6,strokes:6,allowance:1,adjusted:null}]);
 });
+const clubOnly=()=>({club:'Test Links',country:'United Kingdom',architect:'Jane Golf',city:'Test Town',tee:'Gelb',cr:72,slope:122,
+  holes:Array.from({length:18},(_,i)=>({no:i+1,par:4,si:i+1,strokes:null}))});
+test('an empty 18-hole club card may be saved only as a playable tee',()=>{
+  const d=clubOnly(),p=C.coursePlan(d,[]);
+  A.equal(p.code,'courseAdd');A.equal(p.course.architect,'Jane Golf');A.equal(p.course.location,'Test Town');
+  A.equal(C.plan(d,{archive:[],profile:{id:'a'}},'a').code,'required');
+  A.equal(C.achievements(d).played,0);A.equal(C.achievements(d).birdies,0);
+  A.equal(C.coursePlan({...d,holes:d.holes.slice(0,9)},[]).code,'courseLayout');
+  A.equal(C.coursePlan({...d,cr:''},[]).code,'courseIncomplete');
+});
+test('course plan dedupes equivalent tees, rejects incompatible data, and keeps separate locales',()=>{
+  const d=clubOnly(),p=C.coursePlan(d,[]),base=p.course;
+  A.equal(C.coursePlan(d,[base]).code,'courseExists');
+  A.equal(C.coursePlan({...d,slope:130},[base]).code,'courseConflict');
+  A.equal(C.coursePlan({...d,country:'United States'},[base]).code,'courseAdd');
+  A.equal(C.coursePlan({...d,country:''},[base,{...base,country:'United States'}]).code,'courseAmbiguous');
+});
+test('apply saved tee fills only reviewed blanks and no unplayed hole creates an achievement',()=>{
+  const d=clubOnly(),p=C.coursePlan(d,[]),origin=JSON.stringify(d);
+  const x=C.applyTee({...d,cr:'',country:''},p.course);
+  A.equal(x.cr,d.cr);A.equal(x.country,d.country);
+  x.holes[0].strokes=3;x.holes[1].strokes='X';x.holes[1].adjusted=4;x.holes[2].strokes=1;
+  A.deepEqual(C.achievements(x),{played:2,pars:0,birdies:1,eagles:0,albatrosses:1,hio:1,strokes:4,complete:false});
+  A.equal(JSON.stringify(d),origin);
+  const r=C.plan({...x,date:'2026-12-10'},{profile:{id:'a',name:'Tester'},archive:[]},'a');
+  A.equal(r.row.c.architect,'Jane Golf');A.equal(r.row.c.country,'United Kingdom');
+});
+test('blank vertical club card extracts par and SI without a score column',()=>{
+  const d=C.decode('Golfplatz: Test Links\nLand: Deutschland\nArchitekt: Jane Golf\nLoch  Par  SI  gelb\n1  4  2  409\n2  3  1  152').draft;
+  A.equal(d.country,'Deutschland');A.equal(d.architect,'Jane Golf');
+  A.deepEqual(d.holes.map(h=>[h.par,h.si,h.strokes]),[[4,2,null],[3,1,null]]);
+});
