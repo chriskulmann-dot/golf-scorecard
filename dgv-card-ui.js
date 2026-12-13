@@ -9,8 +9,8 @@ const btn=text=>$el('button',text,{type:'button'});
 const root=new URL('./',location.href),assets=new URL('__dgv_tools/',root),toolsCache='golfbag-dgv-tools-v1',inboxCache='golfbag-dgv-share-v1';
 const asset=name=>new URL(name,assets).href;
 const dialog=$el('dialog','',{id:'dgvCardDialog',translate:'no','aria-labelledby':'dgvCardTitle'});document.body.append(dialog);
-const launcher=btn(''),courseLauncher=btn('');launcher.id='dgvCardLaunch';launcher.className=courseLauncher.className='secondary';courseLauncher.id='dgvPhotoCourseLaunch';
-launcher.onclick=()=>open();courseLauncher.onclick=()=>open(null,false,true);
+const launcher=btn(''),courseLauncher=btn(''),generalLauncher=btn('');launcher.id='dgvCardLaunch';launcher.className=courseLauncher.className='secondary';courseLauncher.id='dgvPhotoCourseLaunch';generalLauncher.id='dgvPhotoGeneralLaunch';generalLauncher.className='home-link';
+launcher.onclick=()=>open();courseLauncher.onclick=()=>open(null,false,true);generalLauncher.onclick=()=>open(null,false,false,true);
 function attachLaunch(){
   const parent=document.getElementById('dgvImportGroup');
   if(parent&&!launcher.isConnected)parent.insertBefore(launcher,parent.children[2]||null);
@@ -18,6 +18,9 @@ function attachLaunch(){
   const place=document.getElementById('editClub')?.closest('label');
   if(place&&!courseLauncher.isConnected)place.before(courseLauncher);
   courseLauncher.textContent=L('📷 Platz aus Scorekarte anlegen','📷 Add course from a scorecard');
+  const homeGrid=document.getElementById('homePlay')?.closest('.home-grid');
+  if(homeGrid&&!generalLauncher.isConnected)homeGrid.after(generalLauncher);
+  generalLauncher.textContent=L('📷 Scorekarte importieren','📷 Import a scorecard');
 }
 attachLaunch();
 window.addEventListener('DOMContentLoaded',attachLaunch,{once:true});
@@ -180,11 +183,11 @@ const fieldSpec=()=>[
  ['ph',L('Spielhandicap (PH)','Playing handicap (PH)'),'numeric'],['gbe',L('GBE gesamt laut Karte','Total adjusted gross shown'),'numeric'],
  ['roundType',L('Rundenart','Round type'),'select']
 ];
-function open(initial=null,shareError=false,preferCourse=false){
+function open(initial=null,shareError=false,preferCourse=false,general=false){
   if(dialog.open)return;
   let picked=initial??shared,processing=false,draft=null,owner=null,checked=false,saveMode='round';
   dialog.replaceChildren();
-  const heading=$el('h2',preferCourse?L('Platz aus Scorekarte anlegen','Add course from a scorecard'):L('Golf.de-Scorekarte importieren','Import a Golf.de scorecard'),{id:'dgvCardTitle'});
+  const heading=$el('h2',preferCourse?L('Platz aus Scorekarte anlegen','Add course from a scorecard'):general?L('Scorekarte importieren','Import a scorecard'):L('Golf.de-Scorekarte importieren','Import a Golf.de scorecard'),{id:'dgvCardTitle'});
   const close=btn(L('Schließen','Close'));close.className='secondary';
   close.onclick=()=>{if(!processing)dialog.close();};
   dialog.oncancel=e=>{if(processing)e.preventDefault();};
@@ -499,6 +502,6 @@ function open(initial=null,shareError=false,preferCourse=false){
   if(!id)return;
   url.searchParams.delete('dgv-file');history.replaceState(history.state,'',url);
   try{shared=await getShared(id);}catch{}
-  open(shared,!shared);
+  open(shared,!shared,false,true);
 })();
 })();
