@@ -1,0 +1,19 @@
+#dgvCardDialog{box-sizing:border-box;width:min(680px,calc(100vw - 16px));max-width:none;max-height:calc(100dvh - 16px);padding:12px;border:1px solid #b9ccd5;border-radius:14px;background:#f5fafc;color:#10243a;overscroll-behavior:contain;overflow:auto}
+#dgvCardDialog::backdrop{background:#10243ab8}
+.dgv-dialog-top{position:sticky;top:-12px;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#f5fafc;padding:8px 0;border-bottom:1px solid #bfd1d9}
+.dgv-dialog-top h2{margin:0;font-size:1.17rem}
+#dgvCardDialog .dgv-dialog-top button{width:auto;flex:0 0 auto;margin:0;min-height:40px}
+#dgvCardDialog img{width:100%;height:auto;max-height:60vh;object-fit:contain;background:white}
+#dgvCardDialog pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:12rem;overflow:auto;font-size:.78rem}
+.dgv-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 9px}
+#dgvCardDialog input,#dgvCardDialog select,#dgvCardDialog label{box-sizing:border-box;min-width:0;max-width:100%}
+#dgvCardDialog input,#dgvCardDialog select{width:100%;margin:3px 0 5px}
+#dgvCardDialog label{display:block;font-size:.86rem;overflow-wrap:anywhere}
+#dgvCardDialog button{box-sizing:border-box;max-width:100%}
+.dgv-hole-table{border-collapse:collapse;table-layout:fixed;width:100%;font-size:clamp(.7rem,2.6vw,.86rem);background:white}
+.dgv-hole-table td,.dgv-hole-table th{border:1px solid #d9e5e9;padding:2px;text-align:center;overflow-wrap:anywhere}
+#dgvCardDialog .dgv-hole-table input{padding:4px 0;text-align:center;margin:0;min-height:36px}
+#dgvCardDialog .dgv-check{display:flex;align-items:center;gap:8px}
+#dgvCardDialog .dgv-check input{width:20px;flex:0 0 20px;margin:8px 0}
+.dgv-notice,#dgvCardPlan{background:#e4eff0;border-radius:8px;padding:8px}
+.dgv-file-name{overflow-wrap:anywhere}
