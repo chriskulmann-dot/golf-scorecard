@@ -44,3 +44,16 @@
 .gt-editor-item [role=alert]{color:#8c3024}
 .gt-sources{margin:8px 0 0;font-size:.84rem}
 @media (min-width:650px){.gt-pass-grid{grid-template-columns:repeat(5,minmax(0,1fr))}.gt-stat-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.gt-dialog .gt-visit-controls{margin-bottom:9px}
+.gt-dialog .gt-primary{width:100%;font-weight:750;padding:10px}
+.gt-visit-status:empty{display:none}
+.gt-visit-status{margin:.45rem 0;color:#075449}
+.gt-dialog .gt-visit-form{margin-top:10px;border-top:1px solid #c8dce0;padding-top:10px}
+.gt-dialog .gt-visit-form label{margin:5px 0 3px;display:block}
+.gt-dialog .gt-visit-form input,.gt-dialog .gt-visit-form select{width:100%;box-sizing:border-box;min-width:0;padding:8px;min-height:44px}
+.gt-visit-form [role=alert]:empty{display:none}
+.gt-visit-form [role=alert]{color:#8c362b}
+.gt-visit-list{margin-top:8px}
+.gt-visit-list summary{font-weight:650;cursor:pointer}
+.gt-visit-list ul.gt-courses{max-height:18rem;overflow:auto;overscroll-behavior:contain}
+.gt-visit-list .gt-tools,.gt-visit-form .gt-tools{margin:4px 0}

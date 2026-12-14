@@ -60,12 +60,12 @@ function resolveCountry(value,names){
   return unique.length===1?unique[0]:'';
 }
 function summarize(entries){
-  const a={rounds:0,courses:new Map(),bestSD:null,best18:null,best9:null,net18:null,net9:null,pars:0,birdies:0,eagles:0,first:'',last:''};
+  const a={rounds:0,visits:0,courses:new Map(),bestSD:null,best18:null,best9:null,net18:null,net9:null,pars:0,birdies:0,eagles:0,first:'',last:''};
   for(const e of entries){
     a.courses.set(e.course.key,e.course);
     if(e.date&&(!a.first||e.date<a.first))a.first=e.date;
     if(e.date&&(!a.last||e.date>a.last))a.last=e.date;
-    if(e.visit)continue;
+    if(e.visit){a.visits++;continue;}
     a.rounds++;
     if(Number.isFinite(e.sd)&&(a.bestSD==null||e.sd<a.bestSD))a.bestSD=e.sd;
     if(e.gross!=null){
@@ -135,7 +135,7 @@ function analyze(records,maps,W,opts={}){
       state=country==='DE'&&stateIds.has(assignment.state)?assignment.state:country==='DE'?state:'';
     }
     const mapKey=JSON.stringify([stem,country||key(rawCountry)]);
-    if(!allCourses.has(mapKey)) allCourses.set(mapKey,{key:mapKey,editKey:id,name:c.name,country,state,location,rawCountry,architects:new Map(),entries:[]});
+    if(!allCourses.has(mapKey)) allCourses.set(mapKey,{key:mapKey,editKey:id,name:c.name,country,state,location,rawCountry,architects:new Map(),entries:[],visits:[]});
     const place=allCourses.get(mapKey);
     // A visit may supply a state omitted from the archived scorecard.
     if(state&&!place.state)place.state=state;
@@ -144,7 +144,13 @@ function analyze(records,maps,W,opts={}){
       return !country||!t||t===country;
     });
     for(const pair of courseArchitects(r,countryListed)) place.architects.set(...pair);
-    if(row.visit){visited.push({course:place,date:W.date(r.date),visit:true});continue;}
+    if(row.visit){
+      const saved=r.c.travelWhen;
+      const validDate=saved?.precision==='year'&&/^[1-9]\d{3}$/.test(saved.value)||saved?.precision==='month'&&/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(saved.value);
+      const date=validDate?saved.value:W.date(r.date);
+      const entry={course:place,date,visit:true,continent:c.travelContinent,region:c.region||''};
+      visited.push(entry);place.visits.push(entry);continue;
+    }
     const {n,offset,scores}=W.parts(r);
     const pars=Array.isArray(c.pars)?c.pars.slice(c.pars.length===n?0:offset,(c.pars.length===n?0:offset)+n).map(W.number):[];
     const validPars=(n===9||n===18)&&pars.length===n&&pars.every(p=>Number.isInteger(p)&&p>=3&&p<=6);
@@ -171,10 +177,10 @@ function analyze(records,maps,W,opts={}){
     if(country){countrySet.add(country);add(country,e);}
     if(state){stateSet.add(state);add(state,e);}
     if(euIds.has(country))europeSet.add(country);
-    const continent=countryMap.get(country)?.continent;
+    const continent=(e.visit&&e.continent)||countryMap.get(country)?.continent;
     if(continent&&continent!=='Seven seas (open ocean)')continentSet.add(continent);
   }
-  return {allCourses,entries,byRegion,countrySet,stateSet,europeSet,continentSet};
+  return {allCourses,entries,visits:visited,byRegion,countrySet,stateSet,europeSet,continentSet};
 }
 return {key,analyze,summarize,regionIndex,resolveCountry};
 });
