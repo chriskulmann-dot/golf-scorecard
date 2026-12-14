@@ -28,15 +28,19 @@ const germanPlaces={
   // Both Vesper layouts are in NRW, but remain separate golf courses.
   // https://www.golfclub-felderbach.de/golfanlagen
   'wuppertal':'DE-NW','sprockhovel':'DE-NW',
+  // Official club address: https://www.golfclubrheinmain.de/impressum/
+  'golfclub rhein main':'DE-HE','rheinblick golf course':'DE-HE','wiesbaden':'DE-HE',
   'golfclub felderbach':'DE-NW','gut frielinghausen':'DE-NW',
   'osnabruck':'DE-NI','osnabrucker golf club':'DE-NI','osnabrucker golfclub':'DE-NI'
 };
 const localClubs={
  'golfclub markkleeberg am see':'markkleeberg','markkleeberger golfclub':'markkleeberg',
  'golfclub felderbach sprockhovel':'golfclub felderbach','gc felderbach':'golfclub felderbach','felderbach':'golfclub felderbach',
+ 'rheinblick golf course':'golfclub rhein main','gc rhein main':'golfclub rhein main',
  'golfclub gut frielinghausen':'gut frielinghausen','golfclub gut frielinghausen wuppertal':'gut frielinghausen','gc gut frielinghausen':'gut frielinghausen'
 };
 const stateMatch=(field,states)=>states.get(key(field))||'';
+const named=(obj,k)=>Object.hasOwn(obj,k)?obj[k]:undefined;
 function regionIndex(regions,extra={}){
   const ids=new Set(regions.map(region=>region.id));
   const names=new Map();
@@ -66,6 +70,7 @@ function summarize(entries){
     if(e.date&&(!a.first||e.date<a.first))a.first=e.date;
     if(e.date&&(!a.last||e.date>a.last))a.last=e.date;
     if(e.visit){a.visits++;continue;}
+    if(e.evidence)continue;
     a.rounds++;
     if(Number.isFinite(e.sd)&&(a.bestSD==null||e.sd<a.bestSD))a.bestSD=e.sd;
     if(e.gross!=null){
@@ -81,11 +86,19 @@ function summarize(entries){
   return a;
 }
 function courseArchitects(r,listed){
+  const aliases={'harry colt':'Harry Shapland Colt','robert trent jones ii':'Robert Trent Jones Jr','robert trent jones jr':'Robert Trent Jones Jr'};
   const names=[r?.c?.architect,...listed.map(c=>c.architect)].flatMap(v=>String(v??'')
-    .replace(/,\s*(Jr\.?|Sr\.?)(?=\s*(?:,|$))/gi,' $1')
-    .split(/[,;]/)).map(v=>v.trim()).filter(v=>v&&!['unknown','unbekannt','n a'].includes(key(v))&&key(v));
+    .replace(/Kirby\s*,\s*Ron/gi,'Ron Kirby')
+    .replace(/Robert Trend Jones/gi,'Robert Trent Jones')
+    .replace(/,\s*(Jr\.?|Sr\.?)(?=\s*(?:[,;]|$))/gi,' $1')
+    .replace(/Ault\s*,\s*Clark\s*(?:&|and)\s*Associates/gi,'Ault\uE000 Clark & Associates')
+    .split(/[,;]/)).map(v=>v.replace(/\uE000/g,',').trim())
+    .filter(v=>v&&!['unknown','unbekannt','n a'].includes(key(v))&&key(v));
   const result=new Map();
-  for(const name of names) result.set(key(name),name);
+  for(const raw of names){
+    const name=aliases[key(raw)]||raw;
+    result.set(key(name),name);
+  }
   return result;
 }
 function analyze(records,maps,W,opts={}){
@@ -93,8 +106,12 @@ function analyze(records,maps,W,opts={}){
   const countries=regionIndex(world,regionAliases),states=regionIndex(de);
   const countryMap=new Map(world.map(r=>[r.id,r]));
   const stateIds=new Set(de.map(r=>r.id)),euIds=new Set(eu.map(r=>r.id));
-  const allCourses=new Map(),entries=[],visited=[];
-  const cname=(name)=>{const k=key(opts.clubKey?.(name)??name);return localClubs[k]||k;};
+  const allCourses=new Map(),entries=[],visited=[],evidence=[],courseByRound=new Map();
+  const rawClubName=name=>key(opts.clubKey?.(name)??name);
+  const cname=name=>{
+    const k=rawClubName(name).replace(/(?:^| )e v$/,'').replace(/^golf club /,'golfclub ').trim();
+    return named(localClubs,k)||k;
+  };
   const byClub=new Map();
   for(const c of Array.isArray(opts.courses)?opts.courses:[]){
     const k=cname(c?.name);
@@ -104,16 +121,19 @@ function analyze(records,maps,W,opts={}){
   const knownVisits=(Array.isArray(opts.visits)?opts.visits:[])
     .filter(a=>a?.kind==='visit'&&a.club)
     .map(a=>({visit:true,r:{date:a.date,c:{...a,name:a.club}}}));
-  for(const row of [...(Array.isArray(records)?records:[]),...knownVisits]){
+  const historicalScores=(Array.isArray(opts.evidence)?opts.evidence:[])
+    .filter(a=>a?.club&&['Hole-in-One','Albatross','Eagle','Birdie','Par'].includes(a.kind))
+    .map(a=>({evidence:true,r:{date:a.date,c:{...a,name:a.club}}}));
+  for(const row of [...(Array.isArray(records)?records:[]),...knownVisits,...historicalScores]){
     const r=row.r,c=r?.c;
     const stem=cname(c?.name);
-    if(!stem||(!row.visit&&!Array.isArray(r.scores)))continue;
+    if(!stem)continue;
     const location=c.location||c.city||opts.location?.(c)||'';
     const listed=byClub.get(stem)||[];
     const hint=resolveCountry(c.territory,countries);
     const rawCountry=c.countryCode||c.country||opts.country?.(c)||'';
     const hasState=[c.stateCode,c.state,c.region,c.subdivision,c.bundesland,location].map(v=>stateMatch(v,states)).find(Boolean);
-    const knownState=germanPlaces[stem]||germanPlaces[key(location)]||'';
+    const knownState=named(germanPlaces,stem)||named(germanPlaces,key(location))||'';
     let country=hint||resolveCountry(rawCountry,countries)||(hasState||knownState?'DE':'');
     const matching=listed.filter(c=>{
       const ct=resolveCountry(c.territory||c.countryCode||c.country,countries);
@@ -129,14 +149,22 @@ function analyze(records,maps,W,opts={}){
       state=hasState||(candidates.length===1?candidates[0]:knownState);
     }
     const id=JSON.stringify([stem,country||key(rawCountry)]);
-    const assignment=Object.hasOwn(opts.overrides||{},id)?opts.overrides[id]:null;
-    if(assignment&&countryMap.has(assignment.country)){
-      country=assignment.country;
-      state=country==='DE'&&stateIds.has(assignment.state)?assignment.state:country==='DE'?state:'';
+    const previous=rawClubName(c.name);
+    const oldId=JSON.stringify([named(localClubs,previous)||previous,country||key(rawCountry)]);
+    const overrideMap=opts.overrides||{};
+    const assignment=[id,oldId].find(k=>Object.hasOwn(overrideMap,k));
+    const corrected=assignment?overrideMap[assignment]:null;
+    if(corrected&&countryMap.has(corrected.country)){
+      country=corrected.country;
+      state=country==='DE'&&stateIds.has(corrected.state)?corrected.state:country==='DE'?state:'';
     }
     const mapKey=JSON.stringify([stem,country||key(rawCountry)]);
-    if(!allCourses.has(mapKey)) allCourses.set(mapKey,{key:mapKey,editKey:id,name:c.name,country,state,location,rawCountry,architects:new Map(),entries:[],visits:[]});
-    const place=allCourses.get(mapKey);
+    if(!allCourses.has(mapKey)) allCourses.set(mapKey,{key:mapKey,editKey:id,editKeys:new Set(),name:opts.displayName?.(c.name)||c.name,country,state,location,rawCountry,countryLabels:new Set(),architects:new Map(),entries:[],visits:[]});
+    const place=allCourses.get(mapKey);place.editKeys.add(id);place.editKeys.add(oldId);
+    // Preserve the four UK golf regions in the statistics. The map still uses GB geometry.
+    if(country==='GB'){
+      for(const v of [c.country,c.region,c.countryCode,opts.country?.(c)])if(v)place.countryLabels.add(v);
+    }
     // A visit may supply a state omitted from the archived scorecard.
     if(state&&!place.state)place.state=state;
     const countryListed=matching.filter(c=>{
@@ -144,6 +172,11 @@ function analyze(records,maps,W,opts={}){
       return !country||!t||t===country;
     });
     for(const pair of courseArchitects(r,countryListed)) place.architects.set(...pair);
+    if(!row.visit&&!row.evidence)courseByRound.set(r,place);
+    if(row.evidence||row.skipRound||(!row.visit&&!Array.isArray(r.scores))){
+      evidence.push({course:place,date:W.date(r.date),evidence:true});
+      continue;
+    }
     if(row.visit){
       const saved=r.c.travelWhen;
       const validDate=saved?.precision==='year'&&/^[1-9]\d{3}$/.test(saved.value)||saved?.precision==='month'&&/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(saved.value);
@@ -172,7 +205,7 @@ function analyze(records,maps,W,opts={}){
   }
   const byRegion=new Map(),stateSet=new Set(),countrySet=new Set(),europeSet=new Set(),continentSet=new Set();
   const add=(id,e)=>{if(!id)return;if(!byRegion.has(id))byRegion.set(id,[]);byRegion.get(id).push(e);};
-  for(const e of [...entries,...visited]){
+  for(const e of [...entries,...visited,...evidence]){
     const {country,state}=e.course;
     if(country){countrySet.add(country);add(country,e);}
     if(state){stateSet.add(state);add(state,e);}
@@ -180,7 +213,40 @@ function analyze(records,maps,W,opts={}){
     const continent=(e.visit&&e.continent)||countryMap.get(country)?.continent;
     if(continent&&continent!=='Seven seas (open ocean)')continentSet.add(continent);
   }
-  return {allCourses,entries,visits:visited,byRegion,countrySet,stateSet,europeSet,continentSet};
+  return {allCourses,entries,visits:visited,courseByRound,byRegion,countrySet,stateSet,europeSet,continentSet};
 }
-return {key,analyze,summarize,regionIndex,resolveCountry};
+const ukNames={
+ 'england':['ENG','England'],
+ 'schottland':['SCT','Schottland'],'scotland':['SCT','Schottland'],
+ 'wales':['WLS','Wales'],
+ 'nordirland':['NIR','Nordirland'],'northern ireland':['NIR','Nordirland'],
+ 'gb eng':['ENG','England'],'gb sct':['SCT','Schottland'],
+ 'gb wls':['WLS','Wales'],'gb nir':['NIR','Nordirland']
+};
+function courseCountryLabel(course,maps){
+  if(course?.country==='GB'){
+    for(const label of course.countryLabels||[]){
+      const match=named(ukNames,key(label));
+      if(match)return {id:'GB-'+match[0],name:match[1]};
+    }
+  }
+  const region=maps.world.regions.find(r=>r.id===course?.country);
+  if(!region)return null;
+  return {id:region.id,name:region.id==='US'?'USA':region.de};
+}
+function countryStatistics(courses,maps){
+  const groups=new Map(),europe=new Set(maps.europe.regions.map(r=>r.id));
+  for(const c of courses){
+    const label=courseCountryLabel(c,maps);
+    if(!label)continue;
+    // Display convention: French overseas territories stay separate on the map.
+    const group=['GP','MQ'].includes(label.id)?{id:'FR',name:'Frankreich'}:label;
+    if(!groups.has(group.id))groups.set(group.id,{name:group.name,places:new Set(),europe:false});
+    const entry=groups.get(group.id);
+    entry.places.add(c.key);
+    if(europe.has(c.country))entry.europe=true;
+  }
+  return groups;
+}
+return {key,analyze,summarize,regionIndex,resolveCountry,courseCountryLabel,countryStatistics};
 });

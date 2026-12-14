@@ -115,3 +115,51 @@ test('historical visits and archived rounds at a course count the course once an
  assert.equal(s.last,'2026-12-01');
  assert.deepEqual(a,copy);
 });
+test('historic score-only courses mark regions played but add no round, visit or score metric',()=>{
+ const a=make('Golfclub Varus','Germany');
+ const m=analyze([a],{
+  visits:[{kind:'visit',club:'  GOLF CLUB Varus e.V. ',country:'Deutschland'}],
+  evidence:[{kind:'Birdie',club:'Course Abroad',country:'France',date:'2024-03-02'},
+    {kind:'Eagle',club:'Course Abroad',country:'France',date:'2024-03-02'}]
+ });
+ assert.equal(m.allCourses.size,2);
+ const de=T.summarize(m.byRegion.get('DE')),fr=T.summarize(m.byRegion.get('FR'));
+ assert.equal(de.rounds,1);assert.equal(de.visits,1);assert.equal(de.courses.size,1);
+ assert.deepEqual([fr.rounds,fr.visits,fr.bestSD,fr.birdies,fr.eagles,fr.courses.size],[0,0,null,0,0,1]);
+ assert.equal(fr.first,'2024-03-02');
+});
+test('the same club label in two known countries remains two distinct clubs',()=>{
+ const m=analyze([make('Links Club','Germany'),make('Links Club','France','2026-12-03')]);
+ assert.equal(m.allCourses.size,2);
+ assert.equal(m.byRegion.get('DE').length,1);
+ assert.equal(m.byRegion.get('FR').length,1);
+});
+test('existing map overrides still work under the previous course name key',()=>{
+ const a=make('Golf Club Fixture','');
+ const m=analyze([a],{overrides:{'["golf club fixture",""]':{country:'DE',state:'DE-NI'}}});
+ assert.ok(m.byRegion.has('DE-NI'));
+ assert.deepEqual([...m.allCourses.values()][0].editKeys,new Set(['["golfclub fixture",""]','["golf club fixture",""]']));
+});
+test('architects agree across historic comma syntax and recorded alias spelling',()=>{
+ const a=make('Links','Germany');
+ a.c.architect='Kirby, Ron';
+ const m=analyze([a],{visits:[{kind:'visit',club:'Links',country:'Germany',architect:'Ron Kirby'}]});
+ assert.deepEqual([...m.allCourses.values()][0].architects.size,1);
+ assert.equal([...m.allCourses.values()][0].architects.get('ron kirby'),'Ron Kirby');
+});
+test('country statistics keep four UK playing regions but combine aliases of Spain',()=>{
+ const visits=[
+  ['Course A','England'],['Course B','Scotland'],['Course C','Wales'],['Course D','Nordirland'],
+  ['Course E','Spain'],['Course F','Spanien'],['Course G','Guadeloupe'],['Course H','Martinique']
+ ].map(([club,country])=>({club,country,kind:'visit'}));
+ const both={...maps,world:{regions:[...regions,reg('ES','Spanien','Spain','Europe')]},
+  europe:{regions:[...maps.europe.regions,reg('ES','Spanien','Spain','Europe')]}};
+ const m=T.analyze([],both,W,{visits});
+ const g=T.countryStatistics(m.allCourses.values(),both);
+ assert.deepEqual([...g.keys()].sort(),['ES','FR','GB-ENG','GB-NIR','GB-SCT','GB-WLS']);
+ assert.equal(g.get('ES').places.size,2);
+ assert.equal(g.get('FR').europe,false);
+ assert.equal(g.get('FR').places.size,2);
+ assert.equal(m.byRegion.get('GB').length,4);
+ assert.ok(m.byRegion.has('GP')&&m.byRegion.has('MQ'));
+});
