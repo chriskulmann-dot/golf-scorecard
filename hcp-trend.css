@@ -1,0 +1,31 @@
+/* Scope the chart to the Handicap history block; no impact on the WHS tiles. */
+.hcp-trend{--hcp-ink:#123047;--hcp-edge:#c8dbe4;--hcp-light:#eaf4f7;color:var(--hcp-ink);min-width:0}
+.hcp-trend .hcp-trend-controls,.hcp-trend .hcp-trend-inspector{border:1px solid var(--hcp-edge);border-radius:13px;padding:10px;background:var(--hcp-light)}
+.hcp-trend .hcp-trend-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.hcp-trend label{font-weight:650;font-size:.84rem;min-width:0;margin:0}
+.hcp-trend select,.hcp-trend input[type=date]{box-sizing:border-box;width:100%;min-width:0;min-height:42px;margin:3px 0 6px}
+.hcp-trend .hcp-trend-button{margin:3px 0;padding:8px 11px;min-height:42px}
+.hcp-trend .hcp-trend-copy{font-size:.82rem;color:#496374;margin:.65rem 0}
+.hcp-trend .hcp-trend-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0}
+.hcp-trend .hcp-trend-metrics>div{min-width:0;background:white;border:1px solid var(--hcp-edge);border-radius:10px;padding:6px;overflow-wrap:anywhere}
+.hcp-trend dt{font-size:.74rem;color:#496374}
+.hcp-trend dd{font-size:1.08rem;font-weight:750;margin:3px 0 0}
+.hcp-trend .hcp-trend-better{color:#0b664b}
+.hcp-trend .hcp-trend-worse{color:#a12c2c}
+.hcp-trend .hcp-trend-plot{min-width:0;margin:8px 0}
+.hcp-trend .hcp-trend-plot svg{display:block;width:100%;height:auto;cursor:crosshair;--hcp-series:#087064}
+.hcp-trend .hcp-trend-plot svg.hcp-line-official{--hcp-series:#28499a}
+.hcp-trend .hcp-trend-plot svg.hcp-line-play{--hcp-series:#7b4f15}
+.hcp-trend svg text{font-size:10px;fill:var(--hcp-ink)}
+.hcp-trend svg line.hcp-guide{stroke:var(--hcp-edge)}
+.hcp-trend svg .hcp-band{stroke:var(--hcp-series);opacity:.42;stroke-dasharray:3 4}
+.hcp-trend svg .hcp-curve{stroke:var(--hcp-series);stroke-width:2;fill:none}
+.hcp-trend svg.hcp-line-official .hcp-curve{stroke-dasharray:6 3}
+.hcp-trend svg .hcp-dot{fill:var(--hcp-series)}
+.hcp-trend svg .hcp-cursor{fill:var(--hcp-series);stroke:white;stroke-width:2}
+.hcp-trend .hcp-trend-scrub{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end;gap:8px}
+.hcp-trend .hcp-trend-scrub .hcp-trend-button{width:42px;font-size:1.2rem}
+.hcp-trend .hcp-trend-scrub input{width:100%;height:32px;padding:0;display:block;accent-color:#087064}
+.hcp-trend .hcp-trend-point{border-top:1px solid var(--hcp-edge);margin-top:8px;padding-top:6px}
+.hcp-trend .hcp-trend-point span,.hcp-trend .hcp-trend-point strong{display:block;margin:3px 0}
+.hcp-trend .hcp-trend-scrub :focus-visible,.hcp-trend .hcp-trend-point :focus-visible{outline:3px solid #222;outline-offset:2px}

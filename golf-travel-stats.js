@@ -1,0 +1,164 @@
+/* Personal golf travel statistics. Reads only deduplicated personal scorecards. */
+(function(root,factory){
+  const api=factory();
+  if(typeof module==='object'&&module.exports) module.exports=api;
+  else root.GolfbagTravelStats=api;
+})(globalThis,function(){
+'use strict';
+const key=v=>String(v??'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase()
+  .replace(/ß/g,'ss').replace(/&/g,' and ').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const regionAliases={
+  'USA':'US','U.S.A.':'US','United States of America':'US',
+  'UK':'GB','United Kingdom':'GB','Great Britain':'GB','Vereinigtes Königreich':'GB',
+  'Großbritannien':'GB','England':'GB','Scotland':'GB','Schottland':'GB','Wales':'GB',
+  'Nordirland':'GB','Northern Ireland':'GB',
+  'St. Kitts':'KN','St. Kitts & Nevis':'KN','St. Kitts und Nevis':'KN','St. Lucia':'LC',
+  'Niederländische Antillen / Curaçao':'CW','Curacao':'CW',
+  'Niederländische Antillen / Aruba':'AW','St. Maarten':'SX','Sint Maarten':'SX','Saint-Martin':'MF',
+  'Bahamas':'BS','Dom. Rep.':'DO','Dominikanische Republik':'DO','Dominican Republic':'DO',
+  'Frankreich / Martinique':'MQ','France / Martinique':'MQ',
+  'Frankreich / Guadeloupe':'GP','France / Guadeloupe':'GP'
+};
+const germanPlaces={
+  'golfpark leipzig':'DE-SN','golfpark leipzig meisterschaftsplatz':'DE-SN',
+  'golfpark leipzig kurzplatz':'DE-SN','golfclub markkleeberg am see':'DE-SN',
+  'markkleeberger golfclub':'DE-SN','markkleeberg':'DE-SN','leipzig':'DE-SN',
+  'artland golfclub':'DE-NI','artland golf club':'DE-NI','achimer golf club':'DE-NI',
+  'achimer golfclub':'DE-NI','achimer golf club c':'DE-NI','achimer golfclub c':'DE-NI',
+  'osnabruck':'DE-NI','osnabrucker golf club':'DE-NI','osnabrucker golfclub':'DE-NI'
+};
+const localClubs={'golfclub markkleeberg am see':'markkleeberg','markkleeberger golfclub':'markkleeberg'};
+const stateMatch=(field,states)=>states.get(key(field))||'';
+function regionIndex(regions,extra={}){
+  const ids=new Set(regions.map(region=>region.id));
+  const names=new Map();
+  for(const r of regions){
+    for(const v of [r.id,r.en,r.de,...(r.aliases||[])]){
+      const k=key(v);
+      if(k&&!names.has(k)) names.set(k,r.id);
+      else if(k&&names.get(k)!==r.id) names.set(k,'');
+    }
+  }
+  for(const [alias,code] of Object.entries(extra)) if(ids.has(code)) names.set(key(alias),code);
+  return names;
+}
+const lookup=(v,regions)=>regions.get(key(v))||'';
+function resolveCountry(value,names){
+  const exact=lookup(value,names);
+  if(exact)return exact;
+  // Combined stored labels such as France / Martinique should identify the specific territory.
+  const codes=String(value??'').split(/\s*[/|›]\s*/).map(x=>lookup(x,names)).filter(Boolean);
+  const unique=[...new Set(codes)];
+  return unique.length===1?unique[0]:'';
+}
+function summarize(entries){
+  const a={rounds:0,courses:new Map(),bestSD:null,best18:null,best9:null,net18:null,net9:null,pars:0,birdies:0,eagles:0,first:'',last:''};
+  for(const e of entries){
+    a.rounds++;
+    a.courses.set(e.course.key,e.course);
+    if(e.date&&(!a.first||e.date<a.first))a.first=e.date;
+    if(e.date&&(!a.last||e.date>a.last))a.last=e.date;
+    if(Number.isFinite(e.sd)&&(a.bestSD==null||e.sd<a.bestSD))a.bestSD=e.sd;
+    if(e.gross!=null){
+      const k=e.n===9?'best9':'best18',curr=a[k];
+      if(!curr||e.relative<curr.relative||e.relative===curr.relative&&e.gross<curr.gross)a[k]={gross:e.gross,relative:e.relative};
+    }
+    if(Number.isFinite(e.net)){
+      const k=e.n===9?'net9':'net18';
+      if(a[k]==null||e.net>a[k])a[k]=e.net;
+    }
+    for(const k of ['pars','birdies','eagles'])a[k]+=e[k];
+  }
+  return a;
+}
+function courseArchitects(r,listed){
+  const names=[r?.c?.architect,...listed.map(c=>c.architect)].flatMap(v=>String(v??'')
+    .replace(/,\s*(Jr\.?|Sr\.?)(?=\s*(?:,|$))/gi,' $1')
+    .split(/[,;]/)).map(v=>v.trim()).filter(v=>v&&!['unknown','unbekannt','n a'].includes(key(v))&&key(v));
+  const result=new Map();
+  for(const name of names) result.set(key(name),name);
+  return result;
+}
+function analyze(records,maps,W,opts={}){
+  const world=maps.world.regions,eu=maps.europe.regions,de=maps.germany.regions;
+  const countries=regionIndex(world,regionAliases),states=regionIndex(de);
+  const countryMap=new Map(world.map(r=>[r.id,r]));
+  const stateIds=new Set(de.map(r=>r.id)),euIds=new Set(eu.map(r=>r.id));
+  const allCourses=new Map(),entries=[];
+  const cname=(name)=>{const k=key(opts.clubKey?.(name)??name);return localClubs[k]||k;};
+  const byClub=new Map();
+  for(const c of Array.isArray(opts.courses)?opts.courses:[]){
+    const k=cname(c?.name);
+    if(k){if(!byClub.has(k))byClub.set(k,[]);byClub.get(k).push(c);}
+  }
+  for(const row of Array.isArray(records)?records:[]){
+    const r=row.r,c=r?.c;
+    const stem=cname(c?.name);
+    if(!stem||!Array.isArray(r.scores))continue;
+    const location=c.location||c.city||opts.location?.(c)||'';
+    const listed=byClub.get(stem)||[];
+    const hint=resolveCountry(c.territory,countries);
+    const rawCountry=c.countryCode||c.country||opts.country?.(c)||'';
+    const hasState=[c.stateCode,c.state,c.region,c.subdivision,c.bundesland,location].map(v=>stateMatch(v,states)).find(Boolean);
+    const knownState=germanPlaces[stem]||germanPlaces[key(location)]||'';
+    let country=hint||resolveCountry(rawCountry,countries)||(hasState||knownState?'DE':'');
+    const matching=listed.filter(c=>{
+      const ct=resolveCountry(c.territory||c.countryCode||c.country,countries);
+      return !country||!ct||ct===country;
+    });
+    if(!country){
+      const candidates=[...new Set(matching.map(c=>resolveCountry(c.territory||c.countryCode||c.country,countries)).filter(Boolean))];
+      if(candidates.length===1)country=candidates[0];
+    }
+    let state='';
+    if(country==='DE'){
+      const candidates=[...new Set(matching.flatMap(c=>[c.stateCode,c.state,c.region,c.subdivision,c.bundesland]).map(c=>stateMatch(c,states)).filter(Boolean))];
+      state=hasState||(candidates.length===1?candidates[0]:knownState);
+    }
+    const id=JSON.stringify([stem,country||key(rawCountry)]);
+    const assignment=Object.hasOwn(opts.overrides||{},id)?opts.overrides[id]:null;
+    if(assignment&&countryMap.has(assignment.country)){
+      country=assignment.country;
+      state=country==='DE'&&stateIds.has(assignment.state)?assignment.state:country==='DE'?state:'';
+    }
+    const mapKey=JSON.stringify([stem,country||key(rawCountry)]);
+    if(!allCourses.has(mapKey)) allCourses.set(mapKey,{key:mapKey,editKey:id,name:c.name,country,state,location,rawCountry,architects:new Map(),entries:[]});
+    const place=allCourses.get(mapKey);
+    const countryListed=matching.filter(c=>{
+      const t=resolveCountry(c.territory||c.countryCode||c.country,countries);
+      return !country||!t||t===country;
+    });
+    for(const pair of courseArchitects(r,countryListed)) place.architects.set(...pair);
+    const {n,offset,scores}=W.parts(r);
+    const pars=Array.isArray(c.pars)?c.pars.slice(c.pars.length===n?0:offset,(c.pars.length===n?0:offset)+n).map(W.number):[];
+    const validPars=(n===9||n===18)&&pars.length===n&&pars.every(p=>Number.isInteger(p)&&p>=3&&p<=6);
+    const complete=validPars&&scores.every(Number.isInteger);
+    const gross=complete?scores.reduce((a,b)=>a+b,0):null;
+    const relative=complete?gross-pars.reduce((a,b)=>a+b,0):null;
+    const result=row.result??{};
+    const net=validPars&&scores.every(v=>v==='X'||Number.isInteger(v))?(Number.isFinite(result.netPoints)?result.netPoints:opts.net?.(r,n,offset)??null):null;
+    const e={course:place,date:W.date(r.date),n,sd:result.reason?null:result.sd,gross,relative,net,pars:0,birdies:0,eagles:0};
+    scores.forEach((s,i)=>{
+      const p=pars[i];
+      if(!Number.isInteger(s)||!Number.isInteger(p)||p<3||p>6)return;
+      const type={0:8,[-1]:5,[-2]:6}[s-p];
+      if((Array.isArray(r.excludedAchievements)?r.excludedAchievements:[]).includes((r.scores.length===n?i:offset+i)+':'+type))return;
+      const k={0:'pars',[-1]:'birdies',[-2]:'eagles'}[s-p];
+      if(k)e[k]++;
+    });
+    entries.push(e);place.entries.push(e);
+  }
+  const byRegion=new Map(),stateSet=new Set(),countrySet=new Set(),europeSet=new Set(),continentSet=new Set();
+  const add=(id,e)=>{if(!id)return;if(!byRegion.has(id))byRegion.set(id,[]);byRegion.get(id).push(e);};
+  for(const e of entries){
+    const {country,state}=e.course;
+    if(country){countrySet.add(country);add(country,e);}
+    if(state){stateSet.add(state);add(state,e);}
+    if(euIds.has(country))europeSet.add(country);
+    const continent=countryMap.get(country)?.continent;
+    if(continent&&continent!=='Seven seas (open ocean)')continentSet.add(continent);
+  }
+  return {allCourses,entries,byRegion,countrySet,stateSet,europeSet,continentSet};
+}
+return {key,analyze,summarize,regionIndex,resolveCountry};
+});

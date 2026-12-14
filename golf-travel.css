@@ -1,0 +1,46 @@
+/* Travel and passport styles, scoped to avoid global scorecard/grid selectors. */
+#stats-world #golfTravelTile{grid-column:1/-1;border:1px solid #c6dfe0;background:#e4f1f2}
+#golfTravelTile{display:flex;align-items:center;gap:.6rem;min-height:64px;min-width:0;color:#10384b}
+#golfTravelTile svg{width:25px;height:25px;flex:none;stroke:currentColor;fill:none;stroke-width:1.7}
+#golfTravelTile span{font-size:.88rem;font-weight:700;white-space:normal;overflow-wrap:anywhere}
+.gt-dialog{box-sizing:border-box;width:min(860px,calc(100% - 14px));max-width:none;max-height:calc(100dvh - 14px);padding:12px;color:#10243a;background:#f4fafb;border:1px solid #b9ccd5;border-radius:16px;overscroll-behavior:contain;overflow:auto}
+.gt-dialog::backdrop{background:#10243ab8}
+.gt-dialog h2,.gt-dialog h3,.gt-dialog h4{margin:.1em 0 .45em;line-height:1.2}
+.gt-dialog .gt-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:-12px;z-index:2;padding:8px 0;background:#f4fafb;border-bottom:1px solid #b9ccd5;margin-bottom:8px}
+.gt-dialog .gt-bar h2{margin:0;overflow-wrap:anywhere}
+.gt-dialog button{box-sizing:border-box;margin:0;min-height:44px;white-space:normal}
+.gt-dialog .gt-bar button{width:auto;flex:none}
+.gt-dialog section{box-sizing:border-box;padding:10px;border:1px solid #c8dce0;border-radius:12px;margin:0 0 10px;background:#fff}
+.gt-pass-grid,.gt-stat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.gt-pass-item,.gt-stat-grid>div{box-sizing:border-box;min-width:0;display:flex;flex-direction:column;gap:2px;padding:8px;background:#e9f3f4;border-radius:9px;overflow-wrap:anywhere}
+.gt-pass-item strong,.gt-stat-grid dd{margin:0;color:#064f57;font-size:1.09rem;font-weight:800}
+.gt-pass-item progress{width:100%;min-width:0;accent-color:#247447}
+.gt-pass-item small,.gt-stat-grid dt{font-size:.79rem}
+.gt-dialog .gt-passport p{margin:.55rem 0 0;font-size:.82rem}
+.gt-tabs,.gt-tools{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+.gt-dialog .gt-tabs button{flex:1 1 0;width:auto;min-width:0;padding:8px 4px;background:#dbecee;color:#10384b;overflow-wrap:anywhere}
+.gt-dialog .gt-tabs button[aria-pressed=true]{background:#007781;color:#fff}
+.gt-dialog .gt-tools button{width:auto;padding:6px 12px}
+.gt-dialog button:disabled{opacity:.55;cursor:default}
+.gt-dialog button:focus-visible,.gt-dialog select:focus-visible,.gt-map-pan:focus-visible{outline:2px solid #074d6a;outline-offset:2px}
+.gt-map-pan{box-sizing:border-box;max-height:min(50dvh,400px);overflow:auto;max-width:100%;background:#e6f1f5;border:1px solid #b9ccd5;border-radius:10px;overscroll-behavior:contain}
+.gt-map{display:block;width:100%;max-width:none;height:auto}
+.gt-region{fill:#cdd4d8;stroke:#65757d;stroke-width:.75;vector-effect:non-scaling-stroke;cursor:pointer}
+.gt-region.gt-played{fill:#388350;stroke:#275f3d}
+.gt-region.gt-marker{stroke:#263d46;stroke-width:1.1}
+.gt-region.gt-selected{stroke:#162a4e;stroke-width:2.2}
+.gt-legend{margin:5px 0;font-size:.85rem}
+.gt-dialog select{width:100%;min-width:0;max-width:100%;margin:3px 0 9px;min-height:44px;padding:6px;box-sizing:border-box;color:#10384b}
+.gt-dialog select[hidden]{display:none}
+.gt-stat-grid{margin:0 0 12px}
+.gt-courses{margin:.35rem 0;padding-inline-start:1.15rem}
+.gt-courses li{padding:4px 0;overflow-wrap:anywhere}
+.gt-courses li span,.gt-courses li small{display:block}
+.gt-editor{box-sizing:border-box;margin:12px 0;background:#fff;border:1px solid #c8dce0;border-radius:12px;padding:8px}
+.gt-editor summary{cursor:pointer;font-weight:700}
+.gt-editor-item{box-sizing:border-box;padding:8px;border-top:1px solid #c8dce0}
+.gt-editor-item p{margin:.3rem 0;font-size:.85rem;overflow-wrap:anywhere}
+.gt-editor-item p:empty{display:none}
+.gt-editor-item [role=alert]{color:#8c3024}
+.gt-sources{margin:8px 0 0;font-size:.84rem}
+@media (min-width:650px){.gt-pass-grid{grid-template-columns:repeat(5,minmax(0,1fr))}.gt-stat-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}

@@ -47,6 +47,7 @@ function compute(){
   const {o,manual,lookup}=indexSources();
   return {...W.build(data.archive,data.profile?.id,lookup,(name)=>geoKey(name).replace(/\b(gmbh|e v)\b/g,'').replace(/\s+/g,' ').trim().replace(/^(golfclub markkleeberg am see|markkleeberger golfclub)$/,'markkleeberg')),official:o,manual};
 }
+globalThis.golfbagWHSData=compute;
 const metric=(name,value,caption='')=>'<div class="wh-metric"><span>'+safe(name)+'</span><strong>'+safe(value)+'</strong>'+(caption?'<small>'+safe(caption)+'</small>':'')+'</div>';
 function chart(a,b){
   const points=[...a,...b];
@@ -485,7 +486,7 @@ function showHandicap(){
     '<section class="wh-section"><div class="wh-metrics">'+metric(L('Offizieller DGV-Handicap-Index','Official DGV handicap index'),hc(last?.hi),last?L('Importierter Stand vom ','Imported snapshot from ')+day(last.date):manual?L('Kein DGV-Import. Manuell: ','No DGV import. Manual entry: ')+hc(manual.hi):L('Kein DGV-Import','No DGV import'))+
       metric(L('Golfbag-Handicap','Golfbag handicap'),hc(state.hi),L('Inoffiziell','Unofficial'))+metric(L('Golfbag minus DGV','Golfbag minus DGV'),difference(compare))+metric(L('Geeignete Runden','Eligible rounds'),String(state.count),state.count?L('Davon im aktuellen Fenster: ','In the current window: ')+state.window.length:'')+'</div></section>'+categorySection()+
       '<section class="wh-section">'+(state.cap||state.low!=null?'<p>'+safe('Low Handicap Index: '+hc(state.low)+(state.cap?' · '+(state.cap==='hard'?'Hard Cap':'Soft Cap'):''))+'</p>':'')+
-      '<h3>'+safe(L('Handicap-Verlauf','Handicap history'))+'</h3>'+chart(o,state.history)+(openLegacy?'<button id="whLegacy" type="button" class="secondary">'+safe(L('Manuelle Handicap-Einträge und Importverlauf','Manual handicap entries and import history'))+'</button>':'')+'</section>'+
+      '<h3>'+safe(L('Handicap-Verlauf','Handicap history'))+'</h3>'+(globalThis.GolfbagHcpTrend?'<div id="whTrend"></div>':chart(o,state.history))+(openLegacy?'<button id="whLegacy" type="button" class="secondary">'+safe(L('Manuelle Handicap-Einträge und Importverlauf','Manual handicap entries and import history'))+'</button>':'')+'</section>'+
     '<section class="wh-section"><h3>'+safe(L('Die letzten 20 Ergebnisse','The last 20 results'))+'</h3>'+last20(state)+'</section>'+
     '<details class="wh-section"><summary>'+safe(L('Nicht berücksichtigt','Not included')+' · '+(rejected.length+duplicates.length))+'</summary>'+
       (rejected.length+duplicates.length?[...rejected,...duplicates].map(r=>'<p>'+safe(day(r.date)+' · '+r.r.c.name+' · '+(duplicates.includes(r)?L('Doppelte Runde','Duplicate round'):reasons()[r.result.reason]))+' '+originButton(r,L('Scorecard öffnen','Open scorecard'))+'</p>').join(''):'<p>'+safe(L('Keine ausgeschlossenen eigenen Runden.','No excluded personal rounds.'))+'</p>')+'</details>'+
@@ -511,6 +512,7 @@ function showHandicap(){
   }
   for(const b of detail.querySelectorAll('[data-wh-origin]'))b.onclick=onOrigin;
   renderCategories(bundle,onOrigin);
+  globalThis.GolfbagHcpTrend?.mount($('whTrend'),bundle,{open:key=>onOrigin.call({dataset:{whOrigin:key}}),flag:regionFlag});
   simulator(bundle);
 }
 const wasRender=renderLifeMenu;
