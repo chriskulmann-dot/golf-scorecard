@@ -39,19 +39,16 @@ const own=()=>data.profile?.id;
 const readOverrides=()=>own()&&Object.hasOwn(data.travelGeo||{},own())?data.travelGeo[own()]:{};
 function compute(){
   const bundle=globalThis.golfbagWHSData?.()??W.build(data.archive,own(),()=>null,geoKey);
-  const courses=Array.isArray(data.courses)?data.courses.slice():[];
-  const historical=typeof ownLife==='function'?ownLife():[];
-  for(const a of historical){
-    if(a?.club)courses.push({...a,name:a.club});
-  }
-  return S.analyze(bundle.rounds,M,W,{courses,visits:historical,country:countryOf,location:locationOf,clubKey:geoKey,overrides:readOverrides()});
+  const results=new Map(bundle.rounds.map(row=>[row.r,row.result]));
+  const history=ownLife();
+  return golfPlayedRoster(ownRounds().map(r=>({r,result:results.get(r),skipRound:!results.has(r)})),history);
 }
 function saveOverride(place,country,state){
   const owner=own();
   if(!owner||country&&!countries.has(country)||state&&!M.germany.regions.some(r=>r.id===state))return false;
   const perOwner={...readOverrides()};
+  for(const k of place.editKeys||[place.editKey])delete perOwner[k];
   if(country)perOwner[place.editKey]={country,state:country==='DE'?state:''};
-  else delete perOwner[place.editKey];
   const next={...data.travelGeo,[owner]:perOwner};
   try{
     // Fail atomically if local storage is full. Do not edit archive or WHS state.
@@ -117,7 +114,7 @@ function renderRegion(){
   const ul=el('ul',null,{class:'gt-courses'});
   for(const c of [...a.courses.values()].sort((x,y)=>locale(x.name,y.name))){
     const li=el('li');
-    li.append(el('strong',c.name),el('span',c.entries.length?c.entries.length+' '+l(c.entries.length===1?'Runde':'Runden',c.entries.length===1?'round':'rounds'):l('Historischer Besuch · keine Scorecard','Historical visit · no scorecard')));
+    li.append(el('strong',c.name),el('span',c.entries.length?c.entries.length+' '+l(c.entries.length===1?'Runde':'Runden',c.entries.length===1?'round':'rounds'):c.visits.length?l('Historischer Besuch · keine Scorecard','Historical visit · no scorecard'):l('Historisch gespielt · keine Scorecard','Played historically · no scorecard')));
     if(c.visits.length)li.append(el('small',c.visits.length+' · '+l('Besuche ohne Scorecard','Visits without scorecard')));
     if(c.architects.size)li.append(el('small',l('Architektur: ','Architecture: ')+list([...c.architects.values()].sort(locale))));
     ul.append(li);
@@ -196,14 +193,15 @@ function passport(){
     if(note)card.append(el('small',note));
     listBox.append(card);
   }
-  sub.append(listBox,el('p',l('Eigene Runden und historische Platzbesuche zählen für Karte und Golfpass. Ein Platz zählt nur einmal. Rundenzahl und Spielstatistik stammen ausschließlich aus Scorecards.','Your archived rounds and historical course visits count towards the maps and passport. Each course counts once. Round counts and playing statistics come only from scorecards.'),{class:'muted'}));
+  sub.append(listBox,el('p',l('Eigene Runden und historische Platzbesuche zählen für Karte und Golfpass. Auch ein historisches Spielergebnis belegt einen bespielten Platz. Jeder Platz zählt einmal; Rundenzahl und Spielstatistik hier stammen nur aus Scorecards.','Your rounds, historical visits and recorded historical achievements mark courses as played. Each course counts once; round counts and playing statistics here come only from scorecards.'),{class:'muted'}));
   return sub;
 }
 function editor(){
   const overrides=readOverrides()||{}, unresolved=[], edited=[];
+  const isEdited=c=>[...(c.editKeys||[c.editKey])].some(k=>Object.hasOwn(overrides,k));
   for(const c of model.allCourses.values()){
     if(!c.country||(c.country==='DE'&&!c.state))unresolved.push(c);
-    else if(Object.hasOwn(overrides,c.editKey))edited.push(c);
+    else if(isEdited(c))edited.push(c);
   }
   if(!unresolved.length&&!edited.length)return null;
   const block=el('details',null,{class:'gt-editor'});
@@ -244,7 +242,7 @@ function editor(){
     }
     const actions=el('div',null,{class:'gt-tools'});
     actions.append(btn(l('Zuordnung speichern','Save assignment'),()=>commit(false)));
-    if(Object.hasOwn(overrides,c.editKey))actions.append(btn(l('Zurücknehmen','Undo'),()=>commit(true),{class:'secondary'}));
+    if(isEdited(c))actions.append(btn(l('Zurücknehmen','Undo'),()=>commit(true),{class:'secondary'}));
     card.append(country,state,actions,err);
     ul.append(card);
   }
