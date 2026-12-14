@@ -1,0 +1,512 @@
+/* Local scorecard import. Never uploads photos or PDF contents. */
+(()=>{
+'use strict';
+const C=globalThis.GolfbagDGVCard, grid=document.getElementById('settingsTiles');
+if(!grid||!C)return;
+const L=(de,en)=>document.documentElement.lang==='en'?en:de;
+const $el=(tag,text='',attrs={})=>{const n=document.createElement(tag);n.textContent=text;for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
+const btn=text=>$el('button',text,{type:'button'});
+const root=new URL('./',location.href),assets=new URL('__dgv_tools/',root),toolsCache='golfbag-dgv-tools-v1',inboxCache='golfbag-dgv-share-v1';
+const asset=name=>new URL(name,assets).href;
+const dialog=$el('dialog','',{id:'dgvCardDialog',translate:'no','aria-labelledby':'dgvCardTitle'});document.body.append(dialog);
+const launcher=btn(''),courseLauncher=btn(''),generalLauncher=btn('');launcher.id='dgvCardLaunch';launcher.className=courseLauncher.className='secondary';courseLauncher.id='dgvPhotoCourseLaunch';generalLauncher.id='dgvPhotoGeneralLaunch';generalLauncher.className='dgv-home-import';
+const launcherIcon=$el('span','',{class:'dgv-home-icon','aria-hidden':'true'});
+launcherIcon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l1.6-2h4.8L16 6h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/><circle cx="12" cy="13" r="3.2"/></svg>';
+const launcherTitle=$el('b'),launcherHint=$el('small'),launcherCopy=$el('span','',{class:'dgv-home-copy'});
+launcherCopy.append(launcherTitle,launcherHint);generalLauncher.append(launcherIcon,launcherCopy,$el('span','›',{class:'dgv-home-arrow','aria-hidden':'true'}));
+launcher.onclick=()=>open();courseLauncher.onclick=()=>open(null,false,true);generalLauncher.onclick=()=>open(null,false,false,true);
+function attachLaunch(){
+  const parent=document.getElementById('dgvImportGroup');
+  if(parent&&!launcher.isConnected)parent.insertBefore(launcher,parent.children[2]||null);
+  launcher.textContent=L('📷 Einzelne Golf.de-Scorekarte importieren','📷 Import a Golf.de scorecard');
+  const place=document.getElementById('editClub')?.closest('label');
+  if(place&&!courseLauncher.isConnected)place.before(courseLauncher);
+  courseLauncher.textContent=L('📷 Platz aus Scorekarte anlegen','📷 Add course from a scorecard');
+  const homeGrid=document.getElementById('homePlay')?.closest('.home-grid');
+  if(homeGrid&&!generalLauncher.isConnected)homeGrid.append(generalLauncher);
+  launcherTitle.textContent=L('Scorekarte importieren','Import a scorecard');
+  launcherHint.textContent=L('Foto, Screenshot oder PDF auswählen','Choose a photo, screenshot or PDF');
+}
+attachLaunch();
+window.addEventListener('DOMContentLoaded',attachLaunch,{once:true});
+new MutationObserver(attachLaunch).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+let shared=null;
+function status(el,de,en){el.textContent=L(de,en);}
+async function readyCache(){
+  await navigator.serviceWorker.ready;
+  if(navigator.serviceWorker.controller)return caches.open(toolsCache);
+  throw Error('control');
+}
+async function installTools(out){
+  const cache=await readyCache();
+  let progress=0;
+  const total=DGV_CARD_ASSETS.reduce((a,v)=>a+v[3],0);
+  for(const [name,url,sha,size] of DGV_CARD_ASSETS){
+    if(!await cache.match(asset(name))){
+      const response=await fetch('https://cdn.jsdelivr.net/npm/'+url,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(35000)});
+      if(!response.ok)throw Error('download');
+      const bytes=await response.arrayBuffer(),hash=await crypto.subtle.digest('SHA-256',bytes);
+      if(bytes.byteLength!==size||Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('')!==sha)throw Error('integrity');
+      await cache.put(asset(name),new Response(bytes,{headers:{'Content-Type':name.endsWith('.gz')?'application/gzip':'text/javascript; charset=UTF-8'}}));
+    }
+    progress+=size;
+    status(out,'Offline-Paket: '+Math.floor(100*progress/total)+' %','Offline pack: '+Math.floor(100*progress/total)+'%');
+  }
+}
+async function installed(){
+  const cache=await caches.open(toolsCache);
+  return (await Promise.all(DGV_CARD_ASSETS.map(x=>cache.match(asset(x[0]))))).every(Boolean);
+}
+let scriptPromise=null;
+function loadTesseract(){
+  return scriptPromise||=(new Promise((resolve,reject)=>{
+    const script=$el('script','',{src:asset('tesseract.min.js')});
+    script.onload=()=>globalThis.Tesseract?resolve(globalThis.Tesseract):reject(Error('ocr script'));
+    script.onerror=()=>{script.remove();reject(Error('ocr script'));};
+    document.head.append(script);
+  })).catch(e=>{scriptPromise=null;throw e;});
+}
+function ocrLines(tsv){
+  const rows=new Map();
+  for(const line of (tsv||'').split('\n')){
+    const c=line.split('\t');
+    if(c[0]!=='5'||!c[11]?.trim())continue;
+    const y=+c[7]+ +c[9]/2;
+    // Tesseract often splits columns into separate blocks. Reunite only same-baseline tokens.
+    const key=[...rows.keys()].find(k=>Math.abs(k-y)<=Math.max(4,+c[9]*.38))??y;
+    if(!rows.has(key))rows.set(key,[]);
+    rows.get(key).push({x:+c[6],w:+c[8],h:+c[9],text:c[11]});
+  }
+  return [...rows].sort((a,b)=>a[0]-b[0]).map(v=>v[1]);
+}
+function pdfLines(items){
+  const rows=new Map();
+  for(const item of items){
+    if(!item.str?.trim()||!item.transform)continue;
+    const [,,,,x,y]=item.transform,key=[...rows.keys()].find(k=>Math.abs(k-y)<2)??y;
+    if(!rows.has(key))rows.set(key,[]);
+    rows.get(key).push({x,w:item.width,h:item.height,text:item.str});
+  }
+  return [...rows].sort((a,b)=>b[0]-a[0]).map(v=>v[1]);
+}
+async function readImage(image,out){
+  const T=await loadTesseract();
+  let timer,worker,aborted=false;
+  const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{aborted=true;reject(Error('ocr timeout'));},45000);});
+  const run=async()=>{
+    worker=await T.createWorker('deu',1,{
+      workerBlobURL:false,workerPath:asset('worker.min.js'),corePath:asset('tesseract-core-lstm.wasm.js'),
+      langPath:assets.href.replace(/\/$/,''),cacheMethod:'none',logger:m=>{
+        if(!aborted&&m.status==='recognizing text')status(out,'Texterkennung: '+Math.floor(m.progress*100)+' %','Recognizing text: '+Math.floor(m.progress*100)+'%');
+      },errorHandler:()=>{}
+    });
+    try{
+      if(aborted)throw Error('ocr timeout');
+      await worker.setParameters({tessedit_pageseg_mode:T.PSM.SINGLE_BLOCK,preserve_interword_spaces:'1'});
+      const {data:r}=await worker.recognize(image,{}, {text:true,tsv:true});
+      const layout=C.layoutText(ocrLines(r.tsv));
+      return {layout,text:r.text,confidence:r.confidence};
+    }finally{if(worker)await worker.terminate();}
+  };
+  try{return await Promise.race([run(),deadline]);}
+  finally{clearTimeout(timer);if(aborted&&worker)await worker.terminate();}
+
+}
+async function prepareImage(file){
+  const image=await createImageBitmap(file);
+  try{
+    const scale=Math.min(1,2600/Math.max(image.width,image.height));
+    const canvas=$el('canvas');canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));
+    const ctx=canvas.getContext('2d',{alpha:false});ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);return canvas;
+  }finally{image.close();}
+}
+async function typeOf(file){
+  if(!file?.size||file.size>20_000_000)throw Error('size');
+  const sig=new Uint8Array(await file.slice(0,8).arrayBuffer());
+  if(sig[0]===137&&sig[1]===80&&sig[2]===78&&sig[3]===71)return 'png';
+  if(sig[0]===255&&sig[1]===216&&sig[2]===255)return 'jpeg';
+  if(String.fromCharCode(...sig.slice(0,5))==='%PDF-')return 'pdf';
+  throw Error('type');
+}
+async function getShared(id){
+  if(!/^\d{13}-[0-9a-f-]{36}$/i.test(id))return null;
+  const key=new URL('__dgv_inbox/'+id,root),stamp=Number(id.slice(0,13));key.searchParams.set('t',String(stamp));
+  const cache=await caches.open(inboxCache),res=await cache.match(key);
+  if(!res)return null;
+  await cache.delete(key);
+  if(Date.now()-stamp>3600000)return null;
+  return new File([await res.blob()],decodeURIComponent(res.headers.get('X-Filename')||'Scorecard'),{type:res.headers.get('Content-Type')});
+}
+const placeKey=v=>typeof geoKey==='function'?geoKey(v).replace(/\b(?:e v|gmbh)\b/g,'').replace(/\s+/g,' ').trim():C.club(v);
+const teeKey=v=>globalThis.GolfbagWHS?.teeKey(v)||C.club(v);
+const category=v=>/\b(damen|women|ladies|female)\b/i.test(v??'')?'women':/\b(herren|men|male)\b/i.test(v??'')?'men':'';
+const sameTee=(a,b)=>teeKey(a)===teeKey(b)&&(!category(a)||!category(b)||category(a)===category(b));
+function countryKey(v){
+  if(!String(v??'').trim())return '';
+  const raw=String(v).trim();
+  if(/^[a-z]{2}$/i.test(raw))return raw.toUpperCase();
+  return (typeof architectFlags==='function'?architectFlags().get(raw.toLowerCase()):null)||C.club(raw);
+}
+const metadataCache=new Map();
+async function lookupPlace(name,country){
+  const key=JSON.stringify([name,countryKey(country),document.documentElement.lang]);
+  if(metadataCache.has(key))return metadataCache.get(key);
+  const lang=L('de','en'),languages=lang==='de'?'de|en':'en|de';
+  const endpoint=new URL('https://www.wikidata.org/w/api.php');
+  const req=async params=>{
+    endpoint.search=new URLSearchParams({...params,format:'json',origin:'*'});
+    const r=await fetch(endpoint,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(8000)});
+    if(!r.ok)throw Error('wikidata');
+    return r.json();
+  };
+  let hits=(await req({action:'wbsearchentities',search:name,language:lang,uselang:lang,limit:'6'})).search||[];
+  if(!hits.some(h=>placeKey(h.label)===placeKey(name))&&lang!=='en'){
+    hits=hits.concat((await req({action:'wbsearchentities',search:name,language:'en',uselang:'en',limit:'6'})).search||[]);
+  }
+  const ids=[...new Set(hits.map(h=>h.id).filter(id=>/^Q\d+$/.test(id)))];
+  const db=async(ids,props)=>ids.length?(await req({action:'wbgetentities',ids:ids.join('|'),props,languages,languagefallback:'1'})).entities||{}:{};
+  const items=Object.values(await db(ids,'labels|aliases|descriptions|claims'));
+  const claim=(x,prop)=>[...new Set((x.claims?.[prop]||[]).filter(c=>c.rank!=='deprecated').map(c=>c.mainsnak?.datavalue?.value?.id).filter(id=>/^Q\d+$/.test(id)))];
+  const names=e=>[...Object.values(e.labels||{}),...Object.values(e.aliases||{}).flat()].map(v=>v.value);
+  const exact=items.filter(e=>names(e).some(v=>placeKey(v)===placeKey(name))&&(
+    claim(e,'P31').includes('Q1048525')||Object.values(e.descriptions||{}).some(x=>/\b(golf course|golf club|golfplatz|golfclub)\b/i.test(x.value))));
+  if(!exact.length){metadataCache.set(key,null);return null;}
+  const countryIds=[...new Set(exact.flatMap(e=>claim(e,'P17')))];
+  const countryLabels=await db(countryIds,'labels|aliases');
+  const eligible=country?exact.filter(e=>claim(e,'P17').some(id=>names(countryLabels[id]||{}).some(n=>countryKey(n)===countryKey(country)))):exact;
+  if(eligible.length!==1){metadataCache.set(key,null);return null;}
+  const e=eligible[0],label=x=>x?.labels?.[lang]?.value||x?.labels?.en?.value||x?.labels?.de?.value||'';
+  const ci=claim(e,'P17'),arch=claim(e,'P84'),architects=await db(arch.slice(0,6),'labels');
+  const result={qid:e.id,country:ci.length===1?label(countryLabels[ci[0]]):'',architect:arch.length<=6?arch.map(id=>label(architects[id])).filter(Boolean).join(', '):''};
+  metadataCache.set(key,result);return result;
+}
+
+const fieldSpec=()=>[
+ ['club',L('Golfplatz*','Course*'),'text'],['date',L('Spieldatum*','Playing date*'),'date'],
+ ['event',L('Turniername','Tournament'),'text'],['tee',L('Abschlag','Tee'),'text'],['country',L('Land','Country'),'text'],['city',L('Ort','Town'),'text'],['architect',L('Golfplatzarchitekt','Course architect'),'text'],
+ ['hcp',L('HCPI am Spieltag','Playing-day Handicap Index'),'decimal'],['cr','Course Rating','decimal'],['slope','Slope','numeric'],
+ ['ph',L('Spielhandicap (PH)','Playing handicap (PH)'),'numeric'],['gbe',L('GBE gesamt laut Karte','Total adjusted gross shown'),'numeric'],
+ ['roundType',L('Rundenart','Round type'),'select']
+];
+function open(initial=null,shareError=false,preferCourse=false,general=false){
+  if(dialog.open)return;
+  let picked=initial??shared,processing=false,draft=null,owner=null,checked=false,saveMode='round';
+  dialog.replaceChildren();
+  const heading=$el('h2',preferCourse?L('Platz aus Scorekarte anlegen','Add course from a scorecard'):general?L('Scorekarte importieren','Import a scorecard'):L('Golf.de-Scorekarte importieren','Import a Golf.de scorecard'),{id:'dgvCardTitle'});
+  const close=btn(L('Schließen','Close'));close.className='secondary';
+  close.onclick=()=>{if(!processing)dialog.close();};
+  dialog.oncancel=e=>{if(processing)e.preventDefault();};
+  dialog.onclose=()=>{image.removeAttribute('src');raw.replaceChildren();};
+  const intro=$el('p',L('Fotografiere eine Clubkarte oder teile eine einzelne Golf.de-Scorekarte. Hier kannst du eine Datei auswählen und danach den Platz, die Runde oder beides speichern. Fotos und PDFs bleiben auf deinem Gerät.','Photograph a club scorecard or share an individual Golf.de scorecard. Select a file here and then save the course, the round, or both. Photos and PDFs stay on your device.'));
+  const pack=btn(L('Offline-Paket laden (ca. 7 MB)','Download offline pack (about 7 MB)'));
+  const label=$el('label',L('Scorekarte (PNG, JPEG oder PDF)','Scorecard (PNG, JPEG or PDF)'));
+  const file=$el('input','',{type:'file',accept:'.png,.jpg,.jpeg,.pdf,image/png,image/jpeg,application/pdf',id:'dgvCardFile'});label.append(file);
+  const source=$el('p','',{class:'dgv-file-name'});source.textContent=picked?.name||'';
+  const pageLabel=$el('label',L('PDF-Seite (eine Scorekarte pro Seite)','PDF page (one scorecard per page)'));
+  const pageNo=$el('input','',{type:'number',value:'1',min:'1',step:'1',inputmode:'numeric',id:'dgvCardPage'});pageLabel.append(pageNo);
+  pageLabel.hidden=!/pdf$/i.test(picked?.name??'')&&picked?.type!=='application/pdf';
+  const inspect=btn(L('Automatisch erkennen','Recognize automatically')),manual=btn(L('Manuell erfassen','Enter manually'));
+  const out=$el('p','',{role:'status',id:'dgvCardStatus'}),editor=$el('section','',{id:'dgvCardEditor'});
+  const original=$el('details');original.hidden=true;
+  original.append($el('summary',L('Original und erkannten Text ansehen','View source and recognized text')));
+  const image=$el('img','',{alt:L('Original-Scorekarte','Original scorecard'),loading:'lazy'});
+  const raw=$el('pre');original.append(image,raw);
+  const updateFile=()=>{
+    if(!file.files?.[0])return;
+    picked=file.files[0];source.textContent=picked.name;draft=null;editor.replaceChildren();
+    pageLabel.hidden=!/pdf$/i.test(picked.name)&&picked.type!=='application/pdf';original.hidden=true;
+    out.textContent='';
+  };
+  file.onchange=updateFile;
+  const updatePack=async()=>{if(await installed())pack.textContent=L('✓ Offline-Paket bereit','✓ Offline pack ready')};
+  updatePack().catch(()=>{});
+  function busy(v){
+    processing=v;
+    for(const b of [pack,inspect,manual,close,file,pageNo])b.disabled=v;
+  }
+  pack.onclick=async()=>{
+    busy(true);try{await installTools(out);await updatePack();status(out,'Erkennung ist jetzt auch ohne Internet verfügbar.','Recognition is now available without an internet connection.');}
+    catch(e){status(out,e.message==='control'?'Die App online neu öffnen und erneut versuchen.':'Offline-Paket nicht vollständig geladen. Gehe online und versuche es erneut.','Could not install the offline pack. Reopen the app online and retry.');}
+    finally{busy(false);}
+  };
+  const renderOriginal=(canvas,text)=>{
+    image.hidden=!canvas;
+    if(canvas)image.src=canvas.toDataURL('image/jpeg',.8);else image.removeAttribute('src');
+    raw.textContent=text||'';original.hidden=!canvas&&!text;
+  };
+  inspect.onclick=async()=>{
+    if(!picked){status(out,'Bitte eine Datei auswählen.','Select a file first.');return;}
+    if(!await installed()){status(out,'Bitte einmal online „Offline-Paket laden“ antippen. Die manuelle Eingabe ist schon verfügbar.','Tap “Download offline pack” once while online. Manual entry is already available.');return;}
+    busy(true);editor.replaceChildren();draft=null;const expected=data.profile?.id;
+    try{
+      const kind=await typeOf(picked),ref=C.historyFor(data,expected);
+      let decoded,display='',canvas=null;
+      status(out,'Scorekarte wird lokal gelesen …','Reading the scorecard locally …');
+      let quality=null;
+      if(kind==='pdf'){
+        const PDF=await import(asset('pdf.min.mjs'));PDF.GlobalWorkerOptions.workerSrc=asset('pdf.worker.min.mjs');
+        const task=PDF.getDocument({data:new Uint8Array(await picked.arrayBuffer()),isEvalSupported:false,disableFontFace:true,enableXfa:false});
+        try{
+          const pdf=await task.promise,n=Number(pageNo.value);
+          if(!Number.isInteger(n)||n<1||n>pdf.numPages){status(out,'Bitte eine PDF-Seite von 1 bis '+pdf.numPages+' wählen.','Choose a PDF page from 1 to '+pdf.numPages+'.');return;}
+          const page=await pdf.getPage(n),txt=await page.getTextContent();
+          const layout=C.layoutText(pdfLines(txt.items));decoded=C.decode(layout,ref);display=layout;
+          const originalView=page.getViewport({scale:1}),view=page.getViewport({scale:Math.min(3,2000/Math.max(originalView.width,originalView.height))});
+          canvas=$el('canvas');canvas.width=Math.ceil(view.width);canvas.height=Math.ceil(view.height);
+          await page.render({canvasContext:canvas.getContext('2d',{alpha:false}),viewport:view}).promise;
+          if(!decoded.draft.holes.some(h=>h.strokes!=null)){
+            const ocr=await readImage(canvas,out);quality=ocr.confidence;display=ocr.layout||ocr.text||display;
+            const fromImage=C.decode(display,ref);
+            if(fromImage.draft.holes.length||!decoded.draft.holes.length)decoded=fromImage;
+          }
+        }finally{await task.destroy();}
+      }else{
+        canvas=await prepareImage(picked);const r=await readImage(canvas,out);quality=r.confidence;
+        const laid=C.decode(r.layout,ref),plain=C.decode(r.text,ref);
+        // The coordinate-based parse is preferred. Do not fall back to rows that would shift after a gap.
+        decoded=laid.draft.holes.length||laid.ambiguous?laid:plain;display=r.layout||r.text;
+      }
+      if(data.profile?.id!==expected)throw Error('profile');
+      renderOriginal(canvas,display);
+      const d=decoded.draft,recognized=d.holes.filter(h=>h.strokes!=null).length;
+      start(d,expected);
+      if(recognized&&!decoded.ambiguous)status(out,recognized+' Lochscores vorgeschlagen. '+(quality!=null&&quality<70?'Die Texterkennung war unsicher. ':'')+'Bitte mit dem Original vergleichen.',recognized+' hole scores suggested. '+(quality!=null&&quality<70?'Recognition confidence was low. ':'')+'Compare with the original before saving.');
+      else if(d.holes.some(h=>h.par!=null)&&!decoded.ambiguous)status(out,'Bahndaten vorgeschlagen. Ohne tatsächliche Schläge kannst du nur den Platz speichern.','Hole data suggested. Without actual strokes you can save the course only.');
+      else status(out,'Keine eindeutigen Lochscores erkannt. Prüfe, ob im PDF eine andere Seite die Scorekarte enthält, oder trage die Werte unten ein.','No unambiguous hole scores found. Try the scorecard page in the PDF or enter values below.');
+    }catch(e){
+      status(out,e.message==='size'?'Die Datei muss kleiner als 20 MB sein.':e.message==='type'?'Nur PNG, JPEG oder PDF werden unterstützt.':'Die Datei konnte nicht automatisch gelesen werden. Du kannst die Werte manuell erfassen.',
+        e.message==='size'?'The file must be under 20 MB.':e.message==='type'?'Only PNG, JPEG or PDF is supported.':'Could not read the file automatically. You can enter values manually.');
+    }finally{busy(false);}
+  };
+  manual.onclick=async()=>{
+    if(picked){
+      try{
+        const kind=await typeOf(picked);
+        if(kind!=='pdf')renderOriginal(await prepareImage(picked),'');
+      }catch{}
+    }
+    if(!draft)start(C.decode('').draft,data.profile?.id);
+  };
+  function matchFields(target){
+    const fields=C.candidate(draft,C.historyFor(data,owner));if(!fields||!Object.keys(fields).length)return false;
+    for(const [k,v] of Object.entries(fields)){
+      // Numeric plus-Handicap from an archive is stored as negative; show it as entered.
+      draft[k]=k==='hcp'&&typeof v==='number'&&v<0?'+'+Math.abs(v):v;
+    }
+    return true;
+  }
+  function start(d,profile){
+    draft=d;owner=profile;checked=false;saveMode=preferCourse||(!d.holes.some(h=>h.strokes!=null)&&d.holes.some(h=>h.par!=null))?'course':'round';
+    const numbers=d.holes.map(h=>h.no);
+    let layout=numbers.length&&numbers.every(n=>n>=10)?'back':numbers.length&&numbers.every(n=>n<=9)?'front':'18';
+    // A partial crop never asserts a 9-hole round. User must choose the actual layout.
+    if(numbers.length<9)layout='18';
+    const reshape=side=>{
+      const old=new Map(draft.holes.map(h=>[h.no,h])),offset=side==='back'?9:0,n=side==='18'?18:9;
+      draft.holes=Array.from({length:n},(_,i)=>old.get(i+offset+1)||C.newHole(i+offset+1));
+    };
+    reshape(layout);
+    const filled=matchFields();
+    const draw=(matched=filled,keepLocal=false)=>{
+      editor.replaceChildren();
+      editor.append($el('h3',L('Vorschau und Korrektur','Review and edit')));
+      if(matched)editor.append($el('p',L('Fehlende Kopfdaten wurden aus einem eindeutigen lokalen Treffer vorgeschlagen. Bitte ebenfalls prüfen.','Missing details were suggested from an unambiguous local match. Review those too.'),{class:'dgv-notice'}));
+      const head=$el('div','',{class:'dgv-inputs'});
+      function input(lbl,k,kind){
+        const wrap=$el('label',lbl),v=draft[k]??'';
+        let e;
+        if(kind==='select'){
+          e=$el('select');
+          for(const [x,txt] of [['',L('Nicht festgelegt','Not specified')],['tournament',L('Turnier','Tournament')],['rpr','RPR'],['casual',L('Privat / nicht vorgabewirksam','Casual / non-qualifying')]])e.append($el('option',txt,{value:x}));
+        }else e=$el('input','',{type:kind==='date'?'date':'text',inputmode:['decimal','numeric'].includes(kind)?kind:'text',maxlength:'160'});
+        e.dataset.field=k;e.value=v;wrap.append(e);e.oninput=()=>{draft[k]=e.value.trim();if(['club','country','architect'].includes(k))delete draft.placeQid;refresh(true);};return wrap;
+      }
+      for(const [key,l,kind] of fieldSpec())head.append(input(l,key,kind));
+      const layoutLabel=$el('label',L('Gespielte Bahnen','Holes played'));
+      const select=$el('select','',{id:'dgvCardLayout'});
+      for(const [key,label] of [['18','1–18'],['front','1–9'],['back','10–18']])select.append($el('option',label,{value:key}));
+      select.value=layout;
+      select.onchange=()=>{
+        const old=draft.holes.filter(h=>Object.entries(h).some(([k,v])=>k!=='no'&&v!=null&&v!==''));
+        const begin=select.value==='back'?10:1,end=select.value==='front'?9:18;
+        if(old.some(h=>h.no<begin||h.no>end)&&!confirm(L('Werte außerhalb der gewählten Bahnen aus der Vorschau entfernen?','Remove values outside the selected holes from the preview?'))){select.value=layout;return;}
+        layout=select.value;reshape(layout);checked=false;draw(matched);
+      };
+      layoutLabel.append(select);head.append(layoutLabel);editor.append(head);
+      const match=btn(L('Mit DGV-Verlauf und Archiv abgleichen','Match DGV history and archive'));
+      match.className='secondary';match.onclick=()=>{
+        checked=false;
+        if(matchFields())draw(true);else status(out,'Keine eindeutig zuordenbaren fehlenden Kopfdaten gefunden.','No unambiguous match for missing details was found.');
+      };
+      const localBox=$el('details'),localHeader=$el('summary',L('Vorhandenen Platz oder Abschlag nutzen','Use a saved course or tee'));
+      const localSelect=$el('select','',{'aria-label':L('Gespeicherten Abschlag auswählen','Choose a saved tee')});
+      const applyLocal=btn(L('Fehlende Werte vom Abschlag ergänzen','Fill missing values from tee'));
+      const look=btn(L('Land und Architekt nachschlagen','Look up country and architect'));
+      const lookupStatus=$el('p','',{role:'status',class:'dgv-meta-status'});
+      const cite=$el('p');
+      applyLocal.className=look.className='secondary';
+      localBox.append(localHeader,localSelect,applyLocal,look,lookupStatus,cite,
+        $el('small',L('Zuerst wird lokal gesucht. Falls nötig, geht nur der öffentliche Golfplatzname an Wikidata, nie dein Foto oder Ergebnis.','Searches locally first. If needed, only the public course name goes to Wikidata, never your photo or result.')));
+      editor.append(localBox);
+      let selectedTee='';
+      const local=()=>{
+        const found=C.matchingCourses(draft,data.courses||[],placeKey);
+        const country=countryKey(draft.country),tee=draft.tee;
+        return found.filter(c=>(!country||!countryKey(c.country)||countryKey(c.country)===country)&&(!tee||sameTee(c.tee,tee)));
+      };
+      const paintLocal=()=>{
+        const old=selectedTee,courses=local();
+        localSelect.replaceChildren($el('option',L('Passenden gespeicherten Abschlag wählen','Choose a matching saved tee'),{value:''}));
+        for(const c of courses)localSelect.append($el('option',c.name+' · '+c.tee+(c.country?' · '+c.country:'')+' · CR '+c.cr+' / Slope '+c.slope,{value:String(data.courses.indexOf(c))}));
+        localSelect.value=Array.from(localSelect.options).some(o=>o.value===old)?old:'';
+        applyLocal.disabled=!localSelect.value;
+        cite.replaceChildren();
+        if(draft.placeQid){
+          cite.append($el('a',L('Vorschlag aus Wikidata prüfen','Verify suggestion on Wikidata'),{href:'https://www.wikidata.org/wiki/'+draft.placeQid,target:'_blank',rel:'noopener noreferrer'}));
+        }
+      };
+      localSelect.onchange=()=>{selectedTee=localSelect.value;applyLocal.disabled=!selectedTee;};
+      applyLocal.onclick=()=>{
+        if(!selectedTee)return;
+        const c=data.courses[Number(selectedTee)];if(!local().includes(c))return;
+        const conflicts=draft.holes.some(h=>h.par&&c.pars?.[h.no-1]!=null&&Number(h.par)!==Number(c.pars[h.no-1])||
+          h.si&&c.idx?.[h.no-1]!=null&&Number(h.si)!==Number(c.idx[h.no-1]))||
+          [['cr',c.cr],['slope',c.slope]].some(([k,v])=>draft[k]&&v!=null&&Number(String(draft[k]).replace(',','.'))!==Number(v));
+        if(conflicts){status(lookupStatus,'Dieser Abschlag weicht von der Karte ab. Nichts ergänzt.','This tee differs from the card. Nothing was filled in.');return;}
+        draft=C.applyTee(draft,c);checked=false;draw(matched,true);
+      };
+      look.onclick=async()=>{
+        if(!draft.club){status(lookupStatus,'Bitte erst den öffentlichen Platznamen eingeben.','Enter the public course name first.');return;}
+        const key=placeKey(draft.club),name=draft.club,start=draft;
+        const history=typeof lifeRows==='function'?lifeRows().map(x=>({name:x.club,country:x.country,architect:x.architect,location:x.city})):[];
+        const matching=C.matchingCourses(draft,[...(data.courses||[]),...(data.archive||[]).map(r=>r.c).filter(Boolean),...history],placeKey)
+          .filter(c=>!draft.country||!countryKey(c.country)||countryKey(c.country)===countryKey(draft.country));
+        const countries=new Set(matching.map(c=>countryKey(c.country)).filter(Boolean));
+        let filled=false;
+        if(countries.size<=1){
+          for(const [field,selector] of [['country',c=>c.country],['city',c=>c.location||c.city],['architect',c=>c.architect]]){
+            const found=new Map(matching.map(selector).filter(v=>v&&!/^(unbekannt|unknown|[-–])$/i.test(v.trim())).map(v=>[field==='country'?countryKey(v):C.club(v),v]));
+            if(!draft[field]&&found.size===1){draft[field]=found.values().next().value;filled=true;}
+          }
+        }
+        if((draft.country&&draft.architect)||!navigator.onLine){
+          checked=false;draw(matched,true);
+          editor.querySelector('.dgv-meta-status').textContent=filled?L('Eindeutige lokale Angaben ergänzt. Bitte prüfen.','Filled unambiguous local details. Please review.'):L('Keine weiteren eindeutigen lokalen Angaben gefunden.','No further unambiguous local details found.');
+          return;
+        }
+        look.disabled=true;
+        status(lookupStatus,'Öffentlichen Platznamen in Wikidata suchen …','Searching the public course name on Wikidata …');
+        try{
+          const result=await lookupPlace(name,draft.country);
+          if(start!==draft||key!==placeKey(draft.club)||!editor.contains(look))return;
+          if(result){
+            for(const field of ['country','architect'])if(!draft[field]&&result[field]){draft[field]=result[field];filled=true;draft.placeQid=result.qid;}
+          }
+          checked=false;draw(matched,true);
+          editor.querySelector('.dgv-meta-status').textContent=filled?L('Vorgeschlagene Angaben bitte prüfen.','Review the suggested details.'):
+            L('Keine eindeutigen zusätzlichen Angaben. Land und Architekt bleiben optional.','No unambiguous additional details. Country and architect are optional.');
+        }catch{
+          if(start===draft&&key===placeKey(draft.club)&&editor.contains(look)){checked=false;draw(matched,true);editor.querySelector('.dgv-meta-status').textContent=L('Online-Suche nicht verfügbar. Du kannst die Angaben manuell ergänzen.','Online lookup is unavailable. You can enter the details manually.');}
+        }finally{look.disabled=false;}
+      };
+      localBox.open=keepLocal;
+      editor.append(match,$el('p',L('SI = Bahn-Vorgabe 1–18. Vorgabeschläge = erhaltene Schläge. GBE ist keine tatsächliche Schlagzahl. Nur ein ausdrücklich erkanntes X steht für „aufgehoben“.','SI = hole stroke index (1–18). Handicap strokes are strokes received. Adjusted gross is not an actual stroke count. Only an explicit X denotes a pick-up.')));
+      const table=$el('table','',{class:'dgv-hole-table'}),th=$el('thead'),hr=$el('tr');
+      const cols=[['par','Par'],['si','SI'],['strokes',L('Schläge','Strokes')],['allowance',L('Vorg.-Schl.','Hcp strokes')],['adjusted','GBE']];
+      hr.append($el('th',L('Bahn','Hole'),{scope:'col'}));for(const [,l] of cols)hr.append($el('th',l,{scope:'col'}));th.append(hr);table.append(th);
+      const tb=$el('tbody');
+      for(const h of draft.holes){
+        const tr=$el('tr');tr.append($el('th',String(h.no),{scope:'row'}));
+        for(const [k,l] of cols){
+          const td=$el('td'),i=$el('input','',{type:'text',maxlength:'3',inputmode:k==='strokes'?'text':'numeric','aria-label':L('Bahn ','Hole ')+h.no+' '+l,
+            'data-hole':String(h.no),'data-cell':k,placeholder:'–'});
+          i.value=h[k]??'';i.oninput=()=>{h[k]=i.value.trim();refresh(true);};td.append(i);tr.append(td);
+        }tb.append(tr);
+      }table.append(tb);editor.append(table);
+      const totals=$el('p','',{id:'dgvPhotoTotals',class:'dgv-notice'}),mode=$el('select','',{id:'dgvSaveMode'});
+      const modeLabel=$el('label',L('Was möchtest du speichern?','What would you like to save?'));
+      for(const [k,l] of [['round',L('Nur die gespielte Runde','Played round only')],['course',L('Nur den Platz / Abschlag','Course / tee only')],['both',L('Platz und gespielte Runde','Course and played round')]])mode.append($el('option',l,{value:k}));
+      mode.value=saveMode;modeLabel.append(mode);
+      const warn=$el('p','',{role:'status',id:'dgvCardPlan'}),confirmLabel=$el('label','',{class:'dgv-check'});
+      const tick=$el('input','',{type:'checkbox',id:'dgvCardReviewed'}),checkText=$el('span');tick.checked=checked;confirmLabel.append(tick,checkText);
+      const save=btn(L('Geprüfte Scorekarte speichern','Save reviewed scorecard'));save.id='dgvCardSave';
+      editor.append(totals,modeLabel,warn,confirmLabel,save);
+      const codeText=code=>({
+        required:L('Golfplatz und Spieldatum fehlen oder sind ungültig.','Course or playing date is missing or invalid.'),
+        layout:L('Bitte die richtigen gespielten Bahnen auswählen.','Select the correct holes played.'),
+        scores:L('Mindestens ein tatsächlicher Lochscore oder ein ausdrückliches X fehlt.','Enter at least one actual hole score or an explicit X.'),
+        indices:L('Die Bahn-Vorgaben (SI) enthalten doppelte Werte.','The stroke indices contain duplicates.'),
+        number:L('Mindestens ein Wert liegt außerhalb des gültigen Bereichs.','At least one value is outside its valid range.'),
+        profile:L('Bitte zuerst ein eigenes Profil anlegen und den Import neu öffnen.','Set up your own profile, then reopen the import.'),
+        conflict:L('Ähnliche Runde mit abweichenden Daten oder mehrere Treffer. Nichts wird überschrieben. Prüfe Datum, Platz und Lochwerte.','A similar round differs, or there are multiple matches. Nothing will be overwritten. Check date, course and hole results.'),
+        duplicate:L('Die Scorekarte ist bereits vorhanden. Es werden keine Rundendaten geändert.','The scorecard is already in the archive. No round data will be changed.'),
+        add:L('Eine neue Scorekarte wird zum Archiv hinzugefügt. Fehlende Werte bleiben leer.','One new scorecard will be added. Missing values stay blank.'),
+        courseRequired:L('Für den Platz bitte Name und Abschlag eintragen.','Enter the course and tee names.'),
+        courseLayout:L('Für einen neuen spielbaren Abschlag benötigt Golfbag derzeit die vollen 18 Bahnen. Eine 9-Loch-Runde kannst du separat im Archiv speichern.','To add a new playable tee, Golfbag currently needs all 18 holes. You can still save a nine-hole round to the archive.'),
+        courseIncomplete:L('Für den Platz fehlen gültiges Course Rating, Slope oder Par und eindeutiger SI für alle 18 Bahnen.','The course needs valid Course Rating, Slope, par and a unique SI for all 18 holes.'),
+        courseAmbiguous:L('Mehrere Plätze mit diesem Namen. Bitte das Land angeben.','Several courses share this name. Enter the country.'),
+        courseConflict:L('Dieser Abschlag ist schon mit anderen Werten gespeichert. Er wird nicht überschrieben. Prüfe die Angaben oder gib dem anderen Abschlag einen eindeutigen Namen.','This tee is already saved with different ratings or hole data. It will not be overwritten. Check the details or give the other tee a distinct name.'),
+        courseExists:L('Dieser Platz und Abschlag sind schon gespeichert. Kein Duplikat.','This course and tee are already saved. No duplicate.'),
+        courseAdd:L('Platz und Abschlag werden für „Ab aufs Grün“ gespeichert.','The course and tee will be available under “Play golf”.')
+      }[code]);
+      function refresh(reset=false){
+        if(reset){checked=false;tick.checked=false;}
+        paintLocal();
+        const wantRound=saveMode!=='course',wantCourse=saveMode!=='round';
+        const round=wantRound?C.plan(draft,data,owner):null,course=wantCourse?C.coursePlan(draft,data.courses||[],placeKey,sameTee,countryKey):null;
+        const rmod=round&&['add','merge'].includes(round.code),cmod=course?.code==='courseAdd';
+        const ok=(!wantRound||rmod||round.code==='duplicate')&&(!wantCourse||cmod||course.code==='courseExists')&&(rmod||cmod);
+        const missing=['tee','cr','slope','hcp'].some(k=>draft[k]===''||draft[k]==null)||draft.holes.some(h=>!h.par||!h.si||!h.strokes);
+        const notes=[course?codeText(course.code):'',round?(round.code==='merge'?L(round.count+' fehlende Lochscores werden ergänzt; alle anderen Rundendaten bleiben unverändert.',round.count+' missing hole scores will be filled; all other round data stays unchanged.'):codeText(round.code)):''];
+        if(rmod&&missing)notes.push(L('Ohne vollständige Angaben ist eine Handicap-Auswertung möglicherweise nicht möglich.','Missing details may prevent a handicap calculation.'));
+        warn.textContent=notes.filter(Boolean).join(' ');
+        checkText.textContent=wantRound?L('Ich habe die Werte geprüft und die Karte gehört zu meinem Profil.','I reviewed the values and this scorecard belongs to my profile.'):
+          L('Ich habe die Platz- und Abschlagsdaten geprüft.','I reviewed the course and tee details.');
+        const a=C.achievements(draft);
+        totals.hidden=!a.played||!wantRound;
+        totals.textContent=(a.complete?L('Schläge gesamt: ','Total strokes: ')+a.strokes:L('Bahnen mit tatsächlichen Schlägen: ','Holes with actual strokes: ')+a.played+'/'+draft.holes.length)+
+          ' · '+a.pars+' Pars · '+a.birdies+' Birdies · '+a.eagles+' Eagles · '+a.albatrosses+L(' Albatrosse',' albatrosses')+' · '+a.hio+' Hole-in-Ones';
+        save.disabled=!ok||!checked;
+        return {round,course,rmod,cmod,ok};
+      }
+      mode.onchange=()=>{saveMode=mode.value;refresh(true);};
+      tick.onchange=()=>{checked=tick.checked;refresh();};
+      save.onclick=()=>{
+        const p=refresh();if(!checked||!p.ok)return;
+        const current=localStorage.getItem('golfExperience1');let stored;
+        if(current){
+          try{
+            stored=JSON.parse(current);
+            if(JSON.stringify(stored.archive||[])!==JSON.stringify(data.archive||[])||JSON.stringify(stored.courses||[])!==JSON.stringify(data.courses||[])||
+              (p.rmod&&stored.profile?.id!==owner)){
+              status(out,'Archiv, Plätze oder Profil wurden geändert. App neu öffnen und erneut prüfen.','Archive, courses or profile changed. Reopen the app and review again.');return;}
+          }catch{status(out,'Datensicherung konnte nicht gelesen werden. Nichts gespeichert.','Could not verify stored data. Nothing saved.');return;}
+        }
+        const next={...data,...stored,archive:p.rmod?(p.round.code==='add'?[p.round.row,...data.archive]:data.archive.map(r=>r===p.round.target?p.round.row:r)):data.archive,
+          courses:p.cmod?[...data.courses,p.course.course]:data.courses};
+        try{
+          localStorage.setItem('golfExperience1',JSON.stringify(next));data=next;
+        }catch{status(out,'Kein Speicherplatz vorhanden. Nichts geändert.','Not enough storage. Nothing was changed.');return;}
+        if(p.cmod)try{options();refreshRoundSetup();}catch{}
+        if(typeof golfBackupUI==='function')try{golfBackupUI();}catch{}
+        draft=null;editor.replaceChildren();shared=null;picked=null;file.value='';source.textContent='';original.hidden=true;image.removeAttribute('src');raw.replaceChildren();
+        out.textContent=[p.cmod?L('Platz und Abschlag gespeichert.','Course and tee saved.'):'',
+          p.rmod?(p.round.code==='add'?L('Scorekarte gespeichert.','Scorecard saved.'):L('Fehlende Einzelschläge ergänzt.','Missing hole scores filled.')):''].filter(Boolean).join(' ');
+      };
+      refresh();
+    };
+    draw();
+  }
+  if(shareError)status(out,'Keine gültige Datei empfangen. Wähle eine PNG-, JPEG- oder PDF-Datei aus.','No supported file received. Choose a PNG, JPEG or PDF.');
+  else if(picked)status(out,'Datei empfangen. Du kannst sie jetzt erkennen lassen oder manuell eingeben.','File received. You can recognize it now or enter it manually.');
+  dialog.append($el('div','',{class:'dgv-dialog-top'}),intro,label,source,pageLabel,pack,inspect,manual,out,original,editor);
+  dialog.firstChild.append(heading,close);dialog.showModal();
+}
+(async()=>{
+  const url=new URL(location.href),id=url.searchParams.get('dgv-file');
+  if(!id)return;
+  url.searchParams.delete('dgv-file');history.replaceState(history.state,'',url);
+  try{shared=await getShared(id);}catch{}
+  open(shared,!shared,false,true);
+})();
+})();

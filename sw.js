@@ -1,14 +1,49 @@
-const CACHE = 'golf-experience-offline-76';
-const ASSETS = ['./', './index.html', './manifest.json', './icon.png', './whs-engine.js', './whs-ui.js', './round-types.js', './whs-scorecard.js'];
+const CACHE = 'golf-experience-offline-87';
+const ASSETS = ['./', './index.html', './manifest.json', './icon.png', './whs-engine.js', './whs-ui.js', './hcp-trend.js', './hcp-trend.css', './golf-travel-stats.js', './golf-travel-visit.js', './golf-travel.js', './golf-travel.css', './golf-travel-maps.js', './golf-travel-map-sources.html', './whs-form.js', './dgv-card.js', './dgv-card-ui.js', './dgv-card-assets.js', './dgv-card.css', './round-types.js', './whs-scorecard.js'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(url => new Request(url, {cache:'reload'})))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('golf-experience-offline-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
+const DGV_INBOX='golfbag-dgv-share-v1',DGV_TOOLS='golfbag-dgv-tools-v1';
+const dgvScope=new URL(self.registration.scope);
+const dgvPath=name=>new URL(name,dgvScope).pathname;
+async function receiveDgv(req){
+  const dest=new URL(dgvScope);
+  try{
+    const len=Number(req.headers.get('content-length'));
+    if(len>20_100_000)throw Error('size');
+    const data=await req.formData(),files=data.getAll('scorecard');
+    if(files.length!==1||!(files[0] instanceof File)||!files[0].size||files[0].size>20_000_000)throw Error('file');
+    const file=files[0],bytes=new Uint8Array(await file.slice(0,8).arrayBuffer());
+    const type=bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71?'image/png':
+      bytes[0]===255&&bytes[1]===216&&bytes[2]===255?'image/jpeg':
+      String.fromCharCode(...bytes.slice(0,5))==='%PDF-'?'application/pdf':null;
+    if(!type)throw Error('type');
+    const inbox=await caches.open(DGV_INBOX),now=Date.now();
+    for(const key of await inbox.keys()){
+      const stamp=Number(new URL(key.url).searchParams.get('t'));
+      if(!stamp||now-stamp>3600000)await inbox.delete(key);
+    }
+    const id=now+'-'+crypto.randomUUID();
+    const key=new URL('__dgv_inbox/'+id,dgvScope);key.searchParams.set('t',String(now));
+    await inbox.put(key,new Response(file,{headers:{'Content-Type':type,'X-Filename':encodeURIComponent(file.name.slice(0,180))}}));
+    dest.searchParams.set('dgv-file',id);
+  }catch{dest.searchParams.set('dgv-file','error');}
+  return Response.redirect(dest.href,303);
+}
 self.addEventListener('fetch', e => {
   const req = e.request;
-  if(req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const url=new URL(req.url);
+  if(url.origin!==self.location.origin)return;
+  if(req.method==='POST'&&url.pathname===dgvPath('__dgv_share')){e.respondWith(receiveDgv(req));return;}
+  if(req.method!=='GET')return;
+  if(url.pathname.startsWith(dgvPath('__dgv_tools/'))){
+    e.respondWith(caches.open(DGV_TOOLS).then(c=>c.match(req)).then(hit=>hit||new Response(null,{status:503})));return;
+  }
+  if(url.pathname.startsWith(dgvPath('__dgv_inbox/'))){e.respondWith(new Response(null,{status:404}));return;}
+
   if(new URL(req.url).searchParams.has('__connection_check')) { e.respondWith(fetch(req, {cache:'no-store'}).catch(() => new Response(null,{status:503}))); return; }
   if(req.mode === 'navigate') {
     const refresh = fetch(req, {cache:'no-cache'}).then(async r => {

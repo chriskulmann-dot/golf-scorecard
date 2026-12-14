@@ -23,6 +23,7 @@ function content(r,live){
  const strokes=x.count?String(x.shots)+(x.x?' + '+x.x+' X':''):'–';
  const sd=hNumber(x.sd);
  const notes=[];
+ if(!live&&Number.isInteger(r.dgvCardImport?.gbe))notes.push(L('GBE laut geprüfter Datei (separat): ','Adjusted gross on reviewed file (separate): ')+r.dgvCardImport.gbe);
  if(pending)notes.push(L('Vorläufig','Provisional')+' · '+x.count+'/'+x.n+' '+L('Bahnen erfasst','holes recorded'));
  else if(total)notes.push(L('Rundenergebnis','Round result'));
  if(!total&&x.gbeReason)notes.push(reasons()[x.gbeReason]);

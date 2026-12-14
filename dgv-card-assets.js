@@ -1,0 +1,39 @@
+/* Pinned OCR/PDF runtime; only static code and model data are downloaded. */
+const DGV_CARD_ASSETS = [
+  [
+    "tesseract.min.js",
+    "tesseract.js@6.0.1/dist/tesseract.min.js",
+    "10fff78484067759c43028a02a72d76d0b90eb17302bb23b58a9ec5410bc928b",
+    62961
+  ],
+  [
+    "worker.min.js",
+    "tesseract.js@6.0.1/dist/worker.min.js",
+    "38645599043239c0eb6db08a6504a92dcdc292200535f3e9339cd77c4443b842",
+    111162
+  ],
+  [
+    "tesseract-core-lstm.wasm.js",
+    "tesseract.js-core@6.1.2/tesseract-core-lstm.wasm.js",
+    "775a35df6f2ae100e02609443e6bd5cafcd07983dd6175454ca4a432a7730687",
+    3954181
+  ],
+  [
+    "deu.traineddata.gz",
+    "@tesseract.js-data/deu@1.0.0/4.0.0_best_int/deu.traineddata.gz",
+    "306c4280d0cbed46fbff727486bd43b92730181bae80f56941a091f363bdf28b",
+    1333102
+  ],
+  [
+    "pdf.min.mjs",
+    "pdfjs-dist@4.10.38/build/pdf.min.mjs",
+    "27fc2a057a00f92a4334ad06e17dbd7259912954e9fb7f76400bcca5fd190a9c",
+    352645
+  ],
+  [
+    "pdf.worker.min.mjs",
+    "pdfjs-dist@4.10.38/build/pdf.worker.min.mjs",
+    "1baa1844c89c80a5b2797c916e75ab29254be46d8e9cb53cb6364d7aad84be36",
+    1375838
+  ]
+];
