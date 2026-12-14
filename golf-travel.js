@@ -40,11 +40,11 @@ const readOverrides=()=>own()&&Object.hasOwn(data.travelGeo||{},own())?data.trav
 function compute(){
   const bundle=globalThis.golfbagWHSData?.()??W.build(data.archive,own(),()=>null,geoKey);
   const courses=Array.isArray(data.courses)?data.courses.slice():[];
-  // Historical place descriptions may complement archive metadata but never count as played rounds.
-  if(typeof ownLife==='function')for(const a of ownLife()){
+  const historical=typeof ownLife==='function'?ownLife():[];
+  for(const a of historical){
     if(a?.club)courses.push({...a,name:a.club});
   }
-  return S.analyze(bundle.rounds,M,W,{courses,country:countryOf,location:locationOf,clubKey:geoKey,overrides:readOverrides()});
+  return S.analyze(bundle.rounds,M,W,{courses,visits:historical,country:countryOf,location:locationOf,clubKey:geoKey,overrides:readOverrides()});
 }
 function saveOverride(place,country,state){
   const owner=own();
@@ -100,23 +100,23 @@ function renderRegion(){
   }
   const a=S.summarize(model.byRegion.get(region.id)||[]);
   detail.append(el('h3',name(region)));
-  if(!a.rounds){detail.append(el('p',l('Noch keine archivierte Runde in dieser Region.','No archived rounds in this region yet.')));return;}
+  if(!a.courses.size){detail.append(el('p',l('Noch kein gespielter Platz in dieser Region.','No played courses in this region yet.')));return;}
   const formatBest=x=>x?x.gross+' ('+(x.relative>0?'+':'')+x.relative+' '+l('zu Par','to par')+')':'–';
   detail.append(statGrid([
-    [l('Golfplätze','Courses'),a.courses.size],[l('Runden','Rounds'),a.rounds],
+    [l('Golfplätze','Courses'),a.courses.size],[l('Archivierte Runden','Archived rounds'),a.rounds],
     [l('Bester Score Differential','Best Score Differential'),sd(a.bestSD)],
     [l('Bestes Ergebnis zu Par · 18 Loch','Best score to par · 18 holes'),formatBest(a.best18)],
     [l('Bestes Ergebnis zu Par · 9 Loch','Best score to par · 9 holes'),formatBest(a.best9)],
     [l('Beste Nettopunkte · 18 Loch','Best net points · 18 holes'),a.net18??'–'],
     [l('Beste Nettopunkte · 9 Loch','Best net points · 9 holes'),a.net9??'–'],
-    ['Eagles',a.eagles],['Birdies',a.birdies],['Pars',a.pars],
+    ['Eagles',a.rounds?a.eagles:'–'],['Birdies',a.rounds?a.birdies:'–'],['Pars',a.rounds?a.pars:'–'],
     [l('Erster Besuch','First visit'),fmtDate(a.first)],[l('Letzter Besuch','Last visit'),fmtDate(a.last)]
   ]));
   detail.append(el('h4',l('Bespielte Golfplätze','Courses played')));
   const ul=el('ul',null,{class:'gt-courses'});
   for(const c of [...a.courses.values()].sort((x,y)=>locale(x.name,y.name))){
     const li=el('li');
-    li.append(el('strong',c.name),el('span',c.entries.length+' '+l(c.entries.length===1?'Runde':'Runden',c.entries.length===1?'round':'rounds')));
+    li.append(el('strong',c.name),el('span',c.entries.length?c.entries.length+' '+l(c.entries.length===1?'Runde':'Runden',c.entries.length===1?'round':'rounds'):l('Historischer Besuch · keine Scorecard','Historical visit · no scorecard')));
     if(c.architects.size)li.append(el('small',l('Architektur: ','Architecture: ')+list([...c.architects.values()].sort(locale))));
     ul.append(li);
   }
@@ -192,7 +192,7 @@ function passport(){
     if(note)card.append(el('small',note));
     listBox.append(card);
   }
-  sub.append(listBox,el('p',l('Nur eigene archivierte Runden zählen. Mehrere Runden auf demselben Platz erhöhen die Rundenzahl, nicht die Zahl der Plätze.','Only your own archived rounds count. Repeat visits count as rounds but not as new courses.'),{class:'muted'}));
+  sub.append(listBox,el('p',l('Eigene Runden und historische Platzbesuche zählen für Karte und Golfpass. Ein Platz zählt nur einmal. Rundenzahl und Spielstatistik stammen ausschließlich aus Scorecards.','Your archived rounds and historical course visits count towards the maps and passport. Each course counts once. Round counts and playing statistics come only from scorecards.'),{class:'muted'}));
   return sub;
 }
 function editor(){

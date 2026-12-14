@@ -9,7 +9,7 @@ const regions=[
  reg('GP','Guadeloupe','Guadeloupe','North America'),reg('MQ','Martinique','Martinique','North America'),
  reg('LC','St. Lucia','Saint Lucia','North America'),reg('GB','Vereinigtes Königreich','United Kingdom','Europe')
 ];
-const maps={world:{regions},europe:{regions:regions.filter(r=>r.continent==='Europe')},germany:{regions:[reg('DE-SN','Sachsen','Saxony'),reg('DE-NI','Niedersachsen','Lower Saxony')]}};
+const maps={world:{regions},europe:{regions:regions.filter(r=>r.continent==='Europe')},germany:{regions:[reg('DE-SN','Sachsen','Saxony'),reg('DE-NI','Niedersachsen','Lower Saxony'),reg('DE-NW','Nordrhein-Westfalen','North Rhine-Westphalia')]}};
 const make=(name,country,date='2026-12-01',over={})=>({
  ownerId:'owner',date,hcp:20,c:{name,country,pars:Array(18).fill(4),idx:Array.from({length:18},(_,i)=>i+1),cr:71,slope:120,tee:'White'},scores:Array(18).fill(4),...over
 });
@@ -83,4 +83,35 @@ test('travel honours achievement exclusions using the same archive codes as the 
  assert.equal(x.birdies,0);
  assert.equal(x.pars,15);
  assert.equal(x.best18.gross,69);
+});
+test('visits alone colour NRW with two separate layouts and no fabricated round, score or date',()=>{
+ const visits=[
+  {kind:'visit',club:'Golfclub Felderbach - Sprockhövel',city:'Wuppertal',country:'Deutschland',date:''},
+  {kind:'visit',club:'Gut Frielinghausen',country:'Deutschland'},
+  {kind:'Birdie',club:'Not a historical visit',country:'France'}
+ ];
+ const m=analyze([],{visits});
+ const s=T.summarize(m.byRegion.get('DE-NW'));
+ assert.equal(m.entries.length,0);
+ assert.equal(s.courses.size,2);
+ assert.equal(s.rounds,0);
+ assert.equal(s.bestSD,null);
+ assert.equal(s.best18,null);
+ assert.equal(s.first,'');
+ assert.equal(s.last,'');
+ assert.deepEqual([...m.stateSet],['DE-NW']);
+ assert.deepEqual([...m.countrySet],['DE']);
+});
+test('historical visits and archived rounds at a course count the course once and keep round statistics',()=>{
+ const a=make('Golfclub Felderbach','DE','2026-12-01');
+ const copy=structuredClone(a);
+ const m=analyze([a],{visits:[{kind:'visit',club:'Golfclub Felderbach - Sprockhövel',country:'Deutschland',date:'2021-05-02'}]});
+ const s=T.summarize(m.byRegion.get('DE-NW'));
+ assert.equal(s.courses.size,1);
+ assert.equal(s.rounds,1);
+ assert.equal(s.pars,18);
+ assert.equal(s.bestSD,.9);
+ assert.equal(s.first,'2021-05-02');
+ assert.equal(s.last,'2026-12-01');
+ assert.deepEqual(a,copy);
 });

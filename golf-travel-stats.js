@@ -25,9 +25,17 @@ const germanPlaces={
   'markkleeberger golfclub':'DE-SN','markkleeberg':'DE-SN','leipzig':'DE-SN',
   'artland golfclub':'DE-NI','artland golf club':'DE-NI','achimer golf club':'DE-NI',
   'achimer golfclub':'DE-NI','achimer golf club c':'DE-NI','achimer golfclub c':'DE-NI',
+  // Both Vesper layouts are in NRW, but remain separate golf courses.
+  // https://www.golfclub-felderbach.de/golfanlagen
+  'wuppertal':'DE-NW','sprockhovel':'DE-NW',
+  'golfclub felderbach':'DE-NW','gut frielinghausen':'DE-NW',
   'osnabruck':'DE-NI','osnabrucker golf club':'DE-NI','osnabrucker golfclub':'DE-NI'
 };
-const localClubs={'golfclub markkleeberg am see':'markkleeberg','markkleeberger golfclub':'markkleeberg'};
+const localClubs={
+ 'golfclub markkleeberg am see':'markkleeberg','markkleeberger golfclub':'markkleeberg',
+ 'golfclub felderbach sprockhovel':'golfclub felderbach','gc felderbach':'golfclub felderbach','felderbach':'golfclub felderbach',
+ 'golfclub gut frielinghausen':'gut frielinghausen','golfclub gut frielinghausen wuppertal':'gut frielinghausen','gc gut frielinghausen':'gut frielinghausen'
+};
 const stateMatch=(field,states)=>states.get(key(field))||'';
 function regionIndex(regions,extra={}){
   const ids=new Set(regions.map(region=>region.id));
@@ -54,10 +62,11 @@ function resolveCountry(value,names){
 function summarize(entries){
   const a={rounds:0,courses:new Map(),bestSD:null,best18:null,best9:null,net18:null,net9:null,pars:0,birdies:0,eagles:0,first:'',last:''};
   for(const e of entries){
-    a.rounds++;
     a.courses.set(e.course.key,e.course);
     if(e.date&&(!a.first||e.date<a.first))a.first=e.date;
     if(e.date&&(!a.last||e.date>a.last))a.last=e.date;
+    if(e.visit)continue;
+    a.rounds++;
     if(Number.isFinite(e.sd)&&(a.bestSD==null||e.sd<a.bestSD))a.bestSD=e.sd;
     if(e.gross!=null){
       const k=e.n===9?'best9':'best18',curr=a[k];
@@ -84,17 +93,21 @@ function analyze(records,maps,W,opts={}){
   const countries=regionIndex(world,regionAliases),states=regionIndex(de);
   const countryMap=new Map(world.map(r=>[r.id,r]));
   const stateIds=new Set(de.map(r=>r.id)),euIds=new Set(eu.map(r=>r.id));
-  const allCourses=new Map(),entries=[];
+  const allCourses=new Map(),entries=[],visited=[];
   const cname=(name)=>{const k=key(opts.clubKey?.(name)??name);return localClubs[k]||k;};
   const byClub=new Map();
   for(const c of Array.isArray(opts.courses)?opts.courses:[]){
     const k=cname(c?.name);
     if(k){if(!byClub.has(k))byClub.set(k,[]);byClub.get(k).push(c);}
   }
-  for(const row of Array.isArray(records)?records:[]){
+  // Visit entries can establish a played region and known dates, but are not rounds.
+  const knownVisits=(Array.isArray(opts.visits)?opts.visits:[])
+    .filter(a=>a?.kind==='visit'&&a.club)
+    .map(a=>({visit:true,r:{date:a.date,c:{...a,name:a.club}}}));
+  for(const row of [...(Array.isArray(records)?records:[]),...knownVisits]){
     const r=row.r,c=r?.c;
     const stem=cname(c?.name);
-    if(!stem||!Array.isArray(r.scores))continue;
+    if(!stem||(!row.visit&&!Array.isArray(r.scores)))continue;
     const location=c.location||c.city||opts.location?.(c)||'';
     const listed=byClub.get(stem)||[];
     const hint=resolveCountry(c.territory,countries);
@@ -124,11 +137,14 @@ function analyze(records,maps,W,opts={}){
     const mapKey=JSON.stringify([stem,country||key(rawCountry)]);
     if(!allCourses.has(mapKey)) allCourses.set(mapKey,{key:mapKey,editKey:id,name:c.name,country,state,location,rawCountry,architects:new Map(),entries:[]});
     const place=allCourses.get(mapKey);
+    // A visit may supply a state omitted from the archived scorecard.
+    if(state&&!place.state)place.state=state;
     const countryListed=matching.filter(c=>{
       const t=resolveCountry(c.territory||c.countryCode||c.country,countries);
       return !country||!t||t===country;
     });
     for(const pair of courseArchitects(r,countryListed)) place.architects.set(...pair);
+    if(row.visit){visited.push({course:place,date:W.date(r.date),visit:true});continue;}
     const {n,offset,scores}=W.parts(r);
     const pars=Array.isArray(c.pars)?c.pars.slice(c.pars.length===n?0:offset,(c.pars.length===n?0:offset)+n).map(W.number):[];
     const validPars=(n===9||n===18)&&pars.length===n&&pars.every(p=>Number.isInteger(p)&&p>=3&&p<=6);
@@ -150,7 +166,7 @@ function analyze(records,maps,W,opts={}){
   }
   const byRegion=new Map(),stateSet=new Set(),countrySet=new Set(),europeSet=new Set(),continentSet=new Set();
   const add=(id,e)=>{if(!id)return;if(!byRegion.has(id))byRegion.set(id,[]);byRegion.get(id).push(e);};
-  for(const e of entries){
+  for(const e of [...entries,...visited]){
     const {country,state}=e.course;
     if(country){countrySet.add(country);add(country,e);}
     if(state){stateSet.add(state);add(state,e);}
