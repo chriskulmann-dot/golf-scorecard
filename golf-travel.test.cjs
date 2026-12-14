@@ -163,3 +163,12 @@ test('country statistics keep four UK playing regions but combine aliases of Spa
  assert.equal(m.byRegion.get('GB').length,4);
  assert.ok(m.byRegion.has('GP')&&m.byRegion.has('MQ'));
 });
+test('passport continents expose the same courses counted by the map without changing stored rounds',()=>{
+ const played=make('Feather Links','Germany');
+ const m=analyze([played],{visits:[{kind:'visit',club:'Harbour Golf',country:'Martinique'}]});
+ assert.deepEqual([...m.continentSet].sort(),[...m.byContinent.keys()].sort());
+ assert.equal(m.byContinent.get('Europe')[0].source,played);
+ assert.equal(m.byContinent.get('North America')[0].course.name,'Harbour Golf');
+ assert.equal(m.entries.length,1);
+ assert.equal(m.visits.length,1);
+});

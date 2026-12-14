@@ -172,31 +172,134 @@ function renderMap(host){
     el('label',l('Region','Region'),{for:'gtRegionSelect'}),select,detail);
   renderRegion();
 }
-function passport(){
-  const sub=el('section',null,{class:'gt-passport'});
-  const continents={Africa:'Afrika',Europe:'Europa',Asia:'Asien',Oceania:'Ozeanien','South America':'Südamerika','North America':'Nordamerika',Antarctica:'Antarktis'};
-  sub.append(el('h3',l('Persönlicher Golfpass','Personal Golf Passport')));
-  const listBox=el('div',null,{class:'gt-pass-grid'});
-  const countryStats=S.countryStatistics(model.allCourses.values(),M);
-  const vals=[
-    [l('Bundesländer','German states'),model.stateSet.size,16],
-    [l('Europäische Länder und Spielgebiete','European countries and playing regions'),[...countryStats.values()].filter(r=>r.europe).length],
-    [l('Länder und Spielgebiete weltweit','Countries and playing regions worldwide'),countryStats.size],
-    [l('Kontinente','Continents'),model.continentSet.size,7,list([...model.continentSet].map(x=>en()?x:continents[x]||x).sort(locale))],
-    [l('Golfplätze weltweit','Courses worldwide'),model.allCourses.size],
-    [l('Besuche ohne Scorecard','Visits without scorecard'),model.visits.length],
-    [l('Archivierte Runden','Archived rounds'),model.entries.length]
-  ];
-  for(const [label,value,max,note] of vals){
-    const card=el('div',null,{class:'gt-pass-item'});
-    card.append(el('strong',max?value+' / '+max:value),el('span',label));
-    if(max)card.append(el('progress',null,{value,max,'aria-label':label}));
-    if(note)card.append(el('small',note));
-    listBox.append(card);
+let passportActive='',returningToPass=false;
+const passportSort=rows=>[...rows].sort((a,b)=>locale(a.name,b.name));
+const byDate=(a,b)=>(b.date||'').localeCompare(a.date||'')||locale(a.course.name,b.course.name);
+const courseCount=n=>n+' '+l(n===1?'Golfplatz':'Golfplätze',n===1?'course':'courses');
+function passCourses(courses,withLocation=false){
+ const out=el('ul',null,{class:'gt-pass-list'});
+ for(const c of passportSort(courses)){
+  const item=el('li');item.append(el('strong',c.name));
+  const bits=[c.location,S.courseCountryLabel(c,M)?.name].filter(Boolean);
+  if(withLocation&&bits.length)item.append(el('small',bits.join(' · ')));
+  out.append(item);
+ }
+ return out;
+}
+function passGroups(groups,withMap=false){
+ const out=el('div',null,{class:'gt-pass-groups'});
+ for(const g of passportSort(groups)){
+  const row=el('details',null,{class:'gt-pass-group'});
+  const courseList=[...g.courses];
+  row.append(el('summary',g.name+' · '+courseCount(courseList.length)),passCourses(courseList));
+  if(withMap){
+   row.append(btn(l('Auf der Karte anzeigen','Show on map'),()=>{
+    dialog.querySelector('[data-map="germany"]')?.click();
+    selectRegion(g.id);
+    pan?.scrollIntoView({block:'nearest'});
+   },{class:'secondary'}));
   }
-  sub.append(listBox,el('p',l('Eigene Runden und historische Platzbesuche zählen für Karte und Golfpass. Auch ein historisches Spielergebnis belegt einen bespielten Platz. Jeder Platz zählt einmal; Rundenzahl und Spielstatistik hier stammen nur aus Scorecards.','Your rounds, historical visits and recorded historical achievements mark courses as played. Each course counts once; round counts and playing statistics here come only from scorecards.'),{class:'muted'}));
-  sub.append(el('p',l('Wie in der Länderstatistik zählen England, Schottland, Wales und Nordirland einzeln; auf der Karte liegen sie unter Vereinigtes Königreich. Guadeloupe und Martinique sind nur auf der Karte separat.','As in the country statistics, England, Scotland, Wales and Northern Ireland count individually but share the United Kingdom on the map. Guadeloupe and Martinique are separate only on the map.'),{class:'muted'}));
-  return sub;
+  out.append(row);
+ }
+ return out;
+}
+function passportRound(r){
+ const parentIndex=(data.archive||[]).findIndex(a=>a===r||(a?.guests||[]).includes(r));
+ if(parentIndex<0||r?.ownerId!==own()||typeof viewRound!=='function'||!Array.isArray(r.scores)||!Array.isArray(r.c?.pars)||!Array.isArray(r.c?.idx))return;
+ dialog.close();archiveReturn={stat:'golfpass'};
+ viewRound(parentIndex,r);
+ const back=$('archiveBack');
+ if(!back)return;
+ back.textContent=l('Zurück zum Golfpass','Back to Golf Passport');
+ back.onclick=()=>{
+  archiveReturn=null;
+  show('stats');
+  returningToPass=true;
+  $('golfTravelTile')?.click();
+ };
+}
+function passportContent(key,countryStats){
+ const pick=entries=>[...S.summarize(entries||[]).courses.values()];
+ switch(key){
+  case 'states':
+   return passGroups(M.germany.regions.filter(r=>model.stateSet.has(r.id)).map(r=>({
+    id:r.id,name:name(r),courses:pick(model.byRegion.get(r.id))
+   })),true);
+  case 'europe':
+  case 'world':
+   return passGroups([...countryStats.values()].filter(g=>key==='world'||g.europe).map(g=>({
+    name:typeof countryDisplayName==='function'?countryDisplayName(g.name):g.name,
+    courses:[...g.places].map(k=>model.allCourses.get(k)).filter(Boolean)
+   })));
+  case 'continents':
+   return passGroups([...model.continentSet].map(c=>({name:continentName(c),courses:pick(model.byContinent.get(c))})));
+  case 'courses':
+   return passCourses(model.allCourses.values(),true);
+  case 'visits':
+  case 'rounds':{
+   const out=el('ul',null,{class:'gt-pass-list'});
+   const visit=key==='visits';
+   for(const x of [...(visit?model.visits:model.entries)].sort(byDate)){
+    const row=el('li');
+    row.append(el('strong',x.course.name),el('small',
+      (x.date?fmtDate(x.date):l('Datum unbekannt','Date unknown'))+' · '+
+      (visit?noCard():x.n+' '+l('Loch','holes')+(x.gross==null?'':' · '+l('Brutto ','Gross ')+x.gross))));
+    if(!visit&&x.source?.scores&&Array.isArray(x.source.c?.pars)&&Array.isArray(x.source.c?.idx)){
+     row.append(btn(l('Scorecard öffnen','Open scorecard'),()=>passportRound(x.source),{class:'secondary'}));
+    }
+    out.append(row);
+   }
+   return out;
+  }
+ }
+}
+function passport(){
+ const sub=el('section',null,{class:'gt-passport'});
+ sub.append(el('h3',l('Persönlicher Golfpass','Personal Golf Passport')));
+ const listBox=el('div',null,{class:'gt-pass-grid'});
+ const details=el('section',null,{id:'gtPassportDetails',class:'gt-pass-details',tabindex:'-1','aria-labelledby':'gtPassportHeading'});
+ const countryStats=S.countryStatistics(model.allCourses.values(),M);
+ const vals=[
+  ['states',l('Bundesländer','German states'),model.stateSet.size,16],
+  ['europe',l('Europäische Länder und Spielgebiete','European countries and playing regions'),[...countryStats.values()].filter(r=>r.europe).length],
+  ['world',l('Länder und Spielgebiete weltweit','Countries and playing regions worldwide'),countryStats.size],
+  ['continents',l('Kontinente','Continents'),model.continentSet.size,7,list([...model.continentSet].map(continentName).sort(locale))],
+  ['courses',l('Golfplätze weltweit','Courses worldwide'),model.allCourses.size],
+  ['visits',l('Besuche ohne Scorecard','Visits without scorecard'),model.visits.length],
+  ['rounds',l('Archivierte Runden','Archived rounds'),model.entries.length]
+ ];
+ let tiles;
+ function showDetails(scroll=false){
+  for(const b of tiles)b.setAttribute('aria-expanded',String(b.dataset.gtPass===passportActive));
+  const item=vals.find(([k])=>k===passportActive);
+  details.hidden=!item;
+  details.replaceChildren();
+  if(!item)return;
+  const [key,title,value]=item;
+  const header=el('div',null,{class:'gt-pass-detail-head'});
+  header.append(el('h4',title,{id:'gtPassportHeading'}),btn(l('Zuklappen','Collapse'),()=>{
+   const focused=tiles.find(b=>b.dataset.gtPass===key);
+   passportActive='';showDetails();focused?.focus();
+  },{class:'secondary'}));
+  details.append(header);
+  if(value)details.append(passportContent(key,countryStats));
+  else details.append(el('p',l('Hier gibt es noch keine Einträge.','Nothing recorded here yet.')));
+  if(scroll){details.focus({preventScroll:true});details.scrollIntoView({block:'nearest'});}
+ }
+ tiles=vals.map(([key,title,value,max,note])=>{
+  const card=btn('',()=>{passportActive=passportActive===key?'':key;showDetails(Boolean(passportActive));},
+   {class:'gt-pass-item','data-gt-pass':key,'aria-controls':details.id,'aria-expanded':'false'});
+  card.append(el('strong',max?value+' / '+max:value),el('span',title));
+  if(max)card.append(el('progress',null,{value,max,'aria-label':title}));
+  if(note)card.append(el('small',note));
+  card.append(el('span','›',{class:'gt-pass-chevron','aria-hidden':'true'}));
+  listBox.append(card);
+  return card;
+ });
+ showDetails();
+ sub.append(listBox,details,el('p',l('Eigene Runden und historische Platzbesuche zählen für Karte und Golfpass. Auch ein historisches Spielergebnis belegt einen bespielten Platz. Jeder Platz zählt einmal; Rundenzahl und Spielstatistik hier stammen nur aus Scorecards.','Your rounds, historical visits and recorded historical achievements mark courses as played. Each course counts once; round counts and playing statistics here come only from scorecards.'),{class:'muted'}));
+ sub.append(el('p',l('Wie in der Länderstatistik zählen England, Schottland, Wales und Nordirland einzeln; auf der Karte liegen sie unter Vereinigtes Königreich. Guadeloupe und Martinique sind nur auf der Karte separat.','As in the country statistics, England, Scotland, Wales and Northern Ireland count individually but share the United Kingdom on the map. Guadeloupe and Martinique are separate only on the map.'),{class:'muted'}));
+ return sub;
 }
 function editor(){
   const overrides=readOverrides()||{}, unresolved=[], edited=[];
@@ -451,9 +554,11 @@ function mount(menu){
     }
     opener=tile;
     visitMode=false;visitEditing=null;visitFeedback='';
+    passportActive=returningToPass?'rounds':'';returningToPass=false;
     paint();
     if(!dialog.open)dialog.showModal();
-    dialog.scrollTop=0;
+    if(passportActive)dialog.querySelector('#gtPassportDetails')?.scrollIntoView({block:'nearest'});
+    else dialog.scrollTop=0;
   },{id:'golfTravelTile',class:'stat-tile gt-tile'});
   const globe=svg('svg',{viewBox:'0 0 24 24','aria-hidden':'true'});
   globe.append(svg('circle',{cx:12,cy:12,r:9}),svg('path',{d:'M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18'}));

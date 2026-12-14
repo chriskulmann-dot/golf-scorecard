@@ -57,3 +57,18 @@
 .gt-visit-list summary{font-weight:650;cursor:pointer}
 .gt-visit-list ul.gt-courses{max-height:18rem;overflow:auto;overscroll-behavior:contain}
 .gt-visit-list .gt-tools,.gt-visit-form .gt-tools{margin:4px 0}
+.gt-dialog .gt-pass-item{position:relative;display:flex;align-items:stretch;text-align:left;width:100%;background:#e9f3f4;color:#10243a;border:1px solid #d6e6e7;padding:8px 22px 8px 8px;line-height:1.2}
+.gt-dialog .gt-pass-item:hover{background:#dceff1}
+.gt-dialog .gt-pass-item[aria-expanded=true]{border-color:#067a83;background:#d9efed}
+.gt-pass-item .gt-pass-chevron{position:absolute;right:7px;top:8px;color:#006672;font-size:1.1rem}
+.gt-pass-item[aria-expanded=true] .gt-pass-chevron{transform:rotate(90deg)}
+.gt-dialog .gt-pass-details{margin-top:10px;border-color:#a6cfd0;scroll-margin-top:58px}
+.gt-pass-detail-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.gt-dialog .gt-pass-detail-head button{width:auto;padding:6px 10px}
+.gt-pass-details :is(.gt-pass-list,.gt-pass-groups){max-height:19rem;overflow-y:auto;overscroll-behavior:contain}
+.gt-pass-list{list-style:none;margin:6px 0 0;padding:0}
+.gt-pass-list li,.gt-pass-group{padding:7px 0;border-top:1px solid #dbe9eb;overflow-wrap:anywhere}
+.gt-pass-list li small{display:block;color:#3c5664}
+.gt-dialog .gt-pass-list button,.gt-dialog .gt-pass-group button{width:auto;margin:4px 0;padding:6px 10px}
+.gt-pass-group[open]>.gt-pass-list{padding-inline-start:9px;max-height:none;overflow:visible}
+.gt-pass-group summary{font-weight:650;cursor:pointer}

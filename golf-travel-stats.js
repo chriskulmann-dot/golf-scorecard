@@ -192,7 +192,7 @@ function analyze(records,maps,W,opts={}){
     const relative=complete?gross-pars.reduce((a,b)=>a+b,0):null;
     const result=row.result??{};
     const net=validPars&&scores.every(v=>v==='X'||Number.isInteger(v))?(Number.isFinite(result.netPoints)?result.netPoints:opts.net?.(r,n,offset)??null):null;
-    const e={course:place,date:W.date(r.date),n,sd:result.reason?null:result.sd,gross,relative,net,pars:0,birdies:0,eagles:0};
+    const e={course:place,source:r,date:W.date(r.date),n,sd:result.reason?null:result.sd,gross,relative,net,pars:0,birdies:0,eagles:0};
     scores.forEach((s,i)=>{
       const p=pars[i];
       if(!Number.isInteger(s)||!Number.isInteger(p)||p<3||p>6)return;
@@ -203,7 +203,7 @@ function analyze(records,maps,W,opts={}){
     });
     entries.push(e);place.entries.push(e);
   }
-  const byRegion=new Map(),stateSet=new Set(),countrySet=new Set(),europeSet=new Set(),continentSet=new Set();
+  const byRegion=new Map(),byContinent=new Map(),stateSet=new Set(),countrySet=new Set(),europeSet=new Set(),continentSet=new Set();
   const add=(id,e)=>{if(!id)return;if(!byRegion.has(id))byRegion.set(id,[]);byRegion.get(id).push(e);};
   for(const e of [...entries,...visited,...evidence]){
     const {country,state}=e.course;
@@ -211,9 +211,13 @@ function analyze(records,maps,W,opts={}){
     if(state){stateSet.add(state);add(state,e);}
     if(euIds.has(country))europeSet.add(country);
     const continent=(e.visit&&e.continent)||countryMap.get(country)?.continent;
-    if(continent&&continent!=='Seven seas (open ocean)')continentSet.add(continent);
+    if(continent&&continent!=='Seven seas (open ocean)'){
+      continentSet.add(continent);
+      if(!byContinent.has(continent))byContinent.set(continent,[]);
+      byContinent.get(continent).push(e);
+    }
   }
-  return {allCourses,entries,visits:visited,courseByRound,byRegion,countrySet,stateSet,europeSet,continentSet};
+  return {allCourses,entries,visits:visited,courseByRound,byRegion,byContinent,countrySet,stateSet,europeSet,continentSet};
 }
 const ukNames={
  'england':['ENG','England'],
