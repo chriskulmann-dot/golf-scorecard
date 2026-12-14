@@ -147,3 +147,19 @@ test('architects agree across historic comma syntax and recorded alias spelling'
  assert.deepEqual([...m.allCourses.values()][0].architects.size,1);
  assert.equal([...m.allCourses.values()][0].architects.get('ron kirby'),'Ron Kirby');
 });
+test('country statistics keep four UK playing regions but combine aliases of Spain',()=>{
+ const visits=[
+  ['Course A','England'],['Course B','Scotland'],['Course C','Wales'],['Course D','Nordirland'],
+  ['Course E','Spain'],['Course F','Spanien'],['Course G','Guadeloupe'],['Course H','Martinique']
+ ].map(([club,country])=>({club,country,kind:'visit'}));
+ const both={...maps,world:{regions:[...regions,reg('ES','Spanien','Spain','Europe')]},
+  europe:{regions:[...maps.europe.regions,reg('ES','Spanien','Spain','Europe')]}};
+ const m=T.analyze([],both,W,{visits});
+ const g=T.countryStatistics(m.allCourses.values(),both);
+ assert.deepEqual([...g.keys()].sort(),['ES','FR','GB-ENG','GB-NIR','GB-SCT','GB-WLS']);
+ assert.equal(g.get('ES').places.size,2);
+ assert.equal(g.get('FR').europe,false);
+ assert.equal(g.get('FR').places.size,2);
+ assert.equal(m.byRegion.get('GB').length,4);
+ assert.ok(m.byRegion.has('GP')&&m.byRegion.has('MQ'));
+});

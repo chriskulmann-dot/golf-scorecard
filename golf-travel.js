@@ -177,10 +177,11 @@ function passport(){
   const continents={Africa:'Afrika',Europe:'Europa',Asia:'Asien',Oceania:'Ozeanien','South America':'Südamerika','North America':'Nordamerika',Antarctica:'Antarktis'};
   sub.append(el('h3',l('Persönlicher Golfpass','Personal Golf Passport')));
   const listBox=el('div',null,{class:'gt-pass-grid'});
+  const countryStats=S.countryStatistics(model.allCourses.values(),M);
   const vals=[
     [l('Bundesländer','German states'),model.stateSet.size,16],
-    [l('Europäische Länder','European countries'),model.europeSet.size],
-    [l('Länder und Gebiete weltweit','Countries and territories worldwide'),model.countrySet.size],
+    [l('Europäische Länder und Spielgebiete','European countries and playing regions'),[...countryStats.values()].filter(r=>r.europe).length],
+    [l('Länder und Spielgebiete weltweit','Countries and playing regions worldwide'),countryStats.size],
     [l('Kontinente','Continents'),model.continentSet.size,7,list([...model.continentSet].map(x=>en()?x:continents[x]||x).sort(locale))],
     [l('Golfplätze weltweit','Courses worldwide'),model.allCourses.size],
     [l('Besuche ohne Scorecard','Visits without scorecard'),model.visits.length],
@@ -194,6 +195,7 @@ function passport(){
     listBox.append(card);
   }
   sub.append(listBox,el('p',l('Eigene Runden und historische Platzbesuche zählen für Karte und Golfpass. Auch ein historisches Spielergebnis belegt einen bespielten Platz. Jeder Platz zählt einmal; Rundenzahl und Spielstatistik hier stammen nur aus Scorecards.','Your rounds, historical visits and recorded historical achievements mark courses as played. Each course counts once; round counts and playing statistics here come only from scorecards.'),{class:'muted'}));
+  sub.append(el('p',l('Wie in der Länderstatistik zählen England, Schottland, Wales und Nordirland einzeln; auf der Karte liegen sie unter Vereinigtes Königreich. Guadeloupe und Martinique sind nur auf der Karte separat.','As in the country statistics, England, Scotland, Wales and Northern Ireland count individually but share the United Kingdom on the map. Guadeloupe and Martinique are separate only on the map.'),{class:'muted'}));
   return sub;
 }
 function editor(){
