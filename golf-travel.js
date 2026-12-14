@@ -357,6 +357,8 @@ function editor(){
 const V=globalThis.GolfTravelVisit;
 const continentNames={Africa:'Afrika',Europe:'Europa',Asia:'Asien',Oceania:'Ozeanien','South America':'Südamerika','North America':'Nordamerika',Antarctica:'Antarktis'};
 const continentName=x=>en()?x:continentNames[x]||x;
+// ISO codes for Caribbean islands and territories; this is a subregion, not a continent.
+const caribbeanCountries=new Set('AG AI AW BB BL BQ BS CU CW DM DO GD GP HT JM KN KY LC MF MQ MS PR SX TC TT VC VG VI'.split(' '));
 const dateLocale=()=>l('de-DE','en-GB');
 const visitLabel=()=>l('Golfplatzbesuch hinzufügen','Add a golf course visit');
 const noCard=()=>l('Besuch ohne Scorecard','Visit without scorecard');
@@ -466,7 +468,7 @@ function visitForm(old,onFinish){
  const state=select('gtVisitState',l('Bundesland (optional)','German state (optional)'),[['',l('Nicht bekannt','Unknown')],...[...M.germany.regions].sort(order).map(r=>[r.id,name(r)])]);
  const region=input('gtVisitRegion',l('Region (optional)','Region (optional)'),{maxlength:100});
  const city=input('gtVisitCity',l('Ort (optional)','Town or city (optional)'),{maxlength:100});
- const continent=select('gtVisitContinent',l('Kontinent','Continent'),[['',l('Nicht bekannt','Unknown')],...Object.keys(continentNames).map(k=>[k,continentName(k)])]);
+ const continent=select('gtVisitContinent',l('Kontinent','Continent'),[['',l('Nicht bekannt','Unknown')],...Object.keys(continentNames).flatMap(k=>k==='North America'?[[k,continentName(k)],['Caribbean',l('Karibik (Nordamerika)','Caribbean (North America)')]]:[[k,continentName(k)]])]);
  const architect=input('gtVisitArchitect',l('Golfplatzarchitekt (optional)','Course architect (optional)'),{maxlength:160});
  const dateKind=select('gtVisitDateKind',l('Besuchsdatum','Visit date'),[['unknown',l('Unbekannt','Unknown')],['year',l('Nur Jahr','Year only')],['month',l('Monat und Jahr','Month and year')],['day',l('Genaues Datum','Exact date')]]);
  const year=input('gtVisitYear',l('Jahr','Year'),{inputmode:'numeric',maxlength:4,placeholder:'2026'});
@@ -486,14 +488,17 @@ function visitForm(old,onFinish){
  function toggleGeo(fill){
   state.parentElement.hidden=country.value!=='DE';
   region.parentElement.hidden=country.value==='DE';
-  if(fill)continent.value=countries.get(country.value)?.continent||'';
+  const isCaribbean=caribbeanCountries.has(country.value);
+  continent.querySelector('option[value="Caribbean"]').disabled=!isCaribbean;
+  if(fill)continent.value=isCaribbean?'Caribbean':countries.get(country.value)?.continent||'';
  }
  function fill(c){
   courseName.value=c.name||'';country.value=getCountry(c);city.value=c.city||c.location||locationOf(c)||'';
   state.value=c.stateCode||[...stateIndex.values()].find(r=>[r.id,r.de,r.en].some(x=>S.key(x)===S.key(c.state||c.bundesland||c.region)))?.id||'';
   region.value=c.region||'';architect.value=c.architect||'';
   toggleGeo(true);
-  if(Object.hasOwn(continentNames,c.travelContinent))continent.value=c.travelContinent;
+  if(caribbeanCountries.has(country.value)&&c.travelSubregion==='Caribbean')continent.value='Caribbean';
+  else if(Object.hasOwn(continentNames,c.travelContinent))continent.value=c.travelContinent;
  }
  if(old){
   fill({...old,name:old.club});picker.value='manual';
@@ -516,7 +521,7 @@ function visitForm(old,onFinish){
   const same=available.find(c=>geoKey(c.name)===geoKey(club)&&getCountry(c)===land.id);
   const next={...old,kind:'visit',ownerId:owner,player:data.profile.name,club:same?.name||club,country:land.de,countryCode:land.id,
    stateCode:land.id==='DE'?state.value:'',region:land.id==='DE'?'':region.value.trim(),city:city.value.trim(),
-   architect:architect.value.trim(),travelContinent:continent.value,date:when.precision==='day'?when.value:'',
+   architect:architect.value.trim(),travelContinent:continent.value==='Caribbean'?'North America':continent.value,travelSubregion:continent.value==='Caribbean'?'Caribbean':undefined,date:when.precision==='day'?when.value:'',
    travelWhen:when,travelVisitId:old?.travelVisitId||crypto.randomUUID()};
   if(!saveLifeVisits(V.change(lifeRows(),owner,old,next))){alert.textContent=l('Besuch konnte nicht gespeichert werden.','Visit could not be saved.');return;}
   onFinish(l('Besuch gespeichert.','Visit saved.'));
