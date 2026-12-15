@@ -7,7 +7,7 @@
  const norm=s=>String(s??'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/ß/g,'ss').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
  const facets=['continent','country','state','architect'];
  const defaults=()=>({q:'',sort:'az',type:'',continent:'',country:'',state:'',architect:''});
- let active=defaults(),opened=new Set();
+ let active=defaults(),opened=new Set(),returnToMap;
  const last=(a,b)=>String(b||'').localeCompare(String(a||''));
  function select(rows,state,locale){
   const words=norm(state.q).split(' ').filter(Boolean);
@@ -89,7 +89,8 @@
    active=defaults();for(const [k,node] of fields)node.value=active[k];render();search.focus();
   }));
   const list=el('div',null,{class:'gpc-results'});
-  host.replaceChildren(form,toolbar,list);
+  const back=returnToMap?btn(t('‹ Zurück zur Weltkarte','‹ Back to world map'),()=>{const fn=returnToMap;returnToMap=null;globalThis.show('stats');fn();}):null;
+  host.replaceChildren(...(back?[back]:[]),form,toolbar,list);
   function render(){
    const shown=select(rows,active,locale);
    count.textContent=en?shown.length+' of '+rows.length+' courses':shown.length+' von '+rows.length+' Golfplätzen';
@@ -135,5 +136,5 @@
   }
   render();
  }
- return {select,choices,norm,mount,reveal:key=>{active=defaults();opened=new Set([key]);}};
+ return {select,choices,norm,mount,forgetMap:()=>{returnToMap=null;},reveal:(key,back)=>{active=defaults();opened=new Set([key]);returnToMap=back||null;}};
 });

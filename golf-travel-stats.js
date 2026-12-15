@@ -190,6 +190,9 @@ function analyze(records,maps,W,opts={}){
       const t=resolveCountry(c.territory||c.countryCode||c.country,countries);
       return !country||!t||t===country;
     });
+    // A read-only provenance set for the world map; never written into a scorecard.
+    const sourceSet=(place.mapSources??=new Set());
+    sourceSet.add(c);for(const match of countryListed)sourceSet.add(match);
     for(const pair of courseArchitects(meta?.architect?{c:{architect:meta.architect}}:r,meta?.architect?[]:countryListed)) place.architects.set(...pair);
     if(!row.visit&&!row.evidence)courseByRound.set(r,place);
     if(row.evidence||row.skipRound||(!row.visit&&!Array.isArray(r.scores))){

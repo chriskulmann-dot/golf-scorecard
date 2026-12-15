@@ -1,0 +1,43 @@
+#stats-world #golfWorldTile{grid-column:1/-1;display:flex;align-items:center;gap:.7rem;min-height:62px;background:#102f42;color:white}
+#golfWorldTile svg{width:25px;height:25px;flex:none;stroke:#9ee0bd;fill:none;stroke-width:1.7}
+.gt-dialog.gw-dialog{width:min(1000px,calc(100% - 12px))}
+.gw-world{border:1px solid #c9dde3;border-radius:15px;overflow:hidden;background:#f4fafb;color:#122e40}
+.gw-world .gw-header{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;border-radius:0;margin:0;padding:13px 15px;background:#102f42;color:#fff}
+.gw-header small{color:#afded2;letter-spacing:.1em;font-size:.68rem;font-weight:750}
+.gw-world .gw-header h3{margin:.2rem 0 0;color:white;font-size:clamp(1.1rem,3.3vw,1.7rem)}
+.gw-count{padding:.25rem .55rem;background:#1a4a53;border-radius:99px;color:#dbf4e6;font-size:.79rem;font-weight:700}
+.gw-viewport{position:relative;background:radial-gradient(ellipse at 45% 40%,#e8f4f3,#cfE5eb)}
+.gw-svg{display:block;width:100%;aspect-ratio:1000/490;height:auto;touch-action:none;user-select:none;cursor:grab}
+.gw-svg:active{cursor:grabbing}
+.gw-svg:focus-visible{outline:2px solid #007781;outline-offset:-2px}
+.gw-graticule{fill:none;stroke:#a8c8d0;stroke-width:.5;opacity:.72}
+.gw-graticule path{vector-effect:non-scaling-stroke}
+.gw-world .gt-region{fill:#d9e1e4;stroke:#748895;stroke-width:.65;stroke-linejoin:round}
+.gw-world .gt-played{fill:#258159;stroke:#145f45}
+.gw-world .gt-selected{stroke:#102e46;stroke-width:2}
+.gw-world .gw-point .gw-dot{vector-effect:non-scaling-stroke}
+.gw-hit{fill:transparent;stroke:none}
+.gw-flag{cursor:pointer}
+.gw-pin-disc{fill:#fff6df;stroke:#735428;stroke-width:1}
+.gw-pin-flag{fill:#d6742e;stroke:#5f421b;stroke-width:1.25;stroke-linejoin:round}
+.gw-flag:hover .gw-pin-disc{fill:#ffdb86}
+.gw-tools{display:flex;gap:4px;max-width:100%;justify-content:flex-end;padding:4px 8px 8px}
+.gt-dialog .gw-tools button{min-height:44px;width:44px;padding:4px;font-size:1.2rem;background:#134859;color:#fff}
+.gt-dialog .gw-tools .gw-reset{width:auto;padding:4px 10px;font-size:.83rem}
+.gw-legend{display:flex;gap:.3rem .8rem;flex-wrap:wrap;font-size:.77rem;padding:10px 10px 0}
+.gw-legend span::before{content:'';display:inline-block;width:.65rem;height:.65rem;vertical-align:baseline;border-radius:50%;margin-right:.3rem}
+.gw-legend-played::before{background:#258159}
+.gw-legend-unplayed::before{background:#d9e1e4;border:1px solid #748895;box-sizing:border-box}
+.gw-legend span:last-child::before{display:none}
+.gw-tip,.gw-credits{padding:0 10px;margin:.3rem 0 .7rem;font-size:.76rem;color:#415d68}
+.gw-picker{padding:0 10px}
+.gw-world .gw-detail{margin:0 9px 9px;border-radius:11px}
+.gw-country-heading{display:flex;align-items:center;gap:.55rem;overflow-wrap:anywhere}
+.gw-country-flag{font-size:1.5rem;flex:none}
+.gw-country-count{font-weight:750;color:#145f45;margin:.25rem 0 .65rem}
+.gw-course-links{list-style:none;padding:0}
+.gw-course-links li{padding:.5rem 0;border-bottom:1px solid #dce9ed}
+.gw-course-links li button{width:100%;text-align:left;padding:7px 10px;margin:0 0 5px}
+.gw-dialog .gt-bar h2{font-size:1.05rem}
+.gw-world .gw-point.gt-played .gw-dot{fill:#24865b;stroke:#0d4e36;stroke-width:1.25}
+.gw-world .gw-point.gt-played.gt-selected .gw-dot{stroke:#122d44;stroke-width:2}

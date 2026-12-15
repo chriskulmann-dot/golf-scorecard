@@ -1,0 +1,43 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const W=require('./golf-world-map.js'),S=require('./golf-travel-stats.js');
+const windowStub={};global.window=windowStub;require('./golf-travel-maps.js');delete global.window;const GolfTravelMaps=windowStub.GolfTravelMaps;require('./golf-world-pins.js');
+const mk=(key,name,country,metadata=[],rawCountry='')=>({key,name,country,rawCountry,mapSources:new Set(metadata),managementNames:new Set([name]),entries:[],visits:[]});
+test('projection matches map vertices and retains geographic orientation and small territories',()=>{
+ const [x,y]=W.project(0,0);assert.deepEqual([x,y],[500,245]);
+ assert(W.project(20,0)[1]<y&&W.project(0,20)[0]>x);
+ const map=GolfTravelMaps.world, shapes=W.geometry(map);
+ assert.equal(shapes.length,map.regions.length);
+ assert.equal(shapes.filter(r=>r.path).length,map.regions.filter(r=>r.path).length);
+ for(const code of ['LC','AG','GD','MQ','GP','CW','SX','AW','NZ','DE','DO']){
+  const region=shapes.find(r=>r.id===code);
+  assert(region&&region.xy.every(Number.isFinite),code);
+ }
+ assert.equal(W.isoFlag('DO'),'🇩🇴');assert.equal(W.isoFlag('unknown:sealand'),'');
+});
+test('markers are per central course, never per round or visit; only valid existing positions',()=>{
+ const Leipzig=mk('A','GolfPark Leipzig','DE'), fake=mk('B','No GPS','DE',[{country:'DE',lat:90.1,lon:42}]);
+ const explicit=mk('C','Renamed Course','LC',[{country:'LC',lat:'14.02',lng:'-60.93'}]);
+ const bad=mk('D','GolfPark Leipzig','LC',[{country:'DE',lat:51,lng:12}]);
+ const r={allCourses:new Map([Leipzig,fake,explicit,bad].map(c=>[c.key,c]))};
+ const p=W.locations(r,GolfWorldPublicPins,S.key);
+ assert.deepEqual(p.map(x=>x.course.key),['A','C']);
+ assert.deepEqual(p[1].point,[14.02,-60.93]);
+ assert.equal(W.explicit({lat:'',lng:null}),undefined);
+ assert.equal(W.explicit({lat:0,lng:0}),undefined);
+});
+test('dynamic country membership does not depend on GPS; an unresolved label remains selectable',()=>{
+ const noPin=mk('a','Local Links','NZ'), future=mk('b','Elsewhere','','','Unrecognized');
+ const model={allCourses:new Map([['a',noPin],['b',future]]),byRegion:new Map([['NZ',[{course:noPin,evidence:true}]]])};
+ assert.equal(W.groups(model,S.key).get('NZ')[0].course,noPin);
+ assert.equal(W.groups(model,S.key).get('unknown:unrecognized')[0].course,future);
+ model.allCourses.delete('b');model.byRegion.delete('NZ');
+ assert.equal(W.groups(model,S.key).size,0);
+});
+test('zoom anchors a geographic point under the finger and never pans outside the canvas',()=>{
+ const v={x:0,y:0,z:1},center={x:.6,y:.3};
+ const q=W.move(v,4,center);assert.equal(q.x+1000*center.x/q.z,600);
+ assert.equal(q.y+490*center.y/q.z,147);
+ const p=W.move(q,4,{x:.5,y:.5},{x:.7,y:.7});
+ assert(p.x<q.x&&p.y<q.y);
+ assert.deepEqual(W.move(q,1,center),v);
+});
