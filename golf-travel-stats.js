@@ -214,14 +214,14 @@ function analyze(records,maps,W,opts={}){
     const relative=complete?gross-pars.reduce((a,b)=>a+b,0):null;
     const result=row.result??{};
     const net=validPars&&scores.every(v=>v==='X'||Number.isInteger(v))?(Number.isFinite(result.netPoints)?result.netPoints:opts.net?.(r,n,offset)??null):null;
-    const e={course:place,source:r,date:W.date(r.date),n,sd:result.reason?null:result.sd,gross,relative,net,pars:0,birdies:0,eagles:0};
+    const e={course:place,source:r,date:W.date(r.date),n,sd:result.reason?null:result.sd,gross,relative,net,pars:0,birdies:0,eagles:0,achievementHoles:{pars:[],birdies:[],eagles:[]}};
     scores.forEach((s,i)=>{
       const p=pars[i];
       if(!Number.isInteger(s)||!Number.isInteger(p)||p<3||p>6)return;
       const type={0:8,[-1]:5,[-2]:6}[s-p];
       if((Array.isArray(r.excludedAchievements)?r.excludedAchievements:[]).includes((r.scores.length===n?i:offset+i)+':'+type))return;
       const k={0:'pars',[-1]:'birdies',[-2]:'eagles'}[s-p];
-      if(k)e[k]++;
+      if(k){e[k]++;e.achievementHoles[k].push(offset+i+1);}
     });
     entries.push(e);place.entries.push(e);
   }
@@ -274,5 +274,19 @@ function countryStatistics(courses,maps){
   }
   return groups;
 }
-return {key,analyze,summarize,regionIndex,resolveCountry,courseCountryLabel,countryStatistics};
+function metricRows(rows,k,a=summarize(rows)){
+  const rounds=()=>rows.filter(e=>!e.visit&&!e.evidence);
+  if(k==='rounds')return rounds();
+  if(k==='visits')return rows.filter(e=>e.visit);
+  if(k==='first'||k==='last')return a[k]?rows.filter(e=>e.date===a[k]):[];
+  if(k==='bestSD')return a.bestSD!=null?rounds().filter(x=>x.sd===a.bestSD):[];
+  if(['best18','best9','net18','net9'].includes(k)){
+    const target=a[k],n=Number(k.match(/\d+$/)[0]);
+    if(target==null)return [];
+    return rounds().filter(e=>e.n===n&&(k.startsWith('best')?e.gross===target.gross&&e.relative===target.relative:e.net===target));
+  }
+  if(['eagles','birdies','pars'].includes(k))return rounds().filter(e=>e[k]>0);
+  return [];
+}
+return {key,analyze,summarize,regionIndex,resolveCountry,courseCountryLabel,countryStatistics,metricRows};
 });

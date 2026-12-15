@@ -172,3 +172,21 @@ test('passport continents expose the same courses counted by the map without cha
  assert.equal(m.entries.length,1);
  assert.equal(m.visits.length,1);
 });
+test('region details show the actual contributing scorecards, tied bests and dated visits',()=>{
+ const c={key:'c',name:'Fixture'};
+ const first={course:c,date:'2019',evidence:true};
+ const visit={course:c,date:'2025-05',visit:true};
+ const a={course:c,date:'2026-01-02',n:18,gross:80,relative:8,net:40,sd:12.0,eagles:0,birdies:2,pars:4};
+ const b={course:c,date:'2026-03-17',n:9,gross:40,relative:4,net:19,sd:12.0,eagles:1,birdies:0,pars:3};
+ const rows=[first,visit,a,b];
+ assert.deepEqual(T.metricRows(rows,'visits'),[visit]);
+ assert.deepEqual(T.metricRows(rows,'rounds'),[a,b]);
+ assert.deepEqual(T.metricRows(rows,'bestSD'),[a,b]);
+ assert.deepEqual(T.metricRows(rows,'best9'),[b]);
+ assert.deepEqual(T.metricRows(rows,'net18'),[a]);
+ assert.deepEqual(T.metricRows(rows,'eagles'),[b]);
+ assert.deepEqual(T.metricRows(rows,'birdies'),[a]);
+ assert.deepEqual(T.metricRows(rows,'first'),[first]);
+ assert.deepEqual(T.metricRows(rows,'last'),[b]);
+ assert.deepEqual(T.metricRows([visit],'best9'),[]);
+});

@@ -81,18 +81,89 @@ function selectRegion(id){
   svgMap.querySelectorAll('[data-region]').forEach(n=>n.classList.toggle('gt-selected',n.getAttribute('data-region')===id));
   renderRegion();
 }
-function statGrid(values){
-  const grid=el('dl',null,{class:'gt-stat-grid'});
-  for(const [label,value] of values){
-    const cell=el('div');
-    cell.append(el('dt',label),el('dd',value));
-    grid.append(cell);
+let restoreRegionMetric=null;
+function regionScore(r,metric){
+ const idx=data.archive.findIndex(a=>a===r||(a?.guests||[]).includes(r));
+ if(idx<0||r?.ownerId!==own())return;
+ const previous={tab,selected,worldMode};
+ dialog.close();archiveReturn={stat:'golftravel-region'};
+ viewRound(idx,r);
+ const back=$('archiveBack');
+ if(!back)return;
+ back.textContent=l('Zurück zur Kartenstatistik','Back to map statistics');
+ back.onclick=()=>{
+  archiveReturn=null;show('stats');
+  tab=previous.tab;selected=previous.selected;
+  restoreRegionMetric={region:selected,key:metric};
+  openTravel($(previous.worldMode?'golfWorldTile':'golfTravelTile'),previous.worldMode,true);
+ };
+}
+function statGrid(values,rows,summary,regionId){
+ const frame=el('div',null,{class:'gt-region-metrics'});
+ const grid=el('dl',null,{class:'gt-stat-grid'});
+ const panel=el('div',null,{id:'gtMetricDetails',class:'gt-metric-details',hidden:'',tabindex:'-1'});
+ const buttons=new Map();
+ let active='';
+ function open(k,scroll=true){
+  const was=active;active=active===k?'':k;
+  for(const [id,b] of buttons)b.setAttribute('aria-expanded',String(id===active));
+  panel.hidden=!active;
+  if(!active){if(scroll)buttons.get(was)?.focus({preventScroll:true});return;}
+  const [,label]=values.find(x=>x[0]===active);
+  const metric=active;
+  panel.replaceChildren(el('h4',label,{id:'gtMetricTitle'}),
+   btn(l('Schließen','Close'),()=>open(metric),{class:'secondary','aria-label':l('Detail schließen','Close details')}));
+  panel.setAttribute('role','region');panel.setAttribute('aria-labelledby','gtMetricTitle');
+  const ul=el('ul',null,{class:'gt-pass-list'});
+  if(k==='courses'){
+   for(const c of [...summary.courses.values()].sort((a,b)=>locale(a.name,b.name))){
+    const li=el('li');li.append(btn(c.name+' ›',()=>openCourseHistory(c.key),{class:'secondary'}));ul.append(li);
+   }
+  }else{
+   for(const e of S.metricRows(rows,k,summary).sort(byDate)){
+    const li=el('li');
+    const tags=[e.date?fmtDate(e.date):l('Datum unbekannt','Date unknown')];
+    if(e.visit)tags.push(noCard());
+    else if(e.evidence)tags.push(l('Historischer Eintrag','Historical record'));
+    else{
+     tags.push(e.n+' '+l('Loch','holes'));
+     if(k==='bestSD')tags.push(l('Score Differential ','Score Differential ')+sd(e.sd));
+     if(k.startsWith('best')&&k!=='bestSD')tags.push(e.gross+' '+l('Schläge','strokes'));
+     if(k.startsWith('net'))tags.push(e.net+' '+l('Nettopunkte','net points'));
+     if(e.achievementHoles?.[k]?.length)tags.push(l('Bahn ','Hole ')+e.achievementHoles[k].join(', '));
+    }
+    li.append(el('strong',e.course.name),el('small',tags.join(' · ')));
+    if(e.source?.scores&&Array.isArray(e.source.c?.pars)&&Array.isArray(e.source.c?.idx))
+     li.append(btn(l('Scorecard öffnen','Open scorecard'),()=>regionScore(e.source,k),{class:'secondary'}));
+    ul.append(li);
+   }
   }
-  return grid;
+  panel.append(ul.children.length?ul:el('p',l('Keine Einträge für diese Kennzahl.','No records for this statistic.')));
+  if(scroll){panel.scrollIntoView({block:'nearest'});panel.focus({preventScroll:true});}
+ }
+ for(const [key,label,value] of values){
+  const cell=el('div',null,{class:'gt-metric-cell'});
+  const term=el('dt',label,{id:'gtMetricLabel-'+key});
+  const number=el('dd',value,{id:'gtMetricValue-'+key});
+  const trigger=btn(null,()=>open(key),{class:'gt-metric-toggle','data-gt-metric':key,
+   'aria-controls':panel.id,'aria-expanded':'false','aria-labelledby':term.id+' '+number.id});
+  number.append(trigger);
+  cell.append(term,number);grid.append(cell);buttons.set(key,trigger);
+ }
+ frame.append(grid,panel);
+ if(restoreRegionMetric?.region===regionId){
+  const key=restoreRegionMetric.key;restoreRegionMetric=null;
+  if(buttons.has(key)){open(key,false);requestAnimationFrame(()=>{if(panel.isConnected){panel.scrollIntoView({block:'nearest'});panel.focus({preventScroll:true});}});}
+ }
+ return frame;
 }
 function openCourseHistory(key){
   dialog.close();
-  GolfPlayedCourses.reveal(key,()=>openTravel(document.getElementById('golfWorldTile'),true,true));
+  const previous={tab,selected,worldMode};
+  GolfPlayedCourses.reveal(key,()=>{
+    tab=previous.tab;selected=previous.selected;
+    openTravel($(previous.worldMode?'golfWorldTile':'golfTravelTile'),previous.worldMode,true);
+  });
   show('stats');
   // The worldwide view is all-time; a year filter must not hide the selected history.
   if($('statYear')?.value){$('statYear').value='';statistics();}
@@ -118,16 +189,16 @@ function renderRegion(region=M[tab].regions.find(r=>r.id===selected),rows=model.
   if(!a.courses.size){detail.append(el('p',l('Noch kein gespielter Platz in dieser Region.','No played courses in this region yet.')));return;}
   const formatBest=x=>x?x.gross+' ('+(x.relative>0?'+':'')+x.relative+' '+l('zu Par','to par')+')':'–';
   const metrics=statGrid([
-    [l('Golfplätze','Courses'),a.courses.size],[l('Archivierte Runden','Archived rounds'),a.rounds],
-    [l('Besuche ohne Scorecard','Visits without scorecard'),a.visits],
-    [l('Bester Score Differential','Best Score Differential'),sd(a.bestSD)],
-    [l('Bestes Ergebnis zu Par · 18 Loch','Best score to par · 18 holes'),formatBest(a.best18)],
-    [l('Bestes Ergebnis zu Par · 9 Loch','Best score to par · 9 holes'),formatBest(a.best9)],
-    [l('Beste Nettopunkte · 18 Loch','Best net points · 18 holes'),a.net18??'–'],
-    [l('Beste Nettopunkte · 9 Loch','Best net points · 9 holes'),a.net9??'–'],
-    ['Eagles',a.rounds?a.eagles:'–'],['Birdies',a.rounds?a.birdies:'–'],['Pars',a.rounds?a.pars:'–'],
-    [l('Erster Besuch','First visit'),fmtDate(a.first)],[l('Letzter Besuch','Last visit'),fmtDate(a.last)]
-  ]);
+    ['courses',l('Golfplätze','Courses'),a.courses.size],['rounds',l('Archivierte Runden','Archived rounds'),a.rounds],
+    ['visits',l('Besuche ohne Scorecard','Visits without scorecard'),a.visits],
+    ['bestSD',l('Bester Score Differential','Best Score Differential'),sd(a.bestSD)],
+    ['best18',l('Bestes Ergebnis zu Par · 18 Loch','Best score to par · 18 holes'),formatBest(a.best18)],
+    ['best9',l('Bestes Ergebnis zu Par · 9 Loch','Best score to par · 9 holes'),formatBest(a.best9)],
+    ['net18',l('Beste Nettopunkte · 18 Loch','Best net points · 18 holes'),a.net18??'–'],
+    ['net9',l('Beste Nettopunkte · 9 Loch','Best net points · 9 holes'),a.net9??'–'],
+    ['eagles','Eagles',a.rounds?a.eagles:'–'],['birdies','Birdies',a.rounds?a.birdies:'–'],['pars','Pars',a.rounds?a.pars:'–'],
+    ['first',l('Erster Besuch','First visit'),fmtDate(a.first)],['last',l('Letzter Besuch','Last visit'),fmtDate(a.last)]
+  ],rows,a,region.id);
   if(tab!=='world')detail.append(metrics);
   detail.append(el('h4',l('Bespielte Golfplätze','Courses played')));
   const ul=el('ul',null,{class:'gt-courses'+(tab==='world'?' gw-course-links':'')});
