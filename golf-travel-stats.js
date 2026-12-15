@@ -175,7 +175,7 @@ function analyze(records,maps,W,opts={}){
     const mapKey=managed?'managed:'+managed.id:sourceKey;
     if(!allCourses.has(mapKey)) allCourses.set(mapKey,{key:mapKey,editKey:id,editKeys:new Set(),
       name:meta?.name||opts.displayName?.(c.name)||c.name,country,state,location:meta?.city??location,rawCountry,
-      managementId:managed?.id,managementMembers:new Set(),managementNames:new Set(),
+      mapPoint:meta?.mapPoint,managementId:managed?.id,managementMembers:new Set(),managementNames:new Set(),
       countryLabels:new Set(),architects:new Map(),entries:[],visits:[]});
     const place=allCourses.get(mapKey);place.editKeys.add(id);place.editKeys.add(oldId);
     place.managementMembers.add(sourceKey);place.managementMembers.add(id);place.managementNames.add(c.name);

@@ -41,3 +41,11 @@ test('zoom anchors a geographic point under the finger and never pans outside th
  assert(p.x<q.x&&p.y<q.y);
  assert.deepEqual(W.move(q,1,center),v);
 });
+test('an optional manual point overrides known public pins without creating duplicate markers',()=>{
+ const c=mk('le','GolfPark Leipzig','DE');
+ c.mapPoint=[51.412,12.41];
+ const p=W.locations({allCourses:new Map([['le',c]])},GolfWorldPublicPins,S.key);
+ assert.equal(p.length,1);assert.equal(p[0].precision,'manual');assert.deepEqual(p[0].point,[51.412,12.41]);
+ delete c.mapPoint;
+ assert.notEqual(W.locations({allCourses:new Map([['le',c]])},GolfWorldPublicPins,S.key)[0].precision,'manual');
+});

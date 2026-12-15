@@ -43,6 +43,7 @@
   const pins=[];
   for(const course of roster.allCourses.values()){
    if(!course.country)continue;
+   if(point(course.mapPoint)){pins.push({course,point:course.mapPoint,precision:'manual'});continue;}
    const local=[],provided=[];
    for(const s of course.mapSources||[]){
     if(countryOf(s)!==course.country)continue;
@@ -58,6 +59,20 @@
    if(result)pins.push({course,...result});
   }
   return pins;
+ }
+ function locationContext(){
+  const S=globalThis.GolfbagTravelStats,M=globalThis.GolfTravelMaps;
+  const index=S.regionIndex(M.world.regions);
+  return {publicPins:globalThis.GolfWorldPublicPins||[],normalize:S.key,records:globalThis.GolfbagGPSStore?.records()||{},
+   countryOf:c=>S.resolveCountry(c.territory||c.countryCode||c.country,index)};
+ }
+ function coverageFor(roster){
+  const opt=locationContext(),pins=new Map(locations(roster,opt.publicPins,opt.normalize,opt.records,opt.countryOf).map(p=>[p.course.key,p]));
+  return [...roster.allCourses.values()].map(course=>{
+   const pin=pins.get(course.key);
+   return {course,pin,countryMissing:!course.country,pointMissing:!pin&&!point(course.mapPoint)&&
+    (!!course.country||![...(course.mapSources||[])].some(c=>explicit(c)))};
+  });
  }
  function groups(roster,normalize){
   const out=new Map(roster.byRegion);
@@ -137,6 +152,7 @@
     svg('path',{d:'M0 4V-9L6-6 0-3 M-3 4H3',class:'gw-pin-flag'}));
    action(node,course.name,()=>{pickRegion(course.country);onCourse(course.key);});
    if(precision==='facility')node.querySelector('title').textContent+=' · '+t('Platzlage','Course location');
+   if(precision==='manual')node.querySelector('title').textContent+=' · '+t('Manuell gesetzt','Manually set');
    symbols.push([node,project(...p),1]);canvas.append(node);
   }
   const tool=el('div',null,{class:'gw-tools'});
@@ -207,6 +223,10 @@
    if(r?.xy.every(Number.isFinite))set(limit({z:Math.max(2.5,view.z),x:r.xy[0]-W/Math.max(2.5,view.z)/2,y:r.xy[1]-H/Math.max(2.5,view.z)/2}));
   };
   picker.append(el('label',t('Land oder Gebiet','Country or territory'),{for:'gtRegionSelect'}),dropdown);
+  if(ctx.onMissing){
+   const missing=button(t('Fehlende Kartenangaben','Missing map details'),e=>ctx.onMissing(e.currentTarget),{id:'gw-missing-entry',class:'secondary'});
+   picker.append(missing);
+  }
   const credits=el('div',null,{class:'gw-credits'});
   const ne=el('a','Natural Earth',{href:'./golf-travel-map-sources.html',target:'_blank',rel:'noopener'});
   credits.append(ne);
@@ -220,5 +240,5 @@
   }
   return {root,canvas};
  }
- return {project,geometry,point,explicit,locations,groups,move,limit,isoFlag,mount};
+ return {project,geometry,point,explicit,locations,coverageFor,groups,move,limit,isoFlag,mount};
 });

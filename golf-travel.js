@@ -228,7 +228,7 @@ function renderMap(host){
     GolfWorldMap.mount(host,{roster:model,map:M.world,t:l,el,svg,button:btn,detail,selected,
       normalize:S.key, countryOf:c=>S.resolveCountry(c.territory||c.countryCode||c.country,countryIndex),
       records:globalThis.GolfbagGPSStore?.records()||{},
-      onPick:(id,r,rows,pins)=>{selected=id;renderRegion(r,rows,pins);},onCourse:openCourseHistory});
+      onPick:(id,r,rows,pins)=>{selected=id;renderRegion(r,rows,pins);},onCourse:openCourseHistory,onMissing:trigger=>GolfPlaceAdmin.showMissing(trigger)});
     return;
   }
 
@@ -688,5 +688,10 @@ function mount(menu){
   mapTile.append(globe.cloneNode(true),el('span',worldTitle()));
   menu.append(tile,mapTile);
 }
+document.addEventListener('golf-place-map-change',()=>{
+ if(!dialog?.open||tab!=='world'||visitMode)return;
+ const host=dialog.querySelector('.gt-map-area');
+ if(host){model=compute();renderMap(host);}
+});
 globalThis.GolfbagTravel={mount};
 })();
