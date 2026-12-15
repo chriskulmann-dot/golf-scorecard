@@ -58,7 +58,7 @@
    const history=c.history||[];
    const known=[...roundRows,...visits,...history].map(x=>x.date).filter(Boolean).sort(last);
    const architect=new Map([...(c.architects||[]),...(byArchitect.get(c.key)||[])].map(([,a])=>[norm(a),a]));
-   return {key:c.key,name:c.name,land,stateText,location:c.location,search:norm([c.name,p.name,...(c.managementNames||[])].join(' ')),continent,country,
+   return {key:c.key,name:c.name,flag:stats.courseFlag(c,maps),land,stateText,location:c.location,search:norm([c.name,p.name,...(c.managementNames||[])].join(' ')),continent,country,
     state:new Map(stateText?[[c.state,stateText]]:[]),architect,cards:roundRows,visits,history,frequency:roundRows.length+visits.length,last:known[0],dreams:courseDreams.get(c.key)||[]};
   });
   const el=(tag,value,attrs={})=>{const n=document.createElement(tag);if(value!=null)n.textContent=value;for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
@@ -100,7 +100,9 @@
     const section=el('details',null,{class:'stat-course-fold','data-course-key':c.key});
     section.open=opened.has(c.key);
     section.ontoggle=()=>{if(section.isConnected)(section.open?opened.add(c.key):opened.delete(c.key));};
-    const summary=el('summary');summary.append(el('strong',c.name),el('span',
+    const summary=el('summary'), courseTitle=el('strong',c.name);
+    if(c.flag)courseTitle.prepend(el('span',c.flag,{class:'golf-course-flag','aria-hidden':'true'}));
+    summary.append(courseTitle,el('span',
       [c.location,c.stateText,c.land,c.cards.length+' '+(c.cards.length===1?t('Runde','round'):t('Runden','rounds')),
        c.visits.length?c.visits.length+' '+(c.visits.length===1?t('Besuch','visit'):t('Besuche','visits')):''].filter(Boolean).join(' · '),{class:'course-round-meta'}));
     const body=el('div',null,{class:'gpc-course-body'});

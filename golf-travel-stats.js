@@ -126,7 +126,7 @@ function analyze(records,maps,W,opts={}){
   // Visit entries can establish a played region and known dates, but are not rounds.
   const knownVisits=(Array.isArray(opts.visits)?opts.visits:[])
     .filter(a=>a?.kind==='visit'&&a.club)
-    .map(a=>({visit:true,r:{date:a.date,c:{...a,name:a.club}}}));
+    .map(a=>({visit:true,source:a,r:{date:a.date,c:{...a,name:a.club}}}));
   const historicalScores=(Array.isArray(opts.evidence)?opts.evidence:[])
     .filter(a=>a?.club&&['Hole-in-One','Albatross','Eagle','Birdie','Par'].includes(a.kind))
     .map(a=>({evidence:true,r:{date:a.date,c:{...a,name:a.club}}}));
@@ -203,7 +203,7 @@ function analyze(records,maps,W,opts={}){
       const saved=r.c.travelWhen;
       const validDate=saved?.precision==='year'&&/^[1-9]\d{3}$/.test(saved.value)||saved?.precision==='month'&&/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(saved.value);
       const date=validDate?saved.value:W.date(r.date);
-      const entry={course:place,date,visit:true,continent:inferredCountry===country?c.travelContinent:null,region:c.region||''};
+      const entry={course:place,date,source:row.source,visit:true,continent:inferredCountry===country?c.travelContinent:null,region:c.region||''};
       visited.push(entry);place.visits.push(entry);continue;
     }
     const {n,offset,scores}=W.parts(r);
@@ -260,6 +260,19 @@ function courseCountryLabel(course,maps){
   if(!region)return null;
   return {id:region.id,name:region.id==='US'?'USA':region.de};
 }
+function countryFlag(code){
+  if(typeof code!=='string')return '';
+  const k=code.toUpperCase();
+  // England, Scotland and Wales have Unicode subdivision flags. Northern
+  // Ireland uses the UK flag here instead of inventing a separate emoji.
+  const tag={ 'GB-ENG':'gbeng','GB-SCT':'gbsct','GB-WLS':'gbwls' }[k];
+  if(tag)return String.fromCodePoint(0x1f3f4,...[...tag].map(x=>0xe0000+x.charCodeAt(0)),0xe007f);
+  const base=k==='GB-NIR'?'GB':k;
+  return /^[A-Z]{2}$/.test(base)?String.fromCodePoint(...[...base].map(x=>127397+x.charCodeAt(0))):'';
+}
+function courseFlag(course,maps){
+  return countryFlag(courseCountryLabel(course,maps)?.id||course?.country);
+}
 function countryStatistics(courses,maps){
   const groups=new Map(),europe=new Set(maps.europe.regions.map(r=>r.id));
   for(const c of courses){
@@ -288,5 +301,5 @@ function metricRows(rows,k,a=summarize(rows)){
   if(['eagles','birdies','pars'].includes(k))return rounds().filter(e=>e[k]>0);
   return [];
 }
-return {key,analyze,summarize,regionIndex,resolveCountry,courseCountryLabel,countryStatistics,metricRows};
+return {key,analyze,summarize,regionIndex,resolveCountry,courseCountryLabel,countryStatistics,metricRows,countryFlag,courseFlag};
 });

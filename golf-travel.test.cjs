@@ -190,3 +190,13 @@ test('region details show the actual contributing scorecards, tied bests and dat
  assert.deepEqual(T.metricRows(rows,'last'),[b]);
  assert.deepEqual(T.metricRows([visit],'best9'),[]);
 });
+test('course flags follow the resolved territory, including flags within the UK and distinct French islands',()=>{
+ assert.equal(T.courseFlag({country:'MQ'},maps),'🇲🇶');
+ assert.equal(T.courseFlag({country:'GP'},maps),'🇬🇵');
+ assert.equal(T.courseFlag({country:'LC'},maps),'🇱🇨');
+ assert.equal(T.courseFlag({country:'GB',countryLabels:new Set(['Northern Ireland'])},maps),'🇬🇧');
+ const sc=T.courseFlag({country:'GB',countryLabels:new Set(['Schottland'])},maps);
+ assert.equal([...sc].length,7);
+ assert.equal(sc.codePointAt(0),0x1f3f4);
+ assert.equal(T.courseFlag({country:'NE-unknown'},maps),'');
+});

@@ -130,12 +130,13 @@
    node.append(svg('circle',{r:'7',class:'gw-hit'}),svg('circle',{r:'2.7',class:'gw-dot'}));
    action(node,r[locale],()=>pickRegion(r.id));symbols.push([node,r.xy,1]);canvas.append(node);
   }
-  for(const {course,point:p} of pins){
+  for(const {course,point:p,precision} of pins){
    const node=svg('g',{'data-gw-course':course.key,class:'gw-flag'});
    node.append(svg('circle',{cx:0,cy:-3,r:12,class:'gw-hit'}),
     svg('circle',{cx:0,cy:-4,r:8,class:'gw-pin-disc'}),
     svg('path',{d:'M0 4V-9L6-6 0-3 M-3 4H3',class:'gw-pin-flag'}));
    action(node,course.name,()=>{pickRegion(course.country);onCourse(course.key);});
+   if(precision==='facility')node.querySelector('title').textContent+=' · '+t('Platzlage','Course location');
    symbols.push([node,project(...p),1]);canvas.append(node);
   }
   const tool=el('div',null,{class:'gw-tools'});

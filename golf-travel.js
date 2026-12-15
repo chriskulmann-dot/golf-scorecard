@@ -75,6 +75,13 @@ function setZoom(next,focus){
     pan.scrollTop=cy*zoom-pan.clientHeight/2;
   }
 }
+function flagLabel(node,course){
+  const emoji=S.courseFlag(course,M);
+  if(!emoji)return node;
+  node.prepend(el('span',emoji,{class:'golf-course-flag','aria-hidden':'true'}));
+  return node;
+}
+const flagTitle=(tag,course)=>flagLabel(el(tag,course.name),course);
 function selectRegion(id){
   selected=id;
   select.value=id;
@@ -117,7 +124,7 @@ function statGrid(values,rows,summary,regionId){
   const ul=el('ul',null,{class:'gt-pass-list'});
   if(k==='courses'){
    for(const c of [...summary.courses.values()].sort((a,b)=>locale(a.name,b.name))){
-    const li=el('li');li.append(btn(c.name+' ›',()=>openCourseHistory(c.key),{class:'secondary'}));ul.append(li);
+    const li=el('li');li.append(flagLabel(btn(c.name+' ›',()=>openCourseHistory(c.key),{class:'secondary'}),c));ul.append(li);
    }
   }else{
    for(const e of S.metricRows(rows,k,summary).sort(byDate)){
@@ -132,7 +139,7 @@ function statGrid(values,rows,summary,regionId){
      if(k.startsWith('net'))tags.push(e.net+' '+l('Nettopunkte','net points'));
      if(e.achievementHoles?.[k]?.length)tags.push(l('Bahn ','Hole ')+e.achievementHoles[k].join(', '));
     }
-    li.append(el('strong',e.course.name),el('small',tags.join(' · ')));
+    li.append(flagTitle('strong',e.course),el('small',tags.join(' · ')));
     if(e.source?.scores&&Array.isArray(e.source.c?.pars)&&Array.isArray(e.source.c?.idx))
      li.append(btn(l('Scorecard öffnen','Open scorecard'),()=>regionScore(e.source,k),{class:'secondary'}));
     ul.append(li);
@@ -201,12 +208,11 @@ function renderRegion(region=M[tab].regions.find(r=>r.id===selected),rows=model.
   ],rows,a,region.id);
   if(tab!=='world')detail.append(metrics);
   detail.append(el('h4',l('Bespielte Golfplätze','Courses played')));
-  const ul=el('ul',null,{class:'gt-courses'+(tab==='world'?' gw-course-links':'')});
+  const ul=el('ul',null,{class:'gt-courses gw-course-links'});
   const pinpoint=new Set(pins.map(p=>p.course.key));
   for(const c of [...a.courses.values()].sort((x,y)=>locale(x.name,y.name))){
     const li=el('li');
-    if(tab==='world')li.append(btn(c.name+' ›',()=>openCourseHistory(c.key),{class:'secondary','data-gw-history':c.key}));
-    else li.append(el('strong',c.name));
+    li.append(flagLabel(btn(c.name+' ›',()=>openCourseHistory(c.key),{class:'secondary','data-gw-history':c.key}),c));
     li.append(el('span',c.entries.length?c.entries.length+' '+l(c.entries.length===1?'Runde':'Runden',c.entries.length===1?'round':'rounds'):c.visits.length?l('Historischer Besuch · keine Scorecard','Historical visit · no scorecard'):l('Historisch gespielt · keine Scorecard','Played historically · no scorecard')));
     if(tab==='world'&&!pinpoint.has(c.key))li.append(el('small',l('Ohne Kartenmarkierung','No map pin')));
     if(c.visits.length)li.append(el('small',c.visits.length+' · '+l('Besuche ohne Scorecard','Visits without scorecard')));
@@ -283,7 +289,7 @@ const courseCount=n=>n+' '+l(n===1?'Golfplatz':'Golfplätze',n===1?'course':'cou
 function passCourses(courses,withLocation=false){
  const out=el('ul',null,{class:'gt-pass-list'});
  for(const c of passportSort(courses)){
-  const item=el('li');item.append(el('strong',c.name));
+  const item=el('li');item.append(flagTitle('strong',c));
   const bits=[c.location,S.courseCountryLabel(c,M)?.name].filter(Boolean);
   if(withLocation&&bits.length)item.append(el('small',bits.join(' · ')));
   out.append(item);
@@ -345,7 +351,7 @@ function passportContent(key,countryStats){
    const visit=key==='visits';
    for(const x of [...(visit?model.visits:model.entries)].sort(byDate)){
     const row=el('li');
-    row.append(el('strong',x.course.name),el('small',
+    row.append(flagTitle('strong',x.course),el('small',
       (x.date?fmtDate(x.date):l('Datum unbekannt','Date unknown'))+' · '+
       (visit?noCard():x.n+' '+l('Loch','holes')+(x.gross==null?'':' · '+l('Brutto ','Gross ')+x.gross))));
     if(!visit&&x.source?.scores&&Array.isArray(x.source.c?.pars)&&Array.isArray(x.source.c?.idx)){
@@ -423,7 +429,7 @@ function editor(){
   for(const c of [...unresolved.sort((a,b)=>locale(a.name,b.name)),...edited.sort((a,b)=>locale(a.name,b.name))]){
     const card=el('div',null,{class:'gt-editor-item'});
     const label=el('p',[c.location,c.rawCountry].filter(Boolean).join(' · '));
-    card.append(el('h4',c.name),label);
+    card.append(flagTitle('h4',c),label);
     const country=el('select',null,{'aria-label':l('Land für ','Country for ')+c.name});
     country.append(el('option',l('Land/Gebiet auswählen …','Choose country/territory …'),{value:''}));
     for(const r of [...M.world.regions].sort(order))country.append(el('option',name(r),{value:r.id}));
@@ -513,9 +519,10 @@ function visitControls(){
   list.addEventListener('toggle',()=>{if(list.isConnected)visitListOpen=list.open;});
   list.append(el('summary',l('Besuche verwalten','Manage visits')+' · '+current.length));
   const rows=el('ul',null,{class:'gt-courses'});
+  const byVisit=new Map(model.visits.map(e=>[e.source,e.course]));
   for(const row of current.slice().reverse()){
    const item=el('li');
-   item.append(el('strong',row.club),el('small',getVisitDate(row)+' · '+noCard()),
+   item.append(flagLabel(el('strong',row.club),byVisit.get(row)||{country:getCountry({name:row.club,...row})}),el('small',getVisitDate(row)+' · '+noCard()),
     el('small',[name(countries.get(getCountry({name:row.club,...row}))||{de:row.country,en:row.country}),stateIndex.has(row.stateCode)?name(stateIndex.get(row.stateCode)):row.region].filter(Boolean).join(' · ')));
    const actions=el('div',null,{class:'gt-tools'});
    actions.append(btn(l('Bearbeiten','Edit'),()=>{
