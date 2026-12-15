@@ -623,7 +623,7 @@
     const variantCourse=()=>sim?simChoices.get(simPicker.value)?.course:liveCourse;
     const greenFor=()=>greenByHole.get(variantKey())??(G.dualGuava(variantCourse(),holes.value)?'':'main');
     const teeFor=()=>teeByHole.get(variantKey())||'';
-    const fromRecord=r=>({...G.courseHole(r,holes.value,greenFor(),teeFor()),measuredHazards:r.hazards?.[holes.value]||[]});
+    const fromRecord=r=>({...G.courseHole(r,holes.value,greenFor(),teeFor()),measuredHazards:r?.hazards?.[holes.value]||[]});
     function optionsFor(select,entries,selected){
       const signature=JSON.stringify(entries);
       if(select.dataset.options!==signature){
