@@ -50,7 +50,8 @@
       ||Object.keys(x.records).length>2000||!['m','yd'].includes(x.unit))throw Error('Invalid GPS backup');
     const entries=Object.entries(x.records).map(([key,v])=>{
       if(key.length>400||!/^[a-z0-9][a-z0-9 :,.-]*$/.test(key)||['constructor','prototype'].includes(key)
-        ||!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['map','manual','label','survey'].includes(k)))throw Error('Invalid GPS entry');
+        ||!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['map','manual','label','survey','hazards'].includes(k)))throw Error('Invalid GPS entry');
+      if(v.hazards!==undefined&&!validHazards(v.hazards))throw Error('Invalid GPS hazards');
       if(v.survey!==undefined&&!validSurvey(v.survey))throw Error('Invalid GPS survey');
       if(v.label!==undefined&&(typeof v.label!=='string'||v.label.length>130||!/^osm-(?:way|relation)-[1-9]\d{0,15}$/.test(key)))throw Error('Invalid GPS label');
       if(v.map!==undefined&&!pack(v.map,key))throw Error('Invalid GPS map');
@@ -210,6 +211,104 @@
       Array.isArray(c?.pars)&&c.pars.length===18&&guavaPars.every((p,i)=>p===Number(c.pars[i]));
   }
   const dualGuava=(c,n)=>Number(n)===13&&isGuava(c);
+  const hazardTypes=['ravine','water','bunker','boundary','other'];
+  const holeId=n=>/^(?:[1-9]|1[0-8])$/.test(String(n));
+  const localXY=(origin,p)=>[deltaLon(p[1],origin[1])*rad*6371008.8*Math.cos(origin[0]*rad),(p[0]-origin[0])*rad*6371008.8];
+  const cross=(a,b)=>a[0]*b[1]-a[1]*b[0];
+  const dot=(a,b)=>a[0]*b[0]+a[1]*b[1];
+  const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
+  const norm=v=>Math.hypot(...v);
+  // Coordinates are in metres on a local tangent plane; ranges are straight-line, not elevation-adjusted.
+  function areaReady(points){
+    if(points.length<3||!points.every(point))return false;
+    const vs=points.map(p=>localXY(points[0],p)), n=vs.length;
+    let perimeter=0, area=0;
+    for(let i=0;i<n;i++){
+      const a=vs[i], b=vs[(i+1)%n];
+      const edge=norm(sub(b,a));if(edge<0.01)return false;
+      perimeter+=edge;area+=cross(a,b);
+      for(let j=i+2;j<n;j++){
+        if(!i&&j===n-1)continue;
+        const c=vs[j],d=vs[(j+1)%n],u=sub(b,a),v=sub(d,c),w=sub(c,a),det=cross(u,v);
+        if(Math.abs(det)<1e-8){
+          if(Math.abs(cross(w,u))<1e-8){
+            const t=dot(w,u)/dot(u,u),s=dot(sub(d,a),u)/dot(u,u);
+            if(Math.max(t,s)>=0&&Math.min(t,s)<=1)return false;
+          }
+        }else{
+          const t=cross(w,v)/det,s=cross(w,u)/det;
+          if(t>=0&&t<=1&&s>=0&&s<=1)return false;
+        }
+      }
+    }
+    return Math.abs(area)>1&&perimeter>0;
+  }
+  function hazardRecord(x){
+    return ownObject(x)&&Object.keys(x).every(k=>['id','type','name','shape','observations'].includes(k))&&
+      typeof x.id==='string'&&/^[a-z0-9-]{1,64}$/.test(x.id)&&hazardTypes.includes(x.type)&&
+      typeof x.name==='string'&&x.name.length<=80&&['draft','line','area'].includes(x.shape)&&
+      Array.isArray(x.observations)&&x.observations.every(o=>surveyObservation(o))&&
+      (x.shape==='draft'||x.shape==='line'&&x.observations.length>=2||x.shape==='area'&&areaReady(x.observations.map(o=>o.point)));
+  }
+  function validHazards(rows){
+    return ownObject(rows)&&Object.entries(rows).every(([n,list])=>holeId(n)&&Array.isArray(list)&&
+      list.every(hazardRecord)&&new Set(list.map(x=>x.id)).size===list.length);
+  }
+  function hazardUpdate(record,n,id,next){
+    if(!holeId(n)||typeof id!=='string'||next!==null&&(!hazardRecord(next)||id!==next.id))throw Error('Invalid hazard geometry');
+    const hazards={...record.hazards},list=[...(hazards[n]||[])],i=list.findIndex(x=>x.id===id);
+    if(i>=0){if(next===null)list.splice(i,1);else list[i]=next;}
+    else if(next)list.push(next);
+    if(list.length)hazards[n]=list;else delete hazards[n];
+    return {...record,hazards};
+  }
+  function bearing(origin,target){
+    if(!point(origin)||!point(target))return null;
+    const [x,y]=localXY(origin,target);
+    return Math.hypot(x,y)>0.1?(Math.atan2(x,y)/rad+360)%360:null;
+  }
+  function aimPoint(origin,degrees,distance){
+    if(!point(origin)||!Number.isFinite(degrees)||!Number.isFinite(distance))return null;
+    const a=degrees*rad, p=origin[0]*rad, d=distance/6371008.8;
+    const lat=Math.asin(Math.sin(p)*Math.cos(d)+Math.cos(p)*Math.sin(d)*Math.cos(a));
+    const lon=origin[1]+Math.atan2(Math.sin(a)*Math.sin(d)*Math.cos(p),Math.cos(d)-Math.sin(p)*Math.sin(lat))/rad;
+    return [lat/rad,wrapLon(lon)];
+  }
+  function hazardRange(origin,shape,points,bearingDegrees){
+    if(!point(origin)||!points.length||!points.every(point))return {distance:null,entry:null,carry:null,width:null};
+    const closed=shape==='area';
+    const path=closed?[...points,points[0]]:points;
+    const distance=closed?polygonDistance(origin,path):shape==='line'?
+      path.slice(1).reduce((best,p,i)=>Math.min(best,segmentTo(origin,path[i],p).distance),Infinity):null;
+    const result={distance:Number.isFinite(distance)?distance:null,entry:null,carry:null,width:null};
+    if(!closed||!Number.isFinite(bearingDegrees))return result;
+    const a=bearingDegrees*rad, ray=[Math.sin(a),Math.cos(a)], vs=points.map(p=>localXY(origin,p));
+    const hits=[0];
+    for(let i=0;i<vs.length;i++){
+      const p=vs[i], q=vs[(i+1)%vs.length], edge=sub(q,p), denom=cross(ray,edge);
+      if(Math.abs(denom)<1e-8)continue;
+      const t=cross(p,edge)/denom, u=cross(p,ray)/denom;
+      if(t>1e-7&&u>=-1e-8&&u<=1+1e-8)hits.push(t);
+    }
+    hits.sort((a,b)=>a-b);
+    const contained=p=>{
+      let inside=false;
+      for(let i=0,j=vs.length-1;i<vs.length;j=i++){
+        const a=vs[j],b=vs[i];
+        if(Math.abs(cross(sub(b,a),sub(p,a)))<1e-6&&dot(sub(p,a),sub(p,b))<=0)return false; // Edge/tangent alone isn't a crossing.
+        if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+      }
+      return inside;
+    };
+    let entry=null,carry=null,width=0;
+    for(let i=1;i<hits.length;i++){
+      const lo=hits[i-1],hi=hits[i], mid=(lo+hi)/2;
+      if(hi-lo>1e-6&&contained([ray[0]*mid,ray[1]*mid])){
+        entry??=lo;carry=hi;width+=hi-lo;
+      }
+    }
+    return {...result,entry,carry,width:carry===null?null:width};
+  }
   function coordinate(s){const p=String(s).trim().split(/\s*[;,]\s*/).map(x=>/^-?\d+(?:\.\d+)?$/.test(x)?Number(x):NaN);return point(p)?p:null;}
-  return {fields,point,meters,convert,distances,key,legacyKey,catalogMatch,validateBackup,leipzigCourse,capture,shotFix,shotDistance,pack,courseHole,coordinate,route,along,progress,polygonDistance,teePosition,wrapLon,greenVariants,teeColors,surveySlots,surveyOptions,surveyUpdate,dualGuava};
+  return {fields,point,meters,convert,distances,key,legacyKey,catalogMatch,validateBackup,leipzigCourse,capture,shotFix,shotDistance,pack,courseHole,coordinate,route,along,progress,polygonDistance,teePosition,wrapLon,greenVariants,teeColors,surveySlots,surveyOptions,surveyUpdate,dualGuava,hazardTypes,areaReady,hazardUpdate,hazardRange,bearing,aimPoint};
 });

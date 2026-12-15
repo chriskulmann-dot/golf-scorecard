@@ -63,12 +63,12 @@
   }
   const management=E('details');management.id='gpsManagement';management.className='setup-group';management.dataset.gpsOwn='1';
   document.getElementById('geoMaintenance').after(management);
-  let selected='';
+  let selected=get('golfbag-survey-resume',{})?.key||'';
   function courseChoices(){
     const choices=new Map();
     for(const c of [G.leipzigCourse,...catalog,...knownCourses()])choices.set(clubKey(c),c);
     for(const [key,r] of Object.entries(records())){
-      if(importedKey(key)&&(r.map||personalHoles(r).length))
+      if(importedKey(key)&&(r.map||personalHoles(r).length||Object.keys(r.hazards||{}).length))
         choices.set(key,{osmKey:key,name:r.map?.name||r.label||key,country:r.map?.country||'',place:r.map?.place||''});
     }
     return choices;
@@ -79,10 +79,10 @@
   }
   const personalHoles=r=>[...new Set([...Object.keys(r.manual||{}),...Object.keys(r.survey||{})])];
   function mappedHoles(r){
-    const keys=[...new Set([...Object.keys(r.map?.holes||{}),...personalHoles(r)])];
+    const keys=[...new Set([...Object.keys(r.map?.holes||{}),...personalHoles(r),...Object.keys(r.hazards||{})])];
     return keys.filter(n=>{
       const h=G.courseHole(r,n);
-      return Object.keys(r.survey?.[n]||{}).length||G.fields.some(k=>G.point(h[k]))||G.route(h.line)||['greens','tees','fairways','bunkers','waters'].some(k=>h[k]?.length);
+      return r.hazards?.[n]?.some(x=>x.observations.length)||Object.keys(r.survey?.[n]||{}).length||G.fields.some(k=>G.point(h[k]))||G.route(h.line)||['greens','tees','fairways','bunkers','waters'].some(k=>h[k]?.length);
     }).sort((a,b)=>a-b);
   }
   function manager(){
@@ -90,7 +90,7 @@
     management.replaceChildren(E('summary',T('📍 GPS-Karten offline','📍 Offline GPS maps')));
     const picker=E('select');picker.id='gpsCourse';picker.setAttribute('aria-label',T('GPS-Golfplatz wählen','Select GPS course'));
     for(const [k,c] of [...choices].sort((a,b)=>a[1].name.localeCompare(b[1].name))){
-      const r=record(c),mark=r.map||personalHoles(r).length?' ✓':'';
+      const r=record(c),mark=r.map||personalHoles(r).length||Object.keys(r.hazards||{}).length?' ✓':'';
       const name=courseName(k,c);
       const o=E('option',name+mark);o.value=k;picker.append(o);
     }
@@ -99,12 +99,12 @@
     selected=picker.value;
     const c=choices.get(selected);
     picker.onchange=()=>{selected=picker.value;manager();};
-    const launch=button(T('GPS-Simulation öffnen','Open GPS simulation'),()=>open(c,1,courseLength(c),false,true));
+    const launch=button(T('GPS-Simulation öffnen','Open GPS simulation'),()=>open(c,1,courseLength(c),true));
     launch.id='gpsOpenSimulation';
     management.append(picker,launch);
     if(!c)return;
     const r=record(c),k=clubKey(c),path=packagePath(k),length=courseLength(c);
-    const ready=personalHoles(r).length, mapped=Object.keys(r.map?.holes||{}).length;
+    const ready=new Set([...personalHoles(r),...Object.keys(r.hazards||{}).filter(n=>r.hazards[n].some(x=>x.observations.length))]).size, mapped=Object.keys(r.map?.holes||{}).length;
     const targets=Array.from({length},(_,i)=>G.courseHole(r,i+1)).filter(h=>['front','middle','back'].every(field=>G.point(h[field]))).length;
     const status=line(T('Offline-Karte: ','Offline map: ')+(r.map?T('gespeichert','saved'):T('nicht gespeichert','not saved'))+
       ' · '+targets+'/'+length+' '+T('Bahnen mit allen drei Grünpunkten','holes with all three green targets')+
@@ -131,8 +131,7 @@
       if(k==='golfpark-leipzig')management.append(line(T('18 Bahnen des Meisterschaftsplatzes. Grünpunkte aus OSM-Geometrien berechnet; Abschläge und Hindernisse soweit kartiert.','18 Championship holes. Green targets computed from OSM geometry; mapped tees and hazards only.')));
     }else if(importedKey(k))management.append(line(T('Separater OSM-Import. Deine vorhandenen Karten und Scorecards bleiben getrennt.', 'Separate OSM import. Your existing maps and scorecards stay separate.')));
     else management.append(line(T('Für diesen Platz gibt es noch kein geprüftes Kartenpaket. Eigene Punkte kannst du trotzdem erfassen.','No verified map package is available for this course. You can still save your own points.')));
-    management.append(button(T('GPS-Punkte ansehen oder bearbeiten','View or edit GPS points'),()=>open(c,Number(mappedHoles(r)[0]||1),length,true)));
-    management.append(button(T('GPS-Vermessung öffnen','Open GPS survey'),()=>open(c,1,length,false,false,null,true)));
+    management.append(button(T('Golfplatz vermessen','Survey a course'),()=>openSurvey(c)));
     if(r.map){
       management.append(button(T('Heruntergeladene Karte löschen','Delete downloaded map'),async()=>{
         if(!confirm(T('Nur die Karte löschen? Deine eigenen GPS-Punkte bleiben erhalten.','Delete the map only? Your personal GPS points will be kept.')))return;
@@ -144,7 +143,7 @@
 
   const courseLength=c=>importedKey(clubKey(c))?
     Math.max(1,Math.min(18,Number(record(c).map?.osmSummary?.expected)||0),...mappedHoles(record(c)).map(Number)):
-    catalog.find(e=>e.key===clubKey(c))?.pars?.length||18;
+    catalog.find(e=>e.key===clubKey(c))?.pars?.length||(c?.pars?.length===9?9:18);
   const style=E('style');
   style.textContent=`
   .gps-button{width:auto;max-width:100%;margin:4px 0;padding:8px 13px}
@@ -183,11 +182,33 @@
   .gps-inline .gps-map-details{margin:8px 0}
   .gps-inline .gps-map-details summary{padding:8px 0;color:#174353;font-weight:650}
   #round.gps-distance-open > :is(#printRound,#finishRound,#cancelRound,.round-type-controls){display:none!important}
-  .gps-survey{margin:9px 0;padding:9px;border:1px solid #d7e6e8;border-radius:10px;background:white}
-  .gps-survey summary,.gps-survey label{font-weight:700}
-  .gps-survey label{display:block;margin:6px 0 2px}
-  .gps-survey p{margin:8px 0}
-  .gps-survey button{max-width:100%;overflow-wrap:anywhere}
+  .gps-survey-page{width:min(100%,45rem);max-width:100%;height:100%;max-height:100%;border:0;border-radius:0;overscroll-behavior:contain;
+    padding:0 max(14px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+  .gps-survey-page > header,.gps-topbar{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:10px;justify-content:space-between;background:#f3f8f8;padding:9px 0}
+  .gps-survey-page > header{padding-top:max(9px,env(safe-area-inset-top))}
+  .gps-survey-page h2,.gps-topbar h2{font-size:clamp(1.12rem,4.5vw,1.55rem)}
+  .gps-survey-page button,.gps-survey-page select,.gps-aim button,.gps-aim select{min-height:48px}
+  .gps-survey-page button,.gps-survey-page select,.gps-survey-page input{box-sizing:border-box;max-width:100%;overflow-wrap:anywhere}
+  .gps-survey-page input,.gps-survey-page select{display:block;margin:6px 0}
+  .gps-survey-page .gps-survey-primary{width:100%;min-height:56px;background:#006879;color:#fff;font-weight:750}
+  .gps-survey-nav,.gps-survey-tiles{display:grid;gap:8px;align-items:center}
+  .gps-survey-nav{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr);margin:8px 0}
+  .gps-survey-nav button{width:100%;padding:6px;line-height:1.15}
+  .gps-survey-nav button[aria-pressed=true],.gps-aim button[aria-pressed=true]{background:#124f44;color:white}
+  .gps-survey-tiles{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+  .gps-survey-tiles button{display:grid;align-content:start;gap:9px;text-align:left;margin:0;padding:13px;min-height:110px;min-width:0;
+    color:#10243a;background:#fff;border:1px solid #cbdcde;border-radius:14px}
+  .gps-survey-tiles span{font-size:1.4rem;color:#006879}
+  .gps-survey-progress{display:grid;gap:3px;padding:11px;background:#e1eff0;border-radius:12px;font-size:.92rem}
+  #gpsSurveyAccuracy,#gpsSurveyStatus{margin:8px 0} #gpsSurveyStatus:empty{display:none}
+  .gps-survey-page details{padding:8px;margin:8px 0;background:#fff;border:1px solid #ccdfe0;border-radius:10px}
+  .gps-survey-page summary{padding:7px 2px;font-weight:700}
+  .gps-survey-page .gps-observation button{margin:3px}
+  .gps-aim article{margin:8px 0;padding:9px;border:1px solid #ccdfe0;border-radius:12px;background:white}
+  .gps-aim h4{margin:4px 0 8px}.gps-aim output{display:block;margin:6px 0}
+  .gps-carry-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+  .gps-carry-metrics > div{background:#e9f2f3;border-radius:8px;padding:7px}
+  .gps-carry-metrics strong{display:block}
   .gps-survey-selects{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:5px 0}
   .gps-survey-selects select:only-child{grid-column:1/-1}
   .gps-dialog summary{cursor:pointer}.gps-dialog button{min-height:42px}
@@ -211,9 +232,10 @@
     front:'#157552',middle:'#064b3d',back:'#239974',tee:'#566e21',bunker:'#a05c18',water:'#156495'};
   function svgNode(tag,attrs){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);
     for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);return e;}
-  function plot(host,h,map,pos,onPick){
+  function plot(host,h,map,pos,onPick,simulated=!!onPick,heading=null){
     host.replaceChildren();
-    const hasHole=h.surveyHazards?.length||G.fields.some(k=>G.point(h[k]))||h.line||['greens','tees','fairways','bunkers','waters'].some(k=>h[k]?.length);
+    const measured=(h.measuredHazards||[]).filter(x=>x.observations.length);
+    const hasHole=measured.length||h.surveyHazards?.length||G.fields.some(k=>G.point(h[k]))||h.line||['greens','tees','fairways','bunkers','waters'].some(k=>h[k]?.length);
     if(!hasHole&&!map?.areas?.length)return;
     const layers=hasHole?['fairways','greens','tees','bunkers','waters'].flatMap(k=>(h[k]||[]).map(p=>[k,p])):
       map.areas.map(a=>['areas',a]);
@@ -221,12 +243,13 @@
       ...G.fields.filter(k=>G.point(h[k])).map(k=>[k,h[k],coordLabel(k)]),
       ...(h.surveyHazards||[]).map(x=>[x.key.split(':')[0],x.point,surveyLabel(x.key)])
     ];
-    const path=h.line||[], coords=[...layers.flatMap(x=>x[1]),...points.map(x=>x[1]),...path];
+    const path=h.line||[], coords=[...layers.flatMap(x=>x[1]),...points.map(x=>x[1]),...path,...measured.flatMap(x=>x.observations.map(o=>o.point))];
     if(!coords.length)return;
     const p0=coords[0],lng=Math.cos(p0[0]*Math.PI/180), lonDelta=p=>((p[1]-p0[1]+540)%360-180)*lng;
-    const x=coords.map(lonDelta),y=coords.map(p=>p[0]-p0[0]);
-    const midX=(Math.min(...x)+Math.max(...x))/2,midY=(Math.min(...y)+Math.max(...y))/2;
-    const scale=200/Math.max(Math.max(...x)-Math.min(...x),Math.max(...y)-Math.min(...y),0.00024);
+    let loX=Infinity,hiX=-Infinity,loY=Infinity,hiY=-Infinity;
+    for(const p of coords){const x=lonDelta(p),y=p[0]-p0[0];loX=Math.min(loX,x);hiX=Math.max(hiX,x);loY=Math.min(loY,y);hiY=Math.max(hiY,y);}
+    const midX=(loX+hiX)/2,midY=(loY+hiY)/2;
+    const scale=200/Math.max(hiX-loX,hiY-loY,0.00024);
     const toXY=p=>[120+(lonDelta(p)-midX)*scale,120-(p[0]-p0[0]-midY)*scale];
     const svg=svgNode('svg',{viewBox:'0 0 240 240',class:'gps-plot',role:'img','aria-label':hasHole?
       T('Kartierte Merkmale dieser Bahn, Norden oben','Mapped features on this hole, north up'):
@@ -250,17 +273,29 @@
       const [cx,cy]=toXY(p),dot=svgNode('circle',{cx,cy,r:k==='middle'?5:3.5,fill:css[k],stroke:'#fff','stroke-width':'1'});
       const title=svgNode('title',{});title.textContent=label;dot.append(title);svg.append(dot);
     }
-    const marker=svgNode('circle',{r:onPick?6.5:5,fill:onPick?'#99205c':'#125adb',stroke:'#fff','stroke-width':onPick?2.5:1.5,'pointer-events':'none'});
-    marker.dataset.gpsPlayer=onPick?'simulated':'live';
-    const markerTitle=svgNode('title',{});markerTitle.textContent=onPick?T('Virtuelle Position','Virtual position'):T('Deine Position','Your location');
+    for(const h of measured){
+      const points=h.observations.map(o=>toXY(o.point)), color=hazardColor(h.type);
+      const element=svgNode(h.shape==='area'?'polygon':'polyline',{points:points.map(p=>p.join(',')).join(' '),stroke:color,'stroke-width':2,
+        fill:h.shape==='area'?color:'none','fill-opacity':.27,'stroke-dasharray':h.shape==='draft'?'3 3':'none'});
+      const title=svgNode('title',{});title.textContent=h.name||hazardLabel(h.type);element.append(title);svg.append(element);
+      if(h.shape==='draft')for(const [cx,cy] of points)svg.append(svgNode('circle',{cx,cy,r:2.5,fill:color}));
+    }
+    const aimLine=svgNode('line',{stroke:'#823c12','stroke-dasharray':'5 3','stroke-width':1.8,'pointer-events':'none'});
+    svg.append(aimLine);
+    const marker=svgNode('circle',{r:simulated?6.5:5,fill:simulated?'#99205c':'#125adb',stroke:'#fff','stroke-width':simulated?2.5:1.5,'pointer-events':'none'});
+    marker.dataset.gpsPlayer=simulated?'simulated':'live';
+    const markerTitle=svgNode('title',{});markerTitle.textContent=simulated?T('Virtuelle Position','Virtual position'):T('Deine Position','Your location');
     marker.append(markerTitle);svg.append(marker);
-    const move=p=>{
+    const move=(p,angle)=>{
       const [cx,cy]=p?toXY(p):[-1,-1];
       const visible=cx>=0&&cy>=0&&cx<=240&&cy<=240;
       marker.setAttribute('visibility',visible?'visible':'hidden');
       if(visible){marker.setAttribute('cx',cx);marker.setAttribute('cy',cy);}
+      const end=p&&Number.isFinite(angle)?G.aimPoint(p,angle,1000):null;
+      aimLine.setAttribute('visibility',end?'visible':'hidden');
+      if(end){const [ex,ey]=toXY(end); for(const [k,v] of Object.entries({x1:cx,y1:cy,x2:ex,y2:ey}))aimLine.setAttribute(k,v);}
     };
-    move(pos);
+    move(pos,heading);
     if(onPick&&hasHole){
       svg.classList.add('gps-interactive');
       svg.addEventListener('click',e=>{
@@ -276,7 +311,7 @@
     const n=svgNode('text',{x:226,y:17,'text-anchor':'middle',fill:'#10243a','font-size':11});n.textContent='N';svg.append(n);
     host.append(svg,line(hasHole?
       T('Dunkelgrün: Grün · Hellgrün: Fairway · Oliv: Abschlag · Sand: Bunker · Hellblau: Wasser','Dark green: green · Pale green: fairway · Olive: tee · Sand: bunker · Light blue: water')+' · '+
-      (onPick?T('Magenta: virtuelle Position','Magenta: virtual position'):T('Blauer Punkt: du','Blue dot: you')):
+      (simulated?T('Magenta: virtuelle Position','Magenta: virtual position'):T('Blauer Punkt: du','Blue dot: you')):
       T('Nur kartierte Platzfläche, keine Bahnskizze.','Mapped course area only, not a hole diagram.')));
     return move;
   }
@@ -297,7 +332,238 @@
     if(watch!==null){navigator.geolocation?.clearWatch(watch);watch=null;}
     clearTimeout(expiry);last=null;error='';
   }
-  function open(c,hole,count,edit=false,startSim=false,inline=null,surveyOpen=false){
+  const hazardLabel=k=>({
+    ravine:T('Schlucht','Ravine'),water:T('Wasserhindernis','Water hazard'),bunker:T('Bunker','Bunker'),
+    boundary:T('Ausgrenze','Out of bounds'),other:T('Sonstiges Hindernis','Other hazard')
+  })[k];
+  const hazardColor=k=>({ravine:'#864846',water:'#1478a2',bunker:'#a46318',boundary:'#a82e34',other:'#694b8c'})[k];
+  let surveyPage=null;
+  function openSurvey(c,preferred){
+    if(!c)return;
+    if(dialog?.open){dialog.close();stop();}
+    if(surveyPage?.open)surveyPage.close();
+    const opener=document.activeElement;
+    const root=E('dialog');root.id='gpsSurveyPage';root.className='gps-dialog gps-survey-page';root.setAttribute('aria-labelledby','gpsSurveyTitle');
+    const heading=E('h2',T('Golfplatz vermessen','Survey a course'));heading.id='gpsSurveyTitle';
+    const toolbar=E('header'), inner=E('div');toolbar.append(heading,button(T('Schließen','Close'),()=>root.close()));
+    const choices=courseChoices();choices.set(clubKey(c),c);
+    const chooser=E('select');chooser.id='gpsSurveyCourse';
+    const selector=(n,label,entries)=>{
+      n.setAttribute('aria-label',label);
+      for(const [id,name] of entries){const opt=E('option',name);opt.value=id;n.append(opt);}
+      return n;
+    };
+    selector(chooser,T('Golfplatz','Course'),[...choices].sort((a,b)=>courseName(a[0],a[1]).localeCompare(courseName(b[0],b[1]))).map(([key,x])=>[key,courseName(key,x)]));
+    chooser.value=clubKey(c);selected=chooser.value;
+    const holePick=E('select');holePick.id='gpsSurveyHole';
+    const nav=E('div');nav.className='gps-survey-nav';
+    const prev=button(T('‹ Bahn','‹ Hole'),()=>changeHole(hole-1)),next=button(T('Bahn ›','Hole ›'),()=>changeHole(hole+1));
+    nav.append(prev,holePick,next);
+    const accuracy=E('p');accuracy.id='gpsSurveyAccuracy';const progress=E('div');progress.className='gps-survey-progress';
+    const status=E('p');status.id='gpsSurveyStatus';status.setAttribute('role','status');
+    const accuracyRow=E('div');accuracyRow.className='gps-controls';const changeUnits=button(unit(),()=>{
+      try{set(unitKey,unit()==='m'?'yd':'m');}catch{} changeUnits.textContent=unit();render();
+    });changeUnits.setAttribute('aria-label',T('Meter oder Yards umschalten','Toggle metres or yards'));
+    accuracyRow.append(accuracy,changeUnits);
+    root.append(toolbar,chooser,nav,accuracyRow,progress,status,inner);document.body.append(root);surveyPage=root;
+    let course=c,hole=1,category='',slot='',hazard='',openObservation='',busy=false,epoch=0,fix=null,expiryTimer;
+    const teeProgress=T('Abschlag','Tee'),greenProgress=T('Grün','Green'),hazardProgress=T('Umriss','Outline');
+    const holeStatus=(r,n)=>{
+      const slots=r.survey?.[n]||{}, legacy=r.manual?.[n]||{};
+      const greens=G.dualGuava(course,n)?['left','right']:['main'];
+      const green=greens.every(g=>G.fields.slice(0,3).every(f=>slots['green:'+g+':'+f]||g==='main'&&legacy[f]));
+      const tee=G.teeColors.some(t=>slots['tee:'+t])||!!legacy.tee;
+      const shapes=r.hazards?.[n]||[],complete=shapes.filter(x=>x.shape!=='draft').length;
+      const started=!!(Object.keys(slots).length||Object.keys(legacy).length||shapes.length);
+      return {green,tee,complete,started,shapes};
+    };
+    const count=()=>courseLength(course);
+    const labelMode=x=>x==='area'?T('Fläche','Area'):x==='line'?T('Linie','Line'):T('Entwurf','Draft');
+    const msg=s=>{status.textContent=s;};
+    function updateAccuracy(){
+      accuracy.textContent=T('GPS-Genauigkeit: ','GPS accuracy: ')+(fix?'±'+G.convert(fix.accuracy,unit())+' '+unit()+' · '+T('letzte Messung','latest fix'):'–');
+    }
+    function changeHole(n){
+      if(busy||n<1||n>count())return;
+      const changed=hole!==n;
+      hole=n;holePick.value=String(n);
+      if(changed){epoch++;hazard='';slot='';openObservation='';msg('');}
+      try{set('golfbag-survey-resume',{key:clubKey(course),hole});}catch{}
+      render();
+    }
+    function fillHoles(initial){
+      holePick.replaceChildren();selector(holePick,T('Bahn','Hole'),Array.from({length:count()},(_,i)=>[i+1,T('Bahn ','Hole ')+(i+1)]));
+      hole=0;changeHole(Math.max(1,Math.min(count(),Number(initial)||1)));
+    }
+    chooser.onchange=()=>{
+      if(busy)return;
+      selected=chooser.value;course=choices.get(selected);epoch++;hazard='';slot='';openObservation='';category='';msg('');
+      const resume=get('golfbag-survey-resume',{});fillHoles(resume.key===chooser.value?resume.hole:1);
+    };
+    holePick.onchange=()=>changeHole(Number(holePick.value));
+    function barrier(v){busy=v;chooser.disabled=holePick.disabled=v;prev.disabled=v||hole===1;next.disabled=v||hole===count();inner.inert=v;}
+    async function persist(change,success){
+      if(busy||!root.open)return;
+      barrier(true);
+      const ok=await write(course,change);
+      if(!root.open)return;
+      barrier(false);
+      if(ok){
+        if(management.open)manager();
+        msg(success??T('Lokal gespeichert.','Saved on this device.'));render();
+      }else msg(T('Nicht gespeichert. Bitte erneut versuchen.','Not saved. Please try again.'));
+    }
+    function measure(action){
+      if(busy||!root.open)return;
+      if(!navigator.geolocation?.getCurrentPosition){msg(T('Standort nicht verfügbar.','Location unavailable.'));return;}
+      barrier(true);
+      msg(T('GPS wird erfasst. Bleib kurz stehen.','Getting a GPS fix. Hold still briefly.'));
+      const token=++epoch,start=Date.now();
+      const finish=()=>{
+        if(!root.open||token!==epoch)return false;
+        barrier(false);return true;
+      };
+      try{navigator.geolocation.getCurrentPosition(p=>{
+        if(!finish())return;
+        const m=G.shotFix(p,start);fix=G.capture(p);
+        clearTimeout(expiryTimer);if(fix)expiryTimer=setTimeout(()=>{fix=null;updateAccuracy();},30000);
+        updateAccuracy();
+        if(!m.fix){msg(m.error==='coarse'?T('Zu ungenau. Warte auf ±20 m oder besser.','Low accuracy. Wait for ±20 m or better.'):T('Kein frischer GPS-Punkt.','No fresh GPS fix.'));return;}
+        action({point:m.fix.point,source:'gps',accuracy:m.fix.accuracy,at:new Date(m.fix.time).toISOString()});
+      },e=>{if(finish())msg(e.code===1?T('Standort für diese Website freigeben.','Allow location for this site.'):T('Kein GPS-Empfang. Versuche es im Freien.','No GPS fix. Try outdoors.'));},
+      {enableHighAccuracy:true,maximumAge:0,timeout:12000});}
+      catch{if(finish())msg(T('Standort nicht verfügbar.','Location unavailable.'));}
+    }
+    function changePoint(kind,key,obs){
+      const n=hole;
+      return persist(old=>{
+        if(kind==='survey')return G.surveyUpdate(old,n,key,obs);
+        const manual={...old.manual},row={...manual[n]};
+        if(obs)row[key]=obs.point;else delete row[key];
+        if(Object.keys(row).length)manual[n]=row;else delete manual[n];
+        return {...old,manual};
+      });
+    }
+    const manualObs=point=>({point,source:'manual',accuracy:null,at:new Date().toISOString()});
+    const detail=obs=>sourceLabel(obs.source)+(obs.accuracy==null?'':' · ±'+G.convert(obs.accuracy,unit())+' '+unit());
+    function editObservation(title,obs,save,erase,actions=[]){
+      const box=E('details');box.className='gps-observation';box.open=openObservation===title;
+      box.ontoggle=()=>{if(box.open)openObservation=title;else if(openObservation===title)openObservation='';};
+      box.append(E('summary',title+' · '+detail(obs)));
+      const input=E('input');input.value=obs.point.join(', ');input.setAttribute('aria-label',T('Koordinaten: Breite, Länge','Coordinates: latitude, longitude'));
+      box.append(input,button(T('Koordinaten speichern','Save coordinates'),()=>{
+        const p=G.coordinate(input.value);if(!p){msg(T('Ungültige Koordinaten.','Invalid coordinates.'));return;}
+        save(manualObs(p));
+      }),button(T('Punkt neu messen','Measure point again'),()=>measure(save)),...actions,
+      button(T('Punkt löschen','Delete point'),()=>{if(confirm(T('Diesen eigenen Punkt löschen?','Delete this personal point?')))erase();}));
+      return box;
+    }
+    function pointPanel(r){
+      const dual=G.dualGuava(course,hole);
+      const available=G.surveySlots.filter(k=>category==='green'?k.startsWith('green:')&&(!dual||/^green:(left|right):/.test(k)):k.startsWith('tee:'));
+      if(!available.includes(slot))slot=category==='green'?(dual?'green:left:middle':'green:main:middle'):available[0];
+      const target=selector(E('select'),T('Messpunkt','Survey point'),available.map(k=>[k,surveyLabel(k)]));
+      target.id='gpsSurveyTarget';target.value=slot;target.onchange=()=>{slot=target.value;openObservation='';msg('');render();};
+      const obs=r.survey?.[hole]?.[slot];
+      const capture=button(T('GPS-Punkt speichern','Save GPS point'),()=>{
+        if(obs&&!confirm(T('Diesen Punkt neu messen und ersetzen?','Measure again and replace this point?')))return;
+        measure(o=>changePoint('survey',slot,o));
+      });
+      capture.id='gpsSurveyCapture';capture.className='gps-survey-primary';
+      inner.append(target,capture);
+      if(obs)inner.append(editObservation(surveyLabel(slot),obs,o=>changePoint('survey',slot,o),()=>changePoint('survey',slot,null)));
+      else{
+        const manual=E('details');manual.append(E('summary',T('Koordinaten eingeben','Enter coordinates')));
+        const f=E('input');f.placeholder=T('Breite, Länge','Latitude, longitude');f.setAttribute('aria-label',f.placeholder);
+        manual.append(f,button(T('Koordinaten speichern','Save coordinates'),()=>{const p=G.coordinate(f.value);if(p)changePoint('survey',slot,manualObs(p));else msg(T('Ungültige Koordinaten.','Invalid coordinates.'));}));
+        inner.append(manual);
+      }
+    }
+    function editLegacy(r){
+      const survey=r.survey?.[hole]||{},legacy=r.manual?.[hole]||{};
+      const entries=[...Object.entries(survey).map(([k,v])=>['survey',k,v]),...Object.entries(legacy).map(([k,p])=>['manual',k,manualObs(p)])];
+      if(!entries.length&&!(r.hazards?.[hole]||[]).length)inner.append(line(T('Für diese Bahn sind noch keine eigenen Punkte gespeichert.','No personal points saved on this hole yet.')));
+      for(const [kind,k,o] of entries){
+        const label=kind==='survey'?surveyLabel(k):coordLabel(k)+' · '+T('bisheriger Punkt','legacy point');
+        inner.append(editObservation(label,o,v=>changePoint(kind,k,v),()=>changePoint(kind,k,null)));
+      }
+      for(const h of r.hazards?.[hole]||[])inner.append(button(h.name||hazardLabel(h.type),()=>{category='hazard';hazard=h.id;render();}));
+    }
+    function hazardPanel(r){
+      const shapes=r.hazards?.[hole]||[], item=shapes.find(x=>x.id===hazard);
+      const n=hole;
+      const storeHazard=(id,value)=>persist(old=>G.hazardUpdate(old,n,id,value),value===null?T('Hindernis gelöscht.','Hazard deleted.'):null);
+      if(!item){
+        if(shapes.length)for(const h of shapes)inner.append(button((h.name||hazardLabel(h.type))+' · '+labelMode(h.shape)+' · '+h.observations.length,()=>{hazard=h.id;msg('');render();}));
+        const type=selector(E('select'),T('Hindernisart','Hazard type'),G.hazardTypes.map(k=>[k,hazardLabel(k)]));
+        const add=button(T('Hindernis anlegen','Add hazard'),()=>{
+          hazard=crypto.randomUUID();storeHazard(hazard,{id:hazard,type:type.value,name:'',shape:'draft',observations:[]});
+        });add.className='gps-survey-primary';
+        inner.append(type,add);
+        return;
+      }
+      const name=E('input');name.value=item.name;name.maxLength=80;name.placeholder=T('Name (optional)','Name (optional)');name.setAttribute('aria-label',name.placeholder);
+      const type=selector(E('select'),T('Hindernisart','Hazard type'),G.hazardTypes.map(k=>[k,hazardLabel(k)]));type.value=item.type;
+      inner.append(button(T('‹ Alle Hindernisse','‹ All hazards'),()=>{hazard='';openObservation='';msg('');render();}));
+      inner.append(E('h3',(item.name||hazardLabel(item.type))+' · '+labelMode(item.shape)));
+      const details=E('details');details.append(E('summary',T('Name oder Art ändern','Change name or type')),name,type,
+        button(T('Übernehmen','Apply'),()=>storeHazard(item.id,{...item,name:name.value.trim(),type:type.value})));
+      inner.append(details);
+      const obs=item.observations,readPoints=rows=>rows.map(o=>o.point);
+      const applyPoints=observations=>{
+        const shape=item.shape==='area'&&!G.areaReady(readPoints(observations))||item.shape==='line'&&observations.length<2?'draft':item.shape;
+        return storeHazard(item.id,{...item,observations,shape});
+      };
+      const sketch=E('div');plot(sketch,{measuredHazards:[item]},null,null,null);inner.append(sketch);
+      const add=button(T('GPS-Punkt hinzufügen','Add GPS point'),()=>measure(o=>applyPoints([...obs,o])));add.className='gps-survey-primary';
+      add.id='gpsHazardCapture';inner.append(add);
+      inner.append(line(T('Punkte der Reihe nach an der Kante erfassen. Für eine Fläche einmal rundherum messen, ohne den Startpunkt doppelt zu speichern.','Capture points in order along the edge. For an area, go around the perimeter without recording the first point twice.')));
+      const shapesEditor=E('div');shapesEditor.className='gps-survey-nav';
+      for(const k of ['draft','line','area']){
+        const choice=button(labelMode(k),()=>storeHazard(item.id,{...item,shape:k}));
+        choice.disabled=k==='line'&&obs.length<2||k==='area'&&!G.areaReady(readPoints(obs));
+        choice.setAttribute('aria-pressed',String(item.shape===k));shapesEditor.append(choice);
+      }
+      inner.append(shapesEditor);
+      if(item.shape!=='area')inner.append(line(T('Carry gibt es erst mit einer geschlossenen, gültigen Fläche.','Carry requires a valid closed area.')));
+      const controls=E('details');controls.append(E('summary',T('Messpunkte bearbeiten','Edit survey points')+' · '+obs.length));
+      controls.open=!!openObservation;
+      function replaceAt(i,o){applyPoints(obs.map((p,j)=>i===j?o:p));}
+      function shift(i,d){const a=[...obs];[a[i],a[i+d]]=[a[i+d],a[i]];applyPoints(a);}
+      obs.forEach((o,i)=>{
+        const moveUp=button(T('In Reihenfolge nach oben','Move earlier'),()=>shift(i,-1));moveUp.disabled=i===0;
+        const moveDown=button(T('In Reihenfolge nach unten','Move later'),()=>shift(i,1));moveDown.disabled=i===obs.length-1;
+        const insert=button(T('GPS-Punkt hiernach einfügen','Insert GPS point after this'),()=>measure(p=>applyPoints([...obs.slice(0,i+1),p,...obs.slice(i+1)])));
+        controls.append(editObservation(T('Punkt ','Point ')+(i+1),o,v=>replaceAt(i,v),()=>applyPoints(obs.filter((_,j)=>j!==i)),[insert,moveUp,moveDown]));
+      });
+      inner.append(controls,button(T('Hindernis löschen','Delete hazard'),()=>{if(confirm(T('Hindernis und alle zugehörigen Punkte löschen?','Delete this hazard and all its points?'))){hazard='';storeHazard(item.id,null);}}));
+    }
+    function render(){
+      if(!root.open)return;
+      const r=record(course),p=holeStatus(r,hole);
+      prev.disabled=hole===1;next.disabled=hole===count();updateAccuracy();
+      const all=Array.from({length:count()},(_,i)=>holeStatus(r,i+1));
+      const started=all.filter(x=>x.started).length,ready=all.filter(x=>x.green&&x.tee).length;
+      progress.replaceChildren(E('strong',T('Bahn ','Hole ')+hole+' · '+[greenProgress+' '+(p.green?'✓':'–'),teeProgress+' '+(p.tee?'✓':'–'),hazardProgress+' '+p.complete].join(' · ')),
+        E('span',T('Platz: ','Course: ')+started+'/'+count()+' '+T('Bahnen begonnen · ','holes started · ')+ready+' '+T('mit Grün & Abschlag','with green & tee')));
+      inner.replaceChildren();
+      const entries=[['green','⛳',T('Grün vermessen','Survey greens')],['tee','🚩',T('Abschläge vermessen','Survey tees')],
+        ['hazard','◩',T('Hindernisse vermessen','Survey hazards')],['edit','✎',T('Messpunkte anzeigen und bearbeiten','View and edit points')]];
+      if(!category){
+        const grid=E('div');grid.className='gps-survey-tiles';
+        for(const [key,icon,label] of entries){const tile=button('',()=>{category=key;slot='';hazard='';openObservation='';msg('');render();inner.querySelector('button')?.focus();});
+          tile.append(E('span',icon),E('strong',label));grid.append(tile);}
+        inner.append(grid);
+      }else{
+        inner.append(button(T('‹ Vermessungsübersicht','‹ Survey overview'),()=>{category='';msg('');render();inner.querySelector('button')?.focus();}),E('h3',entries.find(e=>e[0]===category)[2]));
+        if(category==='hazard')hazardPanel(r);else if(category==='edit')editLegacy(r);else pointPanel(r);
+      }
+    }
+    root.addEventListener('close',()=>{epoch++;clearTimeout(expiryTimer);root.remove();if(surveyPage===root)surveyPage=null;if(management.open)manager();if(opener?.isConnected)opener.focus();else if(management.open)document.getElementById('gpsCourse')?.focus();});
+    root.showModal();
+    const resume=get('golfbag-survey-resume',{});fillHoles(preferred||(resume.key===clubKey(course)?resume.hole:1));
+  }
+  function open(c,hole,count,startSim=false,inline=null){
     if(dialog?.open){dialog.close();dialog.remove();stop();}
     dialog=E('dialog');const modal=dialog;dialog.className=inline?'gps-dialog gps-inline':'gps-dialog';dialog.dataset.gpsOwn='1';
     const title=E('h2',T('GPS-Entfernung','GPS distance'));title.id='gpsTitle';modal.setAttribute('aria-labelledby',title.id);
@@ -357,7 +623,7 @@
     const variantCourse=()=>sim?simChoices.get(simPicker.value)?.course:liveCourse;
     const greenFor=()=>greenByHole.get(variantKey())??(G.dualGuava(variantCourse(),holes.value)?'':'main');
     const teeFor=()=>teeByHole.get(variantKey())||'';
-    const fromRecord=r=>G.courseHole(r,holes.value,greenFor(),teeFor());
+    const fromRecord=r=>({...G.courseHole(r,holes.value,greenFor(),teeFor()),measuredHazards:r.hazards?.[holes.value]||[]});
     function optionsFor(select,entries,selected){
       const signature=JSON.stringify(entries);
       if(select.dataset.options!==signature){
@@ -389,10 +655,6 @@
     const diagram=E('div');const attributionHost=E('div');
     const mapDetails=E('details');mapDetails.className='gps-map-details';
     mapDetails.append(E('summary',T('Bahnskizze & Kartenquelle','Hole map & source')),diagram,attributionHost);
-    const details=E('details');details.open=edit;
-    details.append(E('summary',T('Bisherige GPS-Punkte bearbeiten','Edit legacy GPS points')));
-    const manual=E('div');
-    details.append(line(T('Speichere deine Position direkt am Ziel oder gib Koordinaten als Breite, Länge ein. Eigene Punkte bleiben lokal und sind in deiner JSON-Datensicherung enthalten.','Save your position while standing on the target or enter latitude, longitude. Your points stay on this device and are included in your JSON backup.')),manual);
     const geo=button(T('Standort starten','Start location'),()=>{
       if(sim||!modal.open)return;
       if(watch!==null){stop();repaint();return;}
@@ -490,135 +752,6 @@
       }catch{finish(noFix());}
     }
     const close=button(T('Schließen','Close'),()=>{stop();modal.close();});
-    const pointType=E('select');pointType.id='gpsPointType';pointType.setAttribute('aria-label',T('Zielpunkt','Target'));
-    for(const k of G.fields){const o=E('option',coordLabel(k));o.value=k;pointType.append(o);}
-    const input=E('input');input.type='text';input.id='gpsCoordinates';input.placeholder='18.44000, -68.86500';
-    input.setAttribute('aria-label',T('Koordinaten (Breite, Länge)','Coordinates (latitude, longitude)'));
-    const manualStatus=line('');manualStatus.setAttribute('aria-live','polite');
-    const save=async(p)=>{
-      if(sim||!modal.open)return;
-      if(!G.point(p)){manualStatus.textContent=T('Bitte gültige Koordinaten eingeben. Beispiel: 18.44000, -68.86500','Enter valid coordinates. Example: 18.44000, -68.86500');return;}
-      const h=holes.value,k=pointType.value;
-      if(!await write(liveCourse,old=>({...old,manual:{...old.manual,[h]:{...old.manual?.[h],[k]:p}}})))return;
-      manualStatus.textContent=T('Eigener Punkt gespeichert.','Personal point saved.');refreshPoint();repaint();if(management.open)manager();
-    };
-    const use=button(T('Aktuellen Standort als Punkt speichern','Save current location as target'),()=>{
-      if(!sim&&last&&last.accuracy<=20&&Date.now()-last.time<=30000)save(last.point);
-    });use.id='gpsUseLocation';
-    const remove=button(T('Eigenen Punkt entfernen','Remove personal point'),async()=>{
-      if(sim||!modal.open)return;
-      const h=holes.value,k=pointType.value;
-      if(!record(liveCourse).manual?.[h]?.[k]||!confirm(T('Diesen eigenen Punkt entfernen?','Remove this personal point?')))return;
-      await write(liveCourse,old=>{const m={...old.manual},row={...m[h]};delete row[k];if(Object.keys(row).length)m[h]=row;else delete m[h];return {...old,manual:m};});
-      refreshPoint();repaint();if(management.open)manager();
-    });
-    const saveManual=button(T('Koordinaten speichern','Save coordinates'),()=>save(G.coordinate(input.value)));
-    manual.append(pointType,input,saveManual,use,remove,manualStatus);
-    function refreshPoint(){
-      const h=record(liveCourse).manual?.[holes.value],k=pointType.value;
-      input.value=h?.[k]?.join(', ')||'';remove.disabled=!h?.[k];
-    }
-    const survey=E('details');survey.className='gps-survey';survey.id='gpsSurvey';survey.open=surveyOpen;
-    const surveyTarget=E('select');surveyTarget.id='gpsSurveyTarget';
-    const targetLabel=E('label',T('Messpunkt','Survey point'));targetLabel.htmlFor=surveyTarget.id;
-    const surveyCoord=E('input');surveyCoord.type='text';surveyCoord.id='gpsSurveyCoordinate';
-    surveyCoord.placeholder=T('Breite, Länge','Latitude, longitude');surveyCoord.autocomplete='off';
-    const coordField=E('label',T('Koordinaten bearbeiten (Breite, Länge)','Edit coordinates (latitude, longitude)'));coordField.htmlFor=surveyCoord.id;
-    const surveyNote=line('');surveyNote.id='gpsSurveyStatus';surveyNote.setAttribute('role','status');
-    let surveySession=0,surveyTimer,measuringSurvey=false,surveyHole='';
-    const captureButton=button(T('GPS-Punkt speichern','Save GPS point'),()=>captureSurvey());captureButton.id='gpsSurveyCapture';
-    const correctButton=button(T('Koordinaten speichern','Save coordinates'),()=>changeSurvey('manual'));correctButton.id='gpsSurveyCorrect';
-    const deleteButton=button(T('Messpunkt löschen','Delete survey point'),()=>changeSurvey('delete'));deleteButton.id='gpsSurveyDelete';
-    const editSurvey=E('details');
-    editSurvey.append(E('summary',T('Koordinaten bearbeiten oder löschen','Edit or delete coordinates')),coordField,surveyCoord,correctButton,deleteButton);
-    survey.append(E('summary',T('GPS-Vermessung','GPS survey')),
-      line(T('Stell dich am Messpunkt hin und speichere deine GPS-Position. Hindernisse erfasst du als einzelne Punkte, nicht als Umrisse.','Stand at the target and save your GPS position. Hazards are recorded as point targets, not outlines.')),
-      targetLabel,surveyTarget,captureButton,surveyNote,editSurvey);
-    function invalidateSurvey(){
-      surveySession++;clearTimeout(surveyTimer);measuringSurvey=false;
-    }
-    const currentObs=()=>record(liveCourse).survey?.[holes.value]?.[surveyTarget.value];
-    function refreshSurvey(force=false){
-      if(sim)return;
-      const key=clubKey(liveCourse)+':'+holes.value;
-      const changed=surveyHole!==key;
-      if(changed||force){
-        if(changed){
-          invalidateSurvey();
-          const dual=G.dualGuava(liveCourse,holes.value);
-          const valid=G.surveySlots.filter(k=>!dual||!k.startsWith('green:')||/^green:(?:left|right):/.test(k));
-          optionsFor(surveyTarget,[[ '',T('Messpunkt auswählen','Select a survey point')],
-            ...valid.map(slot=>[slot,surveyLabel(slot)])],dual?'':'green:main:middle');
-          surveyHole=key;
-          if(dual&&/^(?:left|right)$/.test(greenFor()))surveyTarget.value='green:'+greenFor()+':middle';
-        }
-        const o=currentObs();
-        surveyCoord.value=o?.point?.join(', ')||'';
-        surveyNote.textContent=o?sourceLabel(o.source)+(o.source==='gps'?' · ±'+G.convert(o.accuracy,unit())+' '+unit():''):
-          T('Noch kein eigener Messpunkt gespeichert.','No personal survey point saved yet.');
-      }
-      const enabled=!measuringSurvey&&!!surveyTarget.value&&!!holes.value;
-      captureButton.disabled=correctButton.disabled=!enabled;
-      deleteButton.disabled=!enabled||!currentObs();
-    }
-    surveyTarget.onchange=()=>{invalidateSurvey();refreshSurvey(true);};
-    survey.addEventListener('toggle',()=>{if(!survey.open)invalidateSurvey();refreshSurvey();});
-    function surveyAnchor(){
-      return {course:liveCourse,key:clubKey(liveCourse),hole:holes.value,slot:surveyTarget.value};
-    }
-    function sameSurvey(a){
-      return modal.open&&!sim&&survey.open&&clubKey(liveCourse)===a.key&&holes.value===a.hole&&surveyTarget.value===a.slot;
-    }
-    async function commitSurvey(a,obs){
-      if(!sameSurvey(a))return;
-      if(!await write(a.course,old=>G.surveyUpdate(old,a.hole,a.slot,obs))||!sameSurvey(a))return;
-      if(obs&&a.slot.startsWith('green:'))greenByHole.set(variantKey(),a.slot.split(':')[1]);
-      if(management.open)manager();
-      refreshSurvey(true);repaint();
-    }
-    function changeSurvey(kind){
-      if(sim||measuringSurvey||!surveyTarget.value)return;
-      const anchor=surveyAnchor();
-      if(kind==='delete'){
-        if(currentObs()&&confirm(T('Diesen selbst erfassten Messpunkt löschen?','Delete this personal survey point?')))commitSurvey(anchor,null);
-        return;
-      }
-      const point=G.coordinate(surveyCoord.value);
-      if(!point){surveyNote.textContent=T('Bitte gültige Koordinaten eingeben.','Enter valid latitude and longitude.');return;}
-      commitSurvey(anchor,{point,source:'manual',accuracy:null,at:new Date().toISOString()});
-    }
-    function captureSurvey(){
-      if(sim||measuringSurvey||!surveyTarget.value||!survey.open)return;
-      if(!navigator.geolocation?.getCurrentPosition){
-        surveyNote.textContent=T('Standort ist nicht verfügbar.','Location is unavailable.');return;
-      }
-      if(currentObs()&&!confirm(T('Diesen Messpunkt neu vermessen und ersetzen?','Measure again and replace this point?')))return;
-      const anchor=surveyAnchor(),token=++surveySession,requested=Date.now();
-      measuringSurvey=true;
-      surveyNote.textContent=T('GPS-Punkt wird erfasst. Bleib kurz stehen.','Getting a GPS point. Hold still.');
-      refreshSurvey();
-      const active=()=>token===surveySession&&measuringSurvey&&sameSurvey(anchor);
-      const failure=s=>{
-        if(!active())return;
-        invalidateSurvey();refreshSurvey();surveyNote.textContent=s;
-      };
-      const noFix=()=>T('Kein frischer GPS-Punkt empfangen.','No fresh GPS point received.');
-      surveyTimer=setTimeout(()=>failure(noFix()),16000);
-      try{
-        navigator.geolocation.getCurrentPosition(position=>{
-          if(!active())return;
-          const measured=G.shotFix(position,requested);
-          if(!measured.fix){
-            failure(measured.error==='coarse'?T('GPS zu ungenau. Warte auf ±20 m oder besser.','GPS not accurate enough. Wait for ±20 m or better.'):noFix());
-            return;
-          }
-          invalidateSurvey();refreshSurvey();
-          const f=measured.fix;
-          commitSurvey(anchor,{point:f.point,source:'gps',accuracy:f.accuracy,at:new Date(f.time).toISOString()});
-        },error=>failure(error.code===1?T('Standort nicht freigegeben. Erlaube ihn im Browser.','Location denied. Allow it in your browser.'):noFix()),
-        {enableHighAccuracy:true,maximumAge:0,timeout:12000});
-      }catch{failure(noFix());}
-    }
     const simHole=()=>fromRecord(simRecord);
     function loadSimCourse(preferred){
       simRecord=simChoices.get(simPicker.value)?.record||null;
@@ -643,12 +776,12 @@
     }
     function switchMode(next){
       if(sim===next)return;
-      invalidateShot();invalidateSurvey();
+      invalidateShot();
       stop();
       if(next)liveHole=holes.value;
       else if(simChoices.has(simPicker.value))chooseLive(simPicker.value,holes.value);
       sim=next;
-      if(inline)mapDetails.open=next;
+      mapDetails.open=next;
       virtual=null;track=null;simRecord=null;moveMarker=null;
       if(next){
         simChoices=new Map([...courseChoices()].flatMap(([k,x])=>{
@@ -670,7 +803,6 @@
         simPicker.replaceChildren();
         slider.value='0';
         fillLive(liveHole);
-        refreshPoint();
         repaint();
       }
     }
@@ -680,7 +812,7 @@
       const key=livePicker.value,chosen=liveChoices.get(key);
       if(!chosen)return;
       chooseLive(key,key===initialKey?hole:(mappedHoles(record(chosen))[0]||1));
-      fillLive(liveHole);refreshPoint();repaint();
+      fillLive(liveHole);repaint();
     };
     simPicker.onchange=()=>{if(sim)loadSimCourse('1');};
     function setVirtual(p,sync=true){
@@ -689,6 +821,74 @@
       if(sync)slider.value=String(Math.round(G.progress(track,virtual)*100));
       repaint(true);
     }
+    const aimPanel=E('section');aimPanel.className='gps-aim';aimPanel.id='gpsHazardAim';
+    const aimMode=selectorForAim(), aimSlider=E('input');
+    aimSlider.type='range';aimSlider.min='-180';aimSlider.max='180';aimSlider.value='0';aimSlider.className='gps-range';
+    aimSlider.setAttribute('aria-label',T('Ziellinie in Grad','Aim direction in degrees'));
+    const aimValue=E('output');const stats=E('div');
+    const pickAim=button(T('Ziellinie auf Karte wählen','Pick aim on map'),()=>{
+      pickingAim=!pickingAim;
+      pickAim.setAttribute('aria-pressed',String(pickingAim));
+      if(pickingAim)mapDetails.open=true;
+      repaint();
+    });
+    let aimTarget=null,pickingAim=false,aimKey='';
+    function selectorForAim(){
+      const n=E('select');n.setAttribute('aria-label',T('Spiellinie','Line of play'));
+      for(const [v,l] of [['middle',T('Mitte','Center')],['left',T('Links (−15°)','Left (−15°)')],['right',T('Rechts (+15°)','Right (+15°)')],['custom',T('Freie Ziellinie','Custom aim')]]){
+        const o=E('option',l);o.value=v;n.append(o);
+      }
+      return n;
+    }
+    aimPanel.append(aimMode,aimSlider,pickAim,aimValue,stats);hazards.append(aimPanel);
+    aimMode.onchange=()=>repaint();
+    aimSlider.oninput=()=>repaint(true);
+    function aimFor(h,pos){
+      const target=aimTarget||h.middle||(h.line?.length?h.line[h.line.length-1]:null);
+      const base=G.bearing(pos,target);
+      const offset=Number(aimSlider.value), selected=aimMode.value;
+      const courseBearing=base===null?null:(base+({left:-15,right:15,middle:0}[selected]||0)+360)%360;
+      const angle=selected==='custom'?((base??0)+offset+360)%360:courseBearing;
+      return {base:base??(selected==='custom'?angle:null),angle,usesNorth:base===null};
+    }
+    const pointText=(n,u)=>n==null?'–':G.convert(n,u)+' '+u;
+    function paintCarry(h,u,pos,aim){
+      const entries=(h.measuredHazards||[]).filter(o=>o.observations.length);
+      aimPanel.hidden=!entries.length;
+      if(!entries.length)return;
+      const hasArea=entries.some(o=>o.shape==='area');
+      aimMode.hidden=!hasArea;aimSlider.hidden=!hasArea||aimMode.value!=='custom';
+      pickAim.hidden=!hasArea||!G.point(pos);
+      pickAim.textContent=pickingAim?T('Tippe auf dein Ziel','Tap your target'):T('Ziellinie auf Karte wählen','Pick aim on map');
+      pickAim.setAttribute('aria-pressed',String(pickingAim));
+      aimValue.textContent=!G.point(pos)?T('Aktuelle Position fehlt.','Current position unavailable.'):
+        !hasArea?'':aim.angle===null?T('Keine bekannte Spielrichtung. Wähle eine freie Ziellinie.','No known playing direction. Choose a custom aim.'):
+        T('Ziellinie: ','Aim: ')+Math.round(aim.angle)%360+'°'+(aimMode.value==='custom'?
+          (aim.usesNorth?T(' ab Nord',' from north'):T(' · relativ zur Mitte',' · relative to center')):'');
+      stats.replaceChildren();
+      for(const item of entries){
+        const points=item.observations.map(o=>o.point),range=G.hazardRange(pos,item.shape,points,aim.angle);
+        const block=E('article');block.append(E('h4',item.name||hazardLabel(item.type)));
+        const metrics=E('div');metrics.className='gps-carry-metrics';
+        for(const [label,data] of [[T('Bis zur Kante','Nearest edge'),range.distance],[T('Bis auf Ziellinie','Near edge on aim line'),range.entry],[T('Carry bis dahinter','Carry to far edge'),range.carry],[T('Breite auf Ziellinie','Width on aim line'),range.width]]){
+          const k=E('div');k.append(E('small',label),E('strong',pointText(data,u)));metrics.append(k);
+        }
+        if(item.shape==='draft')block.append(line(T('Unvollständig · Entwurf','Incomplete · Draft')));
+        else if(item.shape==='line')block.append(metrics.firstElementChild,line(T('Linie ohne Fläche: kein Carry.','Line only: no carry.')));
+        else{
+          block.append(metrics);
+          if(G.point(pos)&&aim.angle!==null&&range.carry===null)block.append(line(T('Ziellinie quert diese Fläche nicht.','The aim line does not cross this area.')));
+          if(aim.base!==null){
+            const comparison=[[-15,T('Links','Left')],[0,T('Mitte','Center')],[15,T('Rechts','Right')]];
+            block.append(line(comparison.map(([deg,label])=>label+': '+pointText(G.hazardRange(pos,'area',points,aim.base+deg).carry,u)).join(' · ')));
+          }
+        }
+        stats.append(block);
+      }
+      if(hasArea)stats.append(line(T('Links/rechts: ±15° zur Mitte. Carry ist die Luftlinie bis hinter die letzte Kante, ohne Höhenkorrektur oder Sicherheitszuschlag.','Left/right: ±15° from center. Carry is straight-line distance to the farthest exit, without elevation or safety margin.')));
+    }
+    hazards.ontoggle=()=>{if(modal.open&&hasMeasuredArea())repaint();};
+    function hasMeasuredArea(){return fromRecord(sim?simRecord||{}:record(liveCourse)).measuredHazards.some(o=>o.shape==='area');}
     function paintHazards(h,u,pos){
       const list=E('ol');
       for(const [key,field,label] of [['bunkers','bunker',T('Bunker','Bunker')],['waters','water',T('Wasser','Water')]]){
@@ -705,12 +905,15 @@
         const distance=G.convert(G.meters(pos,o.point),u);
         list.append(E('li',surveyLabel(o.key)+' · '+sourceLabel(o.source)+': '+(distance===null?'–':distance+' '+u)));
       }
-      hazardList.replaceChildren(list.childElementCount?list:line(T('Keine Hindernisse für diese Bahn kartiert.','No hazards mapped for this hole.')));
+      hazardList.replaceChildren(list.childElementCount?list:h.measuredHazards.some(x=>x.observations.length)?E('div'):line(T('Keine Hindernisse für diese Bahn kartiert.','No hazards mapped for this hole.')));
     }
     function repaint(moveOnly=false){
       const u=unit(),r=sim?simRecord||{}:record(liveCourse),h=fromRecord(r);
       const current=!sim&&last&&Date.now()-last.time<=30000?last:null;
       const pos=sim?virtual:current?.point;
+      const key=variantKey();
+      if(key!==aimKey){aimKey=key;aimMode.value='middle';aimTarget=null;pickingAim=false;aimSlider.value='0';}
+      const aim=aimFor(h,pos),hasArea=h.measuredHazards.some(o=>o.shape==='area');
       const d=G.distances(pos,h,u);
       units.textContent=T('Einheit: ','Unit: ')+u;units.setAttribute('aria-label',T('Meter oder Yards umschalten','Toggle metres or yards'));
       values.replaceChildren(...Object.entries(d).map(([k,v])=>{
@@ -721,20 +924,19 @@
         liveMode.setAttribute('aria-pressed',String(!sim));
         simMode.setAttribute('aria-pressed',String(sim));
         banner.hidden=simPicker.hidden=simControls.hidden=!sim;
-        hazards.hidden=!sim&&!h.surveyHazards?.length&&!h.bunkers?.length&&!h.waters?.length;
-        survey.hidden=sim;refreshVariants(r);refreshSurvey();
-        if(inline){
-          mapDetails.hidden=!r.map&&!h.surveyHazards?.length&&!G.fields.some(k=>G.point(h[k]));
+        hazards.hidden=!h.measuredHazards.some(x=>x.observations.length)&&!h.surveyHazards?.length&&!h.bunkers?.length&&!h.waters?.length&&!G.point(h.bunker)&&!G.point(h.water);
+        refreshVariants(r);
+        {
+          mapDetails.hidden=!r.map&&!h.measuredHazards.some(x=>x.observations.length)&&!h.surveyHazards?.length&&!G.fields.some(k=>G.point(h[k]));
         }
-        course.hidden=geo.hidden=details.hidden=sim;
+        geo.hidden=sim;
+        course.hidden=sim||livePicker.options.length>1;
         livePicker.hidden=sim||livePicker.options.length<2;
-        geo.disabled=saveManual.disabled=sim;
-        if(sim)remove.disabled=true;
+        geo.disabled=sim;
         simPicker.disabled=!simChoices.size;
         slider.disabled=!track;
         tee.disabled=!G.teePosition(h);
         geo.textContent=watch!==null?T('Standort stoppen','Stop location'):T('Standort starten','Start location');
-        use.disabled=sim||!current||current.accuracy>20;
         simHint.textContent=sim&&!simRecord?
           (simChoices.size?T('Wähle oben eine heruntergeladene Karte.','Choose a downloaded map above.'):
             T('Lade zuerst eine Karte in der Golfplatzverwaltung herunter. Eine reine Platzumrandung reicht nicht.','Download a map in Course management first. A course boundary alone is not enough.')):
@@ -744,42 +946,40 @@
       note.textContent=sim?(virtual?T('Virtuelle Position. Keine Standortfreigabe nötig.','Virtual position. No location permission required.'):
         simRecord?T('Tippe auf die Bahnskizze oder nutze den Regler, falls vorhanden.','Tap the hole diagram or use the slider if available.'):''):
         error||(current?T('GPS-Genauigkeit: ±','GPS accuracy: ±')+G.convert(current.accuracy,u)+' '+u+
-        (current.accuracy>20?' · '+T('Ungenau. GPS-Punktaufnahme deaktiviert.','Low accuracy. GPS point capture disabled.'):''):
+        (current.accuracy>20?' · '+T('Position ungenau.','Low accuracy.'):''):
         watch!==null?T('Warte auf Standort …','Waiting for location …'):T('Standort ist aus.','Location is off.'));
-      if(greenFor()==='main'&&r.map&&['front','middle','back'].some(k=>G.point(r.map.holes?.[holes.value]?.[k])&&!r.manual?.[holes.value]?.[k]&&!h.surveySources?.[k]))
-        note.textContent+=' '+T('OSM-Grünziele entlang der Spielrichtung berechnet, keine Fahnenposition.','OSM green targets calculated along the line of play, not a pin position.');
       if(G.dualGuava(variantCourse(),holes.value)&&!greenFor())
-        note.textContent+=' '+T('Bahn 13 hat zwei Grüns. Wähle das heute gespielte Grün.','Hole 13 has two greens. Select the green in play.');
-      const origins=[...new Set([...Object.values(h.surveySources||{}),...(h.surveyHazards||[]).map(o=>o.source)])];
-      if(origins.length)note.textContent+=' '+origins.map(sourceLabel).join(' · ')+'.';
-      if(!sim&&clubKey(liveCourse)!==initialKey)
-        note.textContent+=' '+T('Die ausgewählte GPS-Karte ändert die Scorecard nicht.','The selected GPS map does not change the scorecard.');
-      if((!sim||simRecord)&&!['front','middle','back'].every(k=>G.point(h[k])))note.textContent+=' '+T('Fehlende Grünpunkte werden nicht geschätzt.','Missing green targets are not estimated.');
-      if(moveOnly)moveMarker?.(pos);
-      else moveMarker=plot(diagram,h,r.map,pos,sim?setVirtual:null);
-      if(!hazards.hidden)paintHazards(h,u,pos);
+        note.textContent+=' '+T('Bahn 13: Wähle das gespielte Grün.','Hole 13: select the green in play.');
+      if((!sim||simRecord)&&!['front','middle','back'].some(k=>G.point(h[k])))
+        note.textContent+=' '+T('Keine Grünziele gespeichert.','No green targets saved.');
+      const selectOnMap=(sim||hasArea)?p=>{
+        if(pickingAim&&G.point(sim?virtual:last?.point)){aimTarget=p;aimMode.value='custom';aimSlider.value='0';pickingAim=false;repaint();}
+        else if(sim)setVirtual(p);
+      }:null;
+      const heading=hasArea&&hazards.open?aim.angle:null;
+      if(moveOnly)moveMarker?.(pos,heading);
+      else moveMarker=plot(diagram,h,r.map,pos,selectOnMap,sim,heading);
+      if(!hazards.hidden){paintHazards(h,u,pos);paintCarry(h,u,pos,aim);}
       paintShot();
     }
     holes.onchange=()=>{
       const selectedMap=sim?simPicker.value:clubKey(liveCourse);
       if(selectedMap===initialKey)inline?.onHole(Number(holes.value));
-      if(sim)resetSimHole();else{manualStatus.textContent='';refreshPoint();repaint();}
+      if(sim)resetSimHole();else repaint();
     };
-    pointType.onchange=()=>{manualStatus.textContent='';refreshPoint();};
     modal.addEventListener('close',()=>{
-      invalidateShot();invalidateSurvey();
+      invalidateShot();
       virtual=null;track=null;simRecord=null;simChoices.clear();moveMarker=null;
       if(dialog===modal){stop();dialog=null;}modal.remove();
     });
     if(inline){
-      modal.append(title,course,modes,banner,livePicker,simPicker,controls,variantBar,values,note,geo,shots,mapDetails,simControls,hazards,survey,details);
+      modal.append(title,course,modes,banner,livePicker,simPicker,controls,variantBar,values,note,geo,shots,mapDetails,simControls,hazards);
       inline.host.append(modal);modal.show();
     }else{
-      // Moving existing children out of the optional details keeps the course-management dialog unchanged.
-      modal.append(title,modes,banner,course,livePicker,simPicker,controls,variantBar,values,note,geo,shots,diagram,simControls,hazards,attributionHost,survey,details,close);
+      const header=E('header');header.className='gps-topbar';header.append(title,close);
+      modal.append(header,modes,banner,course,livePicker,simPicker,controls,variantBar,values,note,geo,shots,mapDetails,simControls,hazards);
       document.body.append(modal);modal.showModal();
     }
-    refreshPoint();
     if(startSim)switchMode(true);else repaint();
     return modal;
   }
@@ -879,7 +1079,7 @@
                 if(!result.querySelector('#gpsOsmUse')){
                   const useMap=button(T('GPS-Simulation mit dieser Karte öffnen','Open this map in GPS simulation'),()=>{
                     const choice=courseChoices().get(map.key);
-                    if(choice)open(choice,Number(Object.keys(map.holes)[0]),courseLength(choice),false,true);
+                    if(choice)open(choice,Number(Object.keys(map.holes)[0]),courseLength(choice),true);
                   });
                   useMap.id='gpsOsmUse';result.append(useMap);
                 }
@@ -976,7 +1176,7 @@
       const initial=displayedHole(r);
       selectedPlayHole=null;
       distanceView=true;screenState();
-      embedded=open(r.c,initial,nums.length,false,false,{host:distanceBody,numbers:nums,onHole:h=>{
+      embedded=open(r.c,initial,nums.length,false,{host:distanceBody,numbers:nums,onHole:h=>{
         if(nums.includes(String(h)))selectedPlayHole=h;
       }});
     }else{
@@ -1004,12 +1204,13 @@
     if(id==='courses'&&management.open)manager();
   };
   new MutationObserver(()=>{
+    if(surveyPage?.open)surveyPage.close();
     if(distanceView)setRoundView(false);
     else if(dialog?.open)dialog.close();
     if(management.open)manager();
     tabLabels();
   }).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
-  window.addEventListener('pagehide',()=>{if(distanceView)setRoundView(false);else if(dialog?.open)dialog.close();stop();});
+  window.addEventListener('pagehide',()=>{if(surveyPage?.open)surveyPage.close();if(distanceView)setRoundView(false);else if(dialog?.open)dialog.close();stop();});
   store.ready.then(()=>{manager();});
   if(data.round&&!document.getElementById('round').hidden)render();
 })();
