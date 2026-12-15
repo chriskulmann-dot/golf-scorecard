@@ -305,6 +305,7 @@ function editor(){
   const overrides=readOverrides()||{}, unresolved=[], edited=[];
   const isEdited=c=>[...(c.editKeys||[c.editKey])].some(k=>Object.hasOwn(overrides,k));
   for(const c of model.allCourses.values()){
+    if(c.managementId)continue;
     if(!c.country||(c.country==='DE'&&!c.state))unresolved.push(c);
     else if(isEdited(c))edited.push(c);
   }

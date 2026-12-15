@@ -1,0 +1,16 @@
+.gpc-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem .65rem;padding:.8rem;background:#edf4f7;border:1px solid #d6e6ec;border-radius:14px}
+.gpc-filters label{min-width:0;margin:0;color:#173746;font-size:.88rem;font-weight:600}
+.gpc-filters input,.gpc-filters select{display:block;width:100%;min-width:0;min-height:44px;margin:.25rem 0 0;padding:.6rem}
+.gpc-toolbar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;justify-content:space-between;margin:.8rem 0}
+.gpc-toolbar button{min-height:44px;margin:0}
+.gpc-course-body{padding:.4rem .55rem .6rem;margin-top:.5rem;background:#f5f9fa;border-radius:10px}
+.gpc-course-body p,.gpc-course-body ul{margin:.4rem 0}
+.gpc-course-body ul{list-style:none;padding:0}
+.gpc-course-body li>span{display:block;padding:.45rem 0}
+.gpc-course-body button{margin:.25rem 0;min-height:44px;text-align:left;display:block;width:100%;white-space:normal}
+.gpc-filters,.gpc-filters *{box-sizing:border-box}
+#golfPlayedCourses{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.gpc-filters input,.gpc-filters select{max-width:100%;text-overflow:ellipsis}
+.gpc-toolbar button,.gpc-course-body button{max-width:100%;box-sizing:border-box}
+.gpc-course-body{min-width:0}
+.gpc-results .stat-course-fold summary{display:block;max-width:100%;overflow:hidden}

@@ -1,0 +1,14 @@
+.gpm-dialog{box-sizing:border-box;width:min(660px,calc(100% - 16px));max-width:none;max-height:calc(100dvh - 16px);padding:12px;background:#f4fafb;color:#10243a;border:1px solid #bdd5db;border-radius:16px;overflow:auto;overscroll-behavior:contain}
+.gpm-dialog::backdrop{background:#10243aba}
+.gpm-dialog .gpm-header{position:sticky;top:-12px;z-index:2;display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;margin:0;background:#f4fafb;color:#10243a;border-radius:0;border-bottom:1px solid #c8dde0}
+.gpm-header h2{margin:0;font-size:1.12rem;line-height:1.2;overflow-wrap:anywhere}
+.gpm-dialog button{box-sizing:border-box;min-height:44px}
+.gpm-dialog .gpm-header button{margin:0;flex:none;width:auto}
+.gpm-dialog label{display:block;margin:8px 0 0;line-height:1.2}
+.gpm-dialog input,.gpm-dialog select{box-sizing:border-box;min-width:0;max-width:100%;width:100%;padding:8px;margin:4px 0;min-height:44px}
+.gpm-dialog .gpm-consent{display:flex;gap:8px;align-items:center}
+.gpm-dialog .gpm-consent input{width:20px;height:20px;min-height:0;flex:none}
+.gpm-dialog .gpm-plan:not(:empty),.gpm-dialog .gpm-status:not(:empty){padding:8px;background:#e2f1f1;border-radius:9px;overflow-wrap:anywhere}
+.gpm-dialog .gpm-status:empty,.gpm-dialog .gpm-error:empty,.gpm-dialog .gpm-plan:empty{display:none}
+.gpm-dialog .gpm-error{color:#882e25}
+#gpm-entry{min-height:44px;width:100%;margin:2px 0 12px}

@@ -1,0 +1,34 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const R=require('./golf-place-admin.js'),S=require('./golf-travel-stats.js'),W=require('./whs-engine.js');
+const maps={world:{regions:[{id:'DE',de:'Deutschland',en:'Germany',continent:'Europe'},{id:'FR',de:'Frankreich',en:'France',continent:'Europe'}]},europe:{regions:[{id:'DE'},{id:'FR'}]},germany:{regions:[{id:'DE-HE',de:'Hessen',en:'Hesse'}]}};
+const tee=(name,cr)=>({name,cr,slope:113,country:'DE',tee:'Gelb',pars:Array(18).fill(4),idx:Array.from({length:18},(_,i)=>i+1)});
+const round=(name,cr,date)=>({ownerId:'p',c:tee(name,cr),scores:Array(18).fill(5),hcp:18,date,roundType:'rpr'});
+const meta={name:'Gemeinsamer Platz',city:'Wiesbaden',country:'DE',state:'DE-HE',architect:'Test Designer'};
+test('overlay merge and undo do not modify originals, even on different tee ratings',()=>{
+ const archive=[round('Test Original',71,'2026-03-02'),round('Test Duplicate',72,'2026-04-02')];
+ const locked=structuredClone(archive),bundle=W.build(archive,'p'),history=[{kind:'visit',club:'Test Original',country:'DE'}];
+ const model=(management,visits=history)=>S.analyze(bundle.rounds,maps,W,{management,visits});
+ const start=model(null);
+ const keys=[...start.allCourses.keys()];assert.equal(keys.length,2);
+ const config=R.revise(null,'g1',new Set(keys),meta),merged=model(R.index(config));
+ assert.equal(merged.allCourses.size,1);
+ assert.equal(merged.courseByRound.size,2);
+ assert.equal(merged.allCourses.get('managed:g1').name,meta.name);
+ assert.equal(merged.byRegion.get('DE-HE').length,3);
+ assert.equal(S.summarize(merged.byRegion.get('DE')).rounds,2);
+ assert.equal(S.summarize(merged.byRegion.get('DE')).visits,1);
+ assert.equal(model(R.index(config),[...history,{kind:'visit',club:meta.name,country:'DE'}]).allCourses.size,1);
+ assert.deepEqual(archive,locked);
+ assert.deepEqual(W.build(archive,'p').state,bundle.state);
+ assert.equal(model(R.index(R.undo(config))).allCourses.size,2);
+});
+test('undo restores existing profiles and merging two groups keeps all members',()=>{
+ const before=R.revise(null,'a',new Set(['one','two']),meta);
+ const second=R.revise(before,'b',new Set(['three']),{...meta,name:'Other'});
+ const merged=R.revise(second,'a',new Set(['two','three']),meta);
+ assert.deepEqual([...R.index(merged).keys()].sort(),['one','three','two']);
+ assert.equal(new Set(R.index(merged).values()).size,1);
+ assert.deepEqual(R.undo(merged).groups,second.groups);
+ assert.equal(new Set(R.index(second).values()).size,2);
+});

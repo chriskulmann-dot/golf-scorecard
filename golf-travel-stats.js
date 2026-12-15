@@ -112,6 +112,12 @@ function analyze(records,maps,W,opts={}){
     const k=rawClubName(name).replace(/(?:^| )e v$/,'').replace(/^golf club /,'golfclub ').trim();
     return named(localClubs,k)||k;
   };
+  const byManagedDisplay=new Map();
+  for(const g of new Set(opts.management?.values()||[])){
+    const k=JSON.stringify([cname(g.meta?.name),g.meta?.country||'']);
+    if(!byManagedDisplay.has(k))byManagedDisplay.set(k,g);
+    else byManagedDisplay.set(k,null);
+  }
   const byClub=new Map();
   for(const c of Array.isArray(opts.courses)?opts.courses:[]){
     const k=cname(c?.name);
@@ -158,30 +164,43 @@ function analyze(records,maps,W,opts={}){
       country=corrected.country;
       state=country==='DE'&&stateIds.has(corrected.state)?corrected.state:country==='DE'?state:'';
     }
-    const mapKey=JSON.stringify([stem,country||key(rawCountry)]);
-    if(!allCourses.has(mapKey)) allCourses.set(mapKey,{key:mapKey,editKey:id,editKeys:new Set(),name:opts.displayName?.(c.name)||c.name,country,state,location,rawCountry,countryLabels:new Set(),architects:new Map(),entries:[],visits:[]});
-    const place=allCourses.get(mapKey);place.editKeys.add(id);place.editKeys.add(oldId);
-    // Preserve the four UK golf regions in the statistics. The map still uses GB geometry.
-    if(country==='GB'){
-      for(const v of [c.country,c.region,c.countryCode,opts.country?.(c)])if(v)place.countryLabels.add(v);
+    const sourceKey=JSON.stringify([stem,country||key(rawCountry)]);
+    const managed=opts.management?.get(sourceKey)||opts.management?.get(id)||byManagedDisplay.get(sourceKey);
+    const inferredCountry=country;
+    const meta=managed?.meta;
+    if(meta){
+      country=countryMap.has(meta.country)?meta.country:'';
+      state=country==='DE'?(stateIds.has(meta.state)?meta.state:''):'';
     }
-    // A visit may supply a state omitted from the archived scorecard.
+    const mapKey=managed?'managed:'+managed.id:sourceKey;
+    if(!allCourses.has(mapKey)) allCourses.set(mapKey,{key:mapKey,editKey:id,editKeys:new Set(),
+      name:meta?.name||opts.displayName?.(c.name)||c.name,country,state,location:meta?.city??location,rawCountry,
+      managementId:managed?.id,managementMembers:new Set(),managementNames:new Set(),
+      countryLabels:new Set(),architects:new Map(),entries:[],visits:[]});
+    const place=allCourses.get(mapKey);place.editKeys.add(id);place.editKeys.add(oldId);
+    place.managementMembers.add(sourceKey);place.managementMembers.add(id);place.managementNames.add(c.name);
+    if(managed)for(const k of managed.members)place.managementMembers.add(k);
+    // The stored geography/scorecard records stay intact; only this display projects changes.
+    if(country==='GB'){
+      if(meta?.uk)place.countryLabels.add(meta.uk);
+      else if(!meta)for(const v of [c.country,c.region,c.countryCode,opts.country?.(c)])if(v)place.countryLabels.add(v);
+    }
     if(state&&!place.state)place.state=state;
     const countryListed=matching.filter(c=>{
       const t=resolveCountry(c.territory||c.countryCode||c.country,countries);
       return !country||!t||t===country;
     });
-    for(const pair of courseArchitects(r,countryListed)) place.architects.set(...pair);
+    for(const pair of courseArchitects(meta?.architect?{c:{architect:meta.architect}}:r,meta?.architect?[]:countryListed)) place.architects.set(...pair);
     if(!row.visit&&!row.evidence)courseByRound.set(r,place);
     if(row.evidence||row.skipRound||(!row.visit&&!Array.isArray(r.scores))){
-      evidence.push({course:place,date:W.date(r.date),evidence:true});
+      if(!row.skipRound){const e={course:place,date:W.date(r.date),evidence:true,kind:c.kind};evidence.push(e);(place.history??=[]).push(e);}else evidence.push({course:place,date:W.date(r.date),evidence:true});
       continue;
     }
     if(row.visit){
       const saved=r.c.travelWhen;
       const validDate=saved?.precision==='year'&&/^[1-9]\d{3}$/.test(saved.value)||saved?.precision==='month'&&/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(saved.value);
       const date=validDate?saved.value:W.date(r.date);
-      const entry={course:place,date,visit:true,continent:c.travelContinent,region:c.region||''};
+      const entry={course:place,date,visit:true,continent:inferredCountry===country?c.travelContinent:null,region:c.region||''};
       visited.push(entry);place.visits.push(entry);continue;
     }
     const {n,offset,scores}=W.parts(r);
