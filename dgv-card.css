@@ -46,3 +46,8 @@
 .dgv-course-lookup .dgv-local-status { margin: 4px 0 8px; font-size: .86rem; }
 #dgvCardDialog .dgv-course-lookup select { min-height: 44px; padding-inline: 6px; }
 #dgvCardDialog .dgv-course-lookup details { margin-top: 6px; }
+
+.dgv-hole19-check { margin: 12px 0; padding: 10px; border-radius: 9px; background: #eaf3f6; }
+.dgv-hole19-check h4 { margin: 0; }
+.dgv-hole19-check p { margin: 5px 0; }
+#dgvHole19Warning:not([hidden]) { padding: 7px; background: #fff1d4; color: #782e08; border-radius: 6px; font-weight: 650; }

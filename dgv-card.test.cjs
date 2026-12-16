@@ -113,3 +113,37 @@ test('Local club suggestions resolve short OCR names and aliases without forcing
  A.deepEqual(C.courseSuggestions('Leipzig Championship',[a,b,c]),[c]);
  A.deepEqual(C.courseSuggestions('Guavaberry',[a,b,c]),[]);
 });
+
+const rowCells=(cells)=>cells.flatMap(([col,text])=>text==null?[]:[{x:col-4,w:8,h:12,text:String(text)}]);
+const block=(start,strokes,total)=>[
+ rowCells([[20,'HOLE'],...Array.from({length:9},(_,i)=>[70+32*i,start+i]),[358,start===1?'OUT':'IN']]),
+ rowCells([[20,'PAR'],...strokes.map((_,i)=>[70+32*i,i===2?3:4]),[358,35]]),
+ rowCells([...strokes.map((v,i)=>[70+32*i,v]),[358,total]])
+];
+const reference=[6,5,4,7,9,5,5,3,5,6,4,5,5,7,5,6,4,6];
+test('Hole19 grid uses the hole-number columns, strips score wrappers, ignores net points and checks front, back and total',()=>{
+ const edited=[...reference];edited[3]='[7]';edited[7]='③';edited[12]='(5)';
+ const d=C.hole19Grid([...block(1,edited.slice(0,9),'49+15'),...block(10,edited.slice(9),'48')],'HOLE19\nTOTAL 97 +29 33 pts');
+ A.deepEqual(d.holes.map(h=>h.strokes),reference);
+ A.deepEqual(d.hole19Checks,{front:49,back:48,total:97,net:33});
+ A.deepEqual(C.hole19Review(d).map(x=>[x.sum,x.mismatch]),[[49,false],[48,false],[97,false]]);
+ const tee={tee:'Gelb',pars:Array(18).fill(4),idx:Array.from({length:18},(_,i)=>i+1)};
+ A.deepEqual(C.applyTee(d,tee).holes.map(h=>h.strokes),reference);
+});
+test('Missing Hole19 digits stay blank at their own column; mismatches are flagged instead of corrected from totals',()=>{
+ const scores=[5,null,9,6,3,4,4,5,6];
+ const first=C.hole19Grid(block(1,scores,47),'HOLE19');
+ A.deepEqual(first.holes.map(h=>h.strokes),scores);
+ A.equal(C.hole19Review(first)[0].complete,false);
+ const second=C.hole19Grid(block(10,[4,4,4,4,4,4,5,4,4],37),'HOLE19');
+ A.equal(C.hole19Review(second)[0].mismatch,false);
+ second.holes[6].strokes=6;
+ A.equal(C.hole19Review(second)[0].mismatch,true);
+});
+test('Equally plausible conflicting image passes are left blank and putts are not used as scores',()=>{
+ const a=C.hole19Grid(block(1,[5,4,4,4,4,4,4,4,4],null),'HOLE19');
+ const b=C.hole19Grid(block(1,[4,5,4,4,4,4,4,4,4],null),'HOLE19');
+ A.deepEqual(C.pickHole19Grid([a,b]).holes.slice(0,3).map(h=>h.strokes),[null,null,4]);
+ const onlyPar=block(1,[4,4,4,4,4,4,4,4,4],36).slice(0,2);
+ A.equal(C.hole19Grid([...onlyPar,rowCells([[20,'Putts'],...Array.from({length:9},(_,i)=>[70+32*i,2])])],'HOLE19'),null);
+});

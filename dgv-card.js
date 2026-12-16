@@ -39,16 +39,16 @@ function fields(line){
   return label&&values.every(v=>/^[-+]?\d+$|^[Xx–—-]$/.test(v))?{label,values}:null;
 }
 function hole19Header(lines){
-  if(!lines.some(l=>/^hole\s*19(?:\s*[®™])?$/i.test(l)))return null;
+  if(!lines.some(l=>hole19Brand(l)))return null;
   const found=[];
   for(let i=1;i<lines.length;i++){
     const m=lines[i].match(/^(9|18)\s+(?:holes?|löcher|loecher|loch)\s+par\s*[:|]\s*(\d{2,3})\s+tee\s*[:|]\s*(.+)$/i);
     if(!m)continue;
     const count=Number(m[1]),par=num(m[2],count*3,count*6,true);
-    const preceding=lines[i-1],name=preceding.match(/^(.+?)\s*\((9|18)\)(?:\s+\d{1,3}[^\p{L}\d]*)?\s*$/u);
+    const preceding=lines[i-1],name=preceding.match(/^(.+?)\s*\((9|18)\)(?:\s+(\d{1,3})[^\p{L}\d]*)?\s*$/u);
     const tee=m[3].split(/\s+\d{3,5}(?:[.,]\d+)?(?:\s|$)/)[0].trim();
     if(!name||Number(name[2])!==count||par==null||!/[\p{L}]{2}/u.test(tee))continue;
-    found.push({club:name[1].trim(),tee,count,par});
+    found.push({club:name[1].trim(),tee,count,par,gross:num(name[3],count,count*99,true)});
   }
   return new Set(found.map(v=>JSON.stringify(v))).size===1?found[0]:null;
 }
@@ -63,6 +63,164 @@ function courseSuggestions(name,courses,key=club){
     return terms.every(term=>words.some(word=>word===term||(term.length>=4&&word.startsWith(term))));
   }));
 }
+const hole19Brand=s=>/\bh[o0]le\s*(?:19|l9|i9)\b/i.test(String(s??'').normalize('NFKC'));
+const cellDigits=s=>String(s??'').normalize('NFKC').replace(/^[([{|]+|[)\]}|]+$/g,'');
+const sumCell=s=>{
+  const m=cellDigits(s).match(/^(\d{2,3})(?:[+−-]\d{1,2})?$/);
+  return m?num(m[1],10,999,true):null;
+};
+function hole19Grid(rows,text='',hasBrand=false){
+  const lines=String(text).split(/\r?\n/).map(x=>x.trim());
+  const cells=rows.map(row=>row.flatMap(w=>[...String(w.text).matchAll(/[^\s]+/g)].map(m=>({
+    text:m[0],x:w.x+w.w*(m.index+m[0].length/2)/w.text.length,h:w.h
+  }))).sort((a,b)=>a.x-b.x));
+  const rowText=row=>row.map(c=>c.text).join(' ');
+  const branded=hasBrand||hole19Brand(text)||cells.some(r=>hole19Brand(rowText(r)));
+  const headers=[];
+  const totalLabel=/^(?:out|in|tot(?:al)?\.?|gesamt|summe)$/i;
+  for(const [y,row] of cells.entries()){
+    const start=row.findIndex(c=>/^(?:1|10)$/.test(cellDigits(c.text)));
+    if(start<0)continue;
+    const begin=+cellDigits(row[start].text),before=canon(rowText(row.slice(0,start)));
+    if(before&&!/^(?:hole|holes|loch|bahn|locher)$/.test(before))continue;
+    const count=begin===1&&row.slice(start,start+18).length===18&&row.slice(start,start+18).every((c,i)=>+cellDigits(c.text)===i+1)?18:9;
+    const anchors=row.slice(start,start+count);
+    if(anchors.length!==count||anchors.some((c,i)=>+cellDigits(c.text)!==begin+i))continue;
+    const tail=row.slice(start+count),total=tail.find(c=>totalLabel.test(c.text));
+    if(!branded&&!(before&&total))continue;
+    const gaps=anchors.slice(1).map((c,i)=>c.x-anchors[i].x),step=[...gaps].sort((a,b)=>a-b)[gaps.length>>1];
+    if(!(step>0)||gaps.some(g=>g<step*.57||g>step*1.5))continue;
+    headers.push({y,begin,anchors,total,step,marked:!!before});
+  }
+  const blocks=[];
+  for(const [i,group] of headers.entries()){
+    const {y,begin,anchors,total,step}=group,n=anchors.length,limit=step*.43;
+    const range=cells.slice(y+1,Math.min(headers[i+1]?.y??cells.length,y+9));
+    const map=(row,parse)=>{
+      const result=anchors.map(()=>[]),totals=[];
+      for(const c of row){
+        const col=Math.round((c.x-anchors[0].x)/step);
+        // Use true header positions (a wide OUT column can disrupt a perfect grid).
+        let best=-1,dist=limit;
+        for(let j=Math.max(0,col-2);j<=Math.min(n-1,col+2);j++){
+          const d=Math.abs(c.x-anchors[j].x);if(d<dist){best=j;dist=d;}
+        }
+        if(best>=0){const v=parse(c.text);if(v!=null)result[best].push(v);}
+        else if(total&&Math.abs(total.x-c.x)<=limit*1.35){const v=sumCell(c.text);if(v!=null)totals.push(v);}
+      }
+      return {values:result.map(h=>h.length===1?h[0]:null),total:totals.length===1?totals[0]:null};
+    };
+    const labels=row=>canon(rowText(row.filter(c=>c.x<anchors[0].x-limit)));
+    const parIndex=range.findIndex(row=>labels(row)==='par');
+    const par=parIndex>=0?map(range[parIndex],v=>read('par',cellDigits(v))).values:[];
+    const siRow=range.find(row=>/^(?:s index|stroke index|si|hcp index)$/.test(labels(row)));
+    const si=siRow?map(siRow,v=>read('si',cellDigits(v))).values:[];
+    const candidates=[];
+    for(let j=parIndex>=0?parIndex+1:0;j<range.length;j++){
+      const row=range[j],label=labels(row);
+      if(/^(?:putts|putts? |gir|fairways?|stableford|netto|points|punkte|total|gesamt)/.test(label))break;
+      if(label&&!/^(?:score|strokes|schlage|gross|brutto|mein score|.*\bp hcp\b.*)$/.test(label))continue;
+      const parsed=map(row,v=>score(cellDigits(v)));
+      const count=parsed.values.filter(v=>v!=null).length;
+      const beyond=parsed.values.some(v=>Number.isInteger(v)&&v>6);
+      if(count<Math.ceil(n/2)||(!label&&parIndex<0&&(!branded||!beyond)))continue;
+      if(!label&&j>(parIndex>=0?parIndex+3:1))continue;
+      const complete=parsed.values.every(Number.isInteger);
+      const matching=complete&&parsed.total!=null&&parsed.values.reduce((a,b)=>a+b,0)===parsed.total;
+      candidates.push({...parsed,rank:(label?100:0)+(matching?30:0)+count});
+    }
+    candidates.sort((a,b)=>b.rank-a.rank);
+    const selected=candidates[0];
+    if(!selected||(!branded&&(parIndex<0||!group.marked))||
+      candidates[1]?.rank===selected.rank&&JSON.stringify(candidates[1].values)!==JSON.stringify(selected.values))continue;
+    blocks.push({begin,n,par,si,...selected});
+  }
+  if(!blocks.length)return null;
+  const holes=[],seen=new Set(),checks={};
+  for(const b of blocks){
+    if(b.values.some((_,i)=>seen.has(b.begin+i)))return null; // Do not mix different players/cards.
+    for(const [i,v] of b.values.entries()){
+      const no=b.begin+i;seen.add(no);holes.push({...newHole(no),par:b.par[i]??null,si:b.si[i]??null,strokes:v});
+    }
+    if(b.total!=null)checks[b.n===18?'total':b.begin===1?'front':'back']=b.total;
+  }
+  if(!branded&&!([1,10].every(n=>blocks.some(b=>b.begin===n))))return null;
+  Object.assign(checks,hole19Totals(text));
+  const header=hole19Header(lines);
+  return {holes:holes.sort((a,b)=>a.no-b.no),hole19Checks:checks,...(header?{hole19:header}:{})};
+}
+function hole19Guides(rows){
+  const result=[];
+  for(const [i,row] of rows.entries()){
+    const left=[...row].sort((a,b)=>a.x-b.x);
+    if(!/^(?:hole|holes|loch|bahn)$/i.test(left[0]?.text))continue;
+    const tail=left.at(-1),tag=canon(tail?.text);
+    const totals=/^(out|in|tot|total|gesamt)$/.test(tag)?tail:null;
+    const next=rows.slice(i+1,i+4).find(line=>line.some(t=>/^par$/i.test(t.text)));
+    if(!next)continue;
+    const height=r=>r.map(t=>t.y).filter(Number.isFinite).sort((a,b)=>a-b)[r.length>>1];
+    const y=height(row),parY=height(next),pitch=parY-y;
+    if(!(pitch>=10))continue;
+    const hits=left.map(w=>({n:+cellDigits(w.text),x:w.x+w.w/2})).filter(w=>Number.isInteger(w.n)&&w.n>=1&&w.n<=18);
+    const tryCount=tag==='out'||tag==='in'?[9]:[18,9];
+    let best;
+    for(const n of tryCount)for(const start of tag==='out'?[1]:tag==='in'?[10]:n===18?[1]:[1,10]){
+      const inside=hits.filter(w=>w.n>=start&&w.n<start+n);
+      for(const [k,a] of inside.entries())for(const b of inside.slice(k+1)){
+        const step=(b.x-a.x)/(b.n-a.n),origin=a.x-step*(a.n-start);
+        if(!(step>=12)||origin<left[0].x+left[0].w||totals&&origin+(n-1)*step>=totals.x+totals.w/2-step*.6)continue;
+        const aligned=inside.filter(w=>Math.abs(w.x-(origin+(w.n-start)*step))<step*.19);
+        const unique=new Set(aligned.map(v=>v.n)).size;
+        if(unique<Math.ceil(n*.62))continue;
+        const span=Math.max(...aligned.map(w=>w.n))-Math.min(...aligned.map(w=>w.n));
+        if(span<n-3)continue;
+        const error=aligned.reduce((s,w)=>s+Math.abs(w.x-(origin+(w.n-start)*step)),0)/aligned.length;
+        const rank=unique*10-error;
+        if(!best||rank>best.rank)best={rank,start,n,step,origin,pitch,y:parY+pitch,totalX:totals?totals.x+totals.w/2:null};
+      }
+    }
+    if(best)result.push(best);
+  }
+  return result.length<=2&&new Set(result.map(x=>x.start)).size===result.length?result:[];
+}
+function hole19Totals(text){
+  const lines=String(text??'').split(/\r?\n/).map(x=>x.trim());
+  const printed=lines.flatMap(l=>{
+    const m=l.match(/^(?:total(?: strokes)?|gesamtschläge|gesamt)\s*[:|]?\s*(\d{2,3})(?=$|\s|[+−-])/i);
+    return m?[+m[1]]:[];
+  });
+  const net=lines.map(l=>l.match(/(?:\bstableford(?:[ -]?punkte| points)?|nettopunkte)\s*[:=]?\s*(\d{1,3})\b|\b(\d{1,3})\s+(?:stableford\s*(?:pts|points?|punkte)|(?:pts|nettopunkte))\b/i)).filter(Boolean).map(m=>+(m[1]||m[2]));
+  const h=hole19Header(lines),total=new Set(printed).size===1?printed[0]:h?.gross;
+  return {...(total!=null?{total}:{}),...(new Set(net).size===1?{net:net[0]}:{})};
+}
+
+function hole19Review(d){
+  const original=d.hole19Checks||{};
+  const limits={front:[1,9],back:[10,18],total:[1,18]};
+  return Object.entries(limits).flatMap(([key,[begin,end]])=>{
+    const rows=d.holes.filter(h=>h.no>=begin&&h.no<=end);
+    if(!rows.length)return [];
+    const count=key==='total'?d.hole19?.count??(original.front!=null&&original.back!=null?18:d.holes.length):end-begin+1;
+    const values=rows.map(h=>score(h.strokes)),sum=values.reduce((a,b)=>a+(Number.isInteger(b)?b:0),0);
+    const complete=rows.length===count&&values.every(Number.isInteger);
+    const expected=num(original[key],1,999,true);
+    return [{key,sum,complete,expected,mismatch:complete&&expected!=null&&sum!==expected}];
+  });
+}
+function pickHole19Grid(variants){
+  const usable=variants.filter(Boolean);
+  const rank=v=>{
+    const check=hole19Review(v);
+    return [check.filter(s=>!s.mismatch&&s.complete&&s.expected!=null).length,
+      -check.filter(s=>s.mismatch).length,v.holes.filter(h=>h.strokes!=null).length];
+  };
+  usable.sort((a,b)=>{const ar=rank(a),br=rank(b);return br[0]-ar[0]||br[1]-ar[1]||br[2]-ar[2];});
+  if(!usable.length)return null;
+  const first=usable[0],firstRank=JSON.stringify(rank(first));
+  const equals=usable.filter(v=>JSON.stringify(rank(v))===firstRank);
+  return {...first,holes:first.holes.map(h=>({...h,strokes:equals.some(v=>v.holes.some(x=>x.no===h.no&&x.strokes!=null&&h.strokes!=null&&x.strokes!==h.strokes))?null:h.strokes}))};
+}
+
 function decode(text,history=[]){
   const lines=String(text??'').slice(0,150000).split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
   const res={club:'',event:'',date:'',tee:'',country:'',city:'',architect:'',hcp:'',cr:'',slope:'',ph:'',gbe:'',roundType:'',holes:[]};
@@ -254,7 +412,7 @@ function plan(d,data,owner){
     }
     return count?{code:'merge',count,target:a,row:{...a,scores}}:{code:'duplicate'};
   }
-  const meta={source:'Golf.de · reviewed file',event:d.event||'',gbe:num(d.gbe,9,999,true),
+  const meta={source:d.hole19||d.hole19Checks?'Hole19 · reviewed file':'Golf.de · reviewed file',event:d.event||'',gbe:num(d.gbe,9,999,true),
     ...(d.placeQid?{placeSource:'https://www.wikidata.org/wiki/'+d.placeQid}:{}),
     holeGBE:d.holes.map(h=>read('adjusted',h.adjusted)),strokesReceived:d.holes.map(h=>read('allowance',h.allowance))};
   const arr=(k,empty,fn)=>Array.from({length:18},(_,i)=>{const h=d.holes[i-offset];return h?(fn(h[k])??empty):empty;});
@@ -308,5 +466,5 @@ function achievements(d){
   }
   return totals;
 }
-return {decode,layoutText,historyFor,candidate,plan,newHole,num,date,club,coursePlan,matchingCourses,courseSuggestions,applyTee,achievements};
+return {decode,layoutText,hole19Grid,hole19Review,hole19Brand,pickHole19Grid,hole19Guides,hole19Totals,historyFor,candidate,plan,newHole,num,date,club,coursePlan,matchingCourses,courseSuggestions,applyTee,achievements};
 });

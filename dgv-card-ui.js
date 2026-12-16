@@ -75,7 +75,7 @@ function ocrLines(tsv){
     // Tesseract often splits columns into separate blocks. Reunite only same-baseline tokens.
     const key=[...rows.keys()].find(k=>Math.abs(k-y)<=Math.max(4,+c[9]*.38))??y;
     if(!rows.has(key))rows.set(key,[]);
-    rows.get(key).push({x:+c[6],w:+c[8],h:+c[9],text:c[11]});
+    rows.get(key).push({x:+c[6],w:+c[8],h:+c[9],y,text:c[11]});
   }
   return [...rows].sort((a,b)=>a[0]-b[0]).map(v=>v[1]);
 }
@@ -89,10 +89,51 @@ function pdfLines(items){
   }
   return [...rows].sort((a,b)=>b[0]-a[0]).map(v=>v[1]);
 }
-async function readImage(image,out){
+function lightInk(image,dark=false){
+  const canvas=$el('canvas');canvas.width=image.width;canvas.height=image.height;
+  const ctx=canvas.getContext('2d',{alpha:false,willReadFrequently:true});
+  ctx.drawImage(image,0,0);
+  const pixels=ctx.getImageData(0,0,canvas.width,canvas.height),a=pixels.data;
+  for(let i=0;i<a.length;i+=4){
+    const r=a[i],g=a[i+1],b=a[i+2],low=Math.min(r,g,b),high=Math.max(r,g,b);
+    // White digits over the course photo and coloured score badges.
+    const ink=Math.max(0,Math.min(255,dark?(125-high)*6:(low-140)*4-(high-low)*2));
+    a[i]=a[i+1]=a[i+2]=255-ink;
+  }
+  ctx.putImageData(pixels,0,0);
+  return canvas;
+}
+async function readHole19Digits(worker,T,mask,guides,printed,hole19){
+  await worker.setParameters({tessedit_pageseg_mode:T.PSM.SINGLE_WORD,tessedit_char_whitelist:'0123456789X'});
+  const checks={...printed},holes=[],canvas=$el('canvas');
+  canvas.width=112;canvas.height=100;
+  const ctx=canvas.getContext('2d',{alpha:false,willReadFrequently:true});
+  const cell=async(g,x,total)=>{
+    ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
+    const width=g.step*(total?.64:.42),height=g.pitch*(total?.77:.65);
+    ctx.drawImage(mask,x-width/2,g.y-height/2,width,height,19,15,74,70);
+    const image=ctx.getImageData(30,25,52,50).data;
+    let ink=0;for(let i=0;i<image.length;i+=4)if(image[i]<128)ink++;
+    if(ink<20||ink>image.length/8)return null; // A blank or featureless cell is not a digit.
+    const {data:r}=await worker.recognize(canvas,{}, {text:true,tsv:true});
+    const raw=r.text.trim();
+    if(!total&&raw==='X')return 'X';
+    return C.num(raw,total?g.n:1,total?g.n*99:99,true);
+  };
+  for(const g of guides){
+    for(let i=0;i<g.n;i++)holes.push({...C.newHole(g.start+i),strokes:await cell(g,g.origin+i*g.step,false)});
+    const key=g.n===18?'total':g.start===1?'front':'back';
+    if(g.totalX!=null&&checks[key]==null){
+      const n=await cell(g,g.totalX,true);
+      if(n!=null)checks[key]=n;
+    }
+  }
+  return {holes,hole19Checks:checks,hole19};
+}
+async function readImage(image,out,history=[]){
   const T=await loadTesseract();
   let timer,worker,aborted=false;
-  const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{aborted=true;reject(Error('ocr timeout'));},45000);});
+  const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{aborted=true;reject(Error('ocr timeout'));},65000);});
   const run=async()=>{
     worker=await T.createWorker('deu',1,{
       workerBlobURL:false,workerPath:asset('worker.min.js'),corePath:asset('tesseract-core-lstm.wasm.js'),
@@ -103,21 +144,76 @@ async function readImage(image,out){
     try{
       if(aborted)throw Error('ocr timeout');
       await worker.setParameters({tessedit_pageseg_mode:T.PSM.SINGLE_BLOCK,preserve_interword_spaces:'1'});
-      const {data:r}=await worker.recognize(image,{}, {text:true,tsv:true});
-      const layout=C.layoutText(ocrLines(r.tsv));
-      return {layout,text:r.text,confidence:r.confidence};
+      const read=async input=>{
+        const {data:r}=await worker.recognize(input,{}, {text:true,tsv:true});
+        const rows=ocrLines(r.tsv);
+        return {rows,layout:C.layoutText(rows),text:r.text,confidence:r.confidence};
+      };
+      const primary=await read(image);
+      const decoded=C.decode(primary.layout,history);
+      const branded=C.hole19Brand(primary.text)||C.hole19Brand(primary.layout)||Boolean(decoded.draft.hole19);
+      const bestGrid=v=>C.hole19Grid(v.rows,v.text,branded);
+      const grids=[bestGrid(primary)];
+      const valid=grid=>grid&&grid.holes.length===(grid.hole19?.count??decoded.draft.hole19?.count??18)&&
+        grid.holes.every(h=>h.strokes!=null)&&!C.hole19Review(grid).some(x=>x.mismatch);
+      if(!valid(grids[0])&&(branded||!decoded.draft.holes.some(h=>h.strokes!=null))){
+        try{
+          await worker.setParameters({tessedit_pageseg_mode:T.PSM.SPARSE_TEXT});
+          const mask=lightInk(image);
+          const sparse=await read(image),light=await read(mask);
+          const known=branded||C.hole19Brand(sparse.text)||C.hole19Brand(light.text);
+          grids.push(...[primary,sparse,light].map(v=>C.hole19Grid(v.rows,v.text,known)));
+          if(known&&!grids.some(valid)){
+            const guides=[primary,sparse,light].map(v=>C.hole19Guides(v.rows)).sort((a,b)=>b.length-a.length||
+              b.reduce((n,g)=>n+g.rank,0)-a.reduce((n,g)=>n+g.rank,0))[0];
+            const printed={...C.hole19Totals(light.text),...C.hole19Totals(sparse.text),...C.hole19Totals(primary.text)};
+            if(guides.length){
+              const hole19=decoded.draft.hole19||C.decode(primary.text,history).draft.hole19;
+              let focused=await readHole19Digits(worker,T,mask,guides,printed,hole19);
+              grids.push(focused);
+              if(!valid(focused))grids.push(await readHole19Digits(worker,T,lightInk(image,true),guides,printed,hole19));
+            }
+          }
+        }catch{/* Keep the first reading if a secondary pass failed. */}
+      }
+      return {...primary,grid:C.pickHole19Grid(grids)};
     }finally{if(worker)await worker.terminate();}
   };
   try{return await Promise.race([run(),deadline]);}
   finally{clearTimeout(timer);if(aborted&&worker)await worker.terminate();}
 
 }
+function mergeHole19(decoded,grid){
+  if(!grid)return decoded;
+  const d=decoded.draft,holes=new Map(d.holes.map(h=>[h.no,h]));
+  for(const h of grid.holes){
+    const before=holes.get(h.no)||C.newHole(h.no);
+    holes.set(h.no,{...before,par:before.par??h.par,si:before.si??h.si,strokes:h.strokes});
+  }
+  const checks={...grid.hole19Checks};
+  if(checks.total==null&&d.hole19?.gross!=null)checks.total=d.hole19.gross;
+  if(!d.club&&grid.club)d.club=grid.club;
+  if(!d.date&&grid.date)d.date=grid.date;
+  return {draft:{...d,holes:[...holes.values()].sort((a,b)=>a.no-b.no),hole19Checks:checks},ambiguous:false};
+}
 async function prepareImage(file){
   const image=await createImageBitmap(file);
   try{
     const scale=Math.min(1,2600/Math.max(image.width,image.height));
     const canvas=$el('canvas');canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));
-    const ctx=canvas.getContext('2d',{alpha:false});ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);return canvas;
+    // Transparent Hole19 cards may contain light digits with no backdrop.
+    const sample=$el('canvas');sample.width=sample.height=128;
+    const read=sample.getContext('2d',{willReadFrequently:true});
+    read.drawImage(image,0,0,128,128);
+    const a=read.getImageData(0,0,128,128).data;
+    let clear=0,light=0,dark=0;
+    for(let i=0;i<a.length;i+=4){
+      if(a[i+3]<32)clear++;
+      else if(a[i+3]>100){if((a[i]+a[i+1]+a[i+2])/3>145)light++;else dark++;}
+    }
+    const ctx=canvas.getContext('2d',{alpha:false});
+    ctx.fillStyle=clear>128*128*.18&&light>dark*1.35?'#192b30':'white';
+    ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);return canvas;
   }finally{image.close();}
 }
 async function typeOf(file){
@@ -250,24 +346,26 @@ function open(initial=null,shareError=false,preferCourse=false,general=false){
           const pdf=await task.promise,n=Number(pageNo.value);
           if(!Number.isInteger(n)||n<1||n>pdf.numPages){status(out,'Bitte eine PDF-Seite von 1 bis '+pdf.numPages+' wählen.','Choose a PDF page from 1 to '+pdf.numPages+'.');return;}
           const page=await pdf.getPage(n),txt=await page.getTextContent();
-          const layout=C.layoutText(pdfLines(txt.items));decoded=C.decode(layout,ref);display=layout;
+          const rows=pdfLines(txt.items),layout=C.layoutText(rows);
+          decoded=mergeHole19(C.decode(layout,ref),C.hole19Grid(rows,layout));display=layout;
           const originalView=page.getViewport({scale:1}),view=page.getViewport({scale:Math.min(3,2000/Math.max(originalView.width,originalView.height))});
           canvas=$el('canvas');canvas.width=Math.ceil(view.width);canvas.height=Math.ceil(view.height);
           await page.render({canvasContext:canvas.getContext('2d',{alpha:false}),viewport:view}).promise;
           if(!decoded.draft.holes.some(h=>h.strokes!=null)){
-            const ocr=await readImage(canvas,out);quality=ocr.confidence;display=ocr.layout||ocr.text||display;
+            const ocr=await readImage(canvas,out,ref);quality=ocr.confidence;display=ocr.layout||ocr.text||display;
             const fromImage=C.decode(display,ref),plain=C.decode(ocr.text,ref);
             if(!fromImage.draft.hole19&&plain.draft.hole19)Object.assign(fromImage.draft,{hole19:plain.draft.hole19,club:plain.draft.club,tee:plain.draft.tee});
-            if(fromImage.draft.holes.length||!decoded.draft.holes.length)decoded=fromImage;
+            if(ocr.grid||fromImage.draft.holes.length||!decoded.draft.holes.length)decoded=mergeHole19(fromImage,ocr.grid);
           }
         }finally{await task.destroy();}
       }else{
-        canvas=await prepareImage(picked);const r=await readImage(canvas,out);quality=r.confidence;
+        canvas=await prepareImage(picked);const r=await readImage(canvas,out,ref);quality=r.confidence;
         const laid=C.decode(r.layout,ref),plain=C.decode(r.text,ref);
         // The coordinate-based parse is preferred. Do not fall back to rows that would shift after a gap.
         decoded=laid.draft.holes.length||laid.ambiguous?laid:plain;display=r.layout||r.text;
         const header=laid.draft.hole19||plain.draft.hole19;
         if(header&&!decoded.draft.hole19)Object.assign(decoded.draft,{hole19:header,club:header.club,tee:header.tee});
+        decoded=mergeHole19(decoded,r.grid);
       }
       if(data.profile?.id!==expected)throw Error('profile');
       renderOriginal(canvas,display);
@@ -291,7 +389,7 @@ function open(initial=null,shareError=false,preferCourse=false,general=false){
     if(!draft)start(C.decode('').draft,data.profile?.id);
   };
   function matchFields(){
-    if(draft.hole19)return false; // A round overview is not a source for historical ratings or scores.
+    if(draft.hole19||draft.hole19Checks)return false; // A round overview is not a source for historical ratings or scores.
     const fields=C.candidate(draft,C.historyFor(data,owner));if(!fields||!Object.keys(fields).length)return false;
     for(const [k,v] of Object.entries(fields)){
       // Numeric plus-Handicap from an archive is stored as negative; show it as entered.
@@ -304,7 +402,7 @@ function open(initial=null,shareError=false,preferCourse=false,general=false){
     const numbers=d.holes.map(h=>h.no);
     let layout=numbers.length&&numbers.every(n=>n>=10)?'back':numbers.length&&numbers.every(n=>n<=9)?'front':'18';
     // A partial crop never asserts a 9-hole round. User must choose the actual layout.
-    if(numbers.length<9)layout='18';
+    if(numbers.length<9||d.hole19?.count===18)layout='18';
     const reshape=side=>{
       const old=new Map(draft.holes.map(h=>[h.no,h])),offset=side==='back'?9:0,n=side==='18'?18:9;
       draft.holes=Array.from({length:n},(_,i)=>old.get(i+offset+1)||C.newHole(i+offset+1));
@@ -488,6 +586,22 @@ function open(initial=null,shareError=false,preferCourse=false,general=false){
           i.value=h[k]??'';i.oninput=()=>{h[k]=i.value.trim();refresh(true);};td.append(i);tr.append(td);
         }tb.append(tr);
       }table.append(tb);editor.append(table);
+      const originalTotals=$el('section','',{class:'dgv-hole19-check',id:'dgvHole19Check','aria-live':'polite'});
+      const expected=draft.hole19Checks||(draft.hole19?.gross!=null?{total:draft.hole19.gross}:null);
+      const checkOutput=$el('p','',{id:'dgvHole19Totals'});
+      const checkWarning=$el('p','',{id:'dgvHole19Warning',role:'status'});
+      if(expected){
+        draft.hole19Checks=expected;
+        originalTotals.append($el('h4',L('Hole19: Summenkontrolle','Hole19: score totals check')),checkOutput,checkWarning);
+        const fields=$el('details');fields.append($el('summary',L('Summen laut Original prüfen oder ergänzen','Review or enter the totals from the original')));
+        const controls=$el('div','',{class:'dgv-inputs'});
+        for(const [key,label] of [['front',L('Bahnen 1–9','Front nine')],['back',L('Bahnen 10–18','Back nine')],['total',L('Gesamtschläge','Total strokes')],['net',L('Nettopunkte','Net points')]]){
+          const labelEl=$el('label',label),input=$el('input','',{type:'text',inputmode:'numeric',maxlength:'3','data-original-total':key});
+          input.value=expected[key]??'';input.oninput=()=>{expected[key]=input.value.trim();refresh(true);};
+          labelEl.append(input);controls.append(labelEl);
+        }
+        fields.append(controls);originalTotals.append(fields);editor.append(originalTotals);
+      }
       const totals=$el('p','',{id:'dgvPhotoTotals',class:'dgv-notice'}),mode=$el('select','',{id:'dgvSaveMode'});
       const modeLabel=$el('label',L('Was möchtest du speichern?','What would you like to save?'));
       for(const [k,l] of [['round',L('Nur die gespielte Runde','Played round only')],['course',L('Nur den Platz / Abschlag','Course / tee only')],['both',L('Platz und gespielte Runde','Course and played round')]])mode.append($el('option',l,{value:k}));
@@ -527,6 +641,19 @@ function open(initial=null,shareError=false,preferCourse=false,general=false){
         warn.textContent=notes.filter(Boolean).join(' ');
         checkText.textContent=wantRound?L('Ich habe die Werte geprüft und die Karte gehört zu meinem Profil.','I reviewed the values and this scorecard belongs to my profile.'):
           L('Ich habe die Platz- und Abschlagsdaten geprüft.','I reviewed the course and tee details.');
+        if(expected){
+          const labels={front:L('Vorne','Front'),back:L('Hinten','Back'),total:L('Gesamt','Total')};
+          const checks=C.hole19Review(draft);
+          checkOutput.textContent=checks.map(x=>labels[x.key]+': '+(x.complete?x.sum:L('unvollständig','incomplete'))+
+            (x.expected!=null?' / '+x.expected+' '+L('laut Original','on original'):'')).join(' · ')+
+            (C.num(expected.net,0,999,true)!=null?' · '+expected.net+' '+L('Nettopunkte laut Original','net points on original'):'');
+          const mismatches=checks.filter(x=>x.mismatch).map(x=>labels[x.key]);
+          const partial=checks.some(x=>!x.complete&&x.expected!=null);
+          const disagree=C.num(expected.front,1,999,true)!=null&&C.num(expected.back,1,999,true)!=null&&C.num(expected.total,1,999,true)!=null&&+expected.front + +expected.back!==+expected.total;
+          checkWarning.textContent=mismatches.length||disagree?L('Summen weichen ab. Bitte Lochwerte und Original vor dem Speichern prüfen.','Totals do not match. Check the hole scores and original before saving.'):
+            partial?L('Nicht alle Lochschläge lesbar. Es wurden keine Lücken aus der Summe ergänzt.','Some hole scores are missing. Totals were not used to fill in gaps.'):'';
+          checkWarning.hidden=!checkWarning.textContent;
+        }
         const a=C.achievements(draft);
         totals.hidden=!a.played||!wantRound;
         totals.textContent=(a.complete?L('Schläge gesamt: ','Total strokes: ')+a.strokes:L('Bahnen mit tatsächlichen Schlägen: ','Holes with actual strokes: ')+a.played+'/'+draft.holes.length)+
