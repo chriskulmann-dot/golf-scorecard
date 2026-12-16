@@ -71,6 +71,10 @@ render=function(){
 };
 render();
 let filter='all';
+const archiveStyles=document.createElement('link');
+archiveStyles.rel='stylesheet';
+archiveStyles.href='./round-archive.css';
+document.head.append(archiveStyles);
 const archiveTools=block(),hist=$('history');
 hist.before(archiveTools);
 const openFilters=button(t('Runden nach Spielart','Rounds by type'),()=>setFilters(filters.hidden));
@@ -83,6 +87,37 @@ function setFilters(open){
  if(!open){filter='all';renderArchive();}
 }
 setFilters(false);
+function recordedStrokes(r){
+ const declared=Number(r.dgvRound?.holeCount??r.holeCount??r.c?.holeCount);
+ const expected=declared===9||declared===18?declared:r.c?.pars?.length===9||r.scores.length===9?9:18;
+ let sum=0,count=0;
+ for(const value of r.scores){
+  const n=typeof value==='number'?value:typeof value==='string'&&/^\d+$/.test(value.trim())?Number(value):NaN;
+  if(Number.isSafeInteger(n)&&n>0){sum+=n;count++;}
+ }
+ return {sum:count?sum:null,partial:count!==expected};
+}
+function archiveMetric(value,label){
+ const chip=document.createElement('span'),number=document.createElement('strong');
+ chip.className='archive-metric';number.textContent=Number.isFinite(value)?String(value):'–';
+ chip.append(number,' '+label);return chip;
+}
+function decorateArchiveRow(row,r){
+ const header=row.firstElementChild,course=header?.querySelector('b'),actions=row.querySelector('.archive-actions');
+ if(!course||!actions)return;
+ header.className='archive-heading';
+ const info=document.createElement('span');info.className='archive-meta';
+ info.textContent=[r.player,displayGolfDate(r.date)].filter(Boolean).join(' · ');
+ header.replaceChildren(course,info);
+ const [gross,net]=totals(r),strokes=recordedStrokes(r);
+ const metrics=document.createElement('p');metrics.className='archive-metrics';metrics.setAttribute('translate','no');
+ const total=archiveMetric(strokes.sum,strokes.sum===null||!strokes.partial?t('Schläge','Strokes'):t('erfasste Schläge','recorded strokes'));
+ total.classList.add('archive-metric-strokes');
+ if(strokes.sum===null)total.title=t('Keine tatsächlichen Schlagzahlen hinterlegt','No actual strokes recorded');
+ else if(strokes.partial)total.title=t('Summe der erfassten Schläge. Fehlende Schlagzahlen und gestrichene Löcher sind nicht enthalten.','Sum of recorded strokes. Missing scores and picked-up holes are not included.');
+ metrics.append(archiveMetric(gross,t('Brutto','Gross')),archiveMetric(net,t('Netto','Net')),total);
+ header.after(metrics);
+}
 const oldArchive=renderArchive;
 renderArchive=function(){
  oldArchive();
@@ -91,6 +126,7 @@ renderArchive=function(){
  data.archive.forEach((r,i)=>{
   const k=classify(r);counts[k]++;
   const row=hist.children[i];if(!row)return;
+  decorateArchiveRow(row,r);
   const tag=typeText(r);tag.setAttribute('translate','no');row.insertBefore(tag,row.querySelector('.archive-actions'));
   row.hidden=filter!=='all'&&filter!==k;
   if(!row.hidden)visible++;
