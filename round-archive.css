@@ -76,3 +76,65 @@ body #history .archive-actions > button:first-child::before { background: #e0f0e
 body #history .archive-actions > button:hover::before { border-color: currentColor; }
 body #history .archive-actions > button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 body #history .archive-actions > button svg { width: 15px; height: 15px; }
+
+#archive .archive-mode-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 8px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #eaf1f4;
+}
+#archive .archive-mode-switch > button {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 6px 4px;
+  border-radius: 9px;
+  background: transparent;
+  color: #0c394c;
+  font-size: .92rem;
+  font-weight: 650;
+  white-space: normal;
+}
+#archive .archive-mode-switch > button[aria-pressed="true"] {
+  background: #087380;
+  color: #fff;
+}
+#archive .archive-mode-switch > button:focus-visible,
+#history .archive-club > summary:focus-visible {
+  outline: 2px solid #0c5464;
+  outline-offset: 2px;
+}
+#history .archive-club {
+  min-width: 0;
+  padding: 0;
+  border: 1px solid #dce8eb;
+  border-radius: 12px;
+  background: #f8fbfc;
+}
+#history .archive-club > summary {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-height: 48px;
+  padding: 12px 30px 12px 12px;
+  overflow-wrap: anywhere;
+}
+#history .archive-club > summary::after { top: 50%; transform: translateY(-50%); right: 10px; }
+#history .archive-club[open] > summary::after { transform: translateY(-50%) rotate(90deg); }
+#history .archive-club-count {
+  margin-left: auto;
+  padding: 3px 7px;
+  border-radius: 7px;
+  background: #e2eff0;
+  color: #0b5460;
+  font-size: .8rem;
+  white-space: nowrap;
+}
+#history .archive-club-cards { display: grid; gap: 8px; padding: 0 8px 8px; }
+#history .archive-club-cards .archive-entry { background: white; }

@@ -70,7 +70,8 @@ render=function(){
  active.append(picker('roundTypeActive',['casual','tournament','rpr',...(k==='unknown'?['unknown']:[])],k,newType=>{setRoundType(r,newType);}));
 };
 render();
-let filter='all';
+let filter='all',archiveMode='date';
+const expandedClubs=new Set();
 const archiveStyles=document.createElement('link');
 archiveStyles.rel='stylesheet';
 archiveStyles.href='./round-archive.css';
@@ -81,7 +82,21 @@ const openFilters=button(t('Runden nach Spielart','Rounds by type'),()=>setFilte
 openFilters.id='roundTypesButton';openFilters.setAttribute('aria-controls','roundTypeFilters');
 const filters=document.createElement('div');filters.id='roundTypeFilters';filters.className='round-type-filters';filters.hidden=true;
 const summary=document.createElement('p');summary.className='muted';summary.setAttribute('aria-live','polite');
-archiveTools.append(openFilters,filters,summary);
+const archiveModes=document.createElement('div');
+archiveModes.className='archive-mode-switch';
+archiveModes.setAttribute('role','group');
+const dateMode=button('',()=>{archiveMode='date';renderArchive();});
+const clubMode=button('',()=>{archiveMode='club';renderArchive();});
+for(const b of [dateMode,clubMode]) b.setAttribute('aria-controls','history');
+archiveModes.append(dateMode,clubMode);
+archiveTools.append(archiveModes,openFilters,filters,summary);
+function syncArchiveModes(){
+ archiveModes.setAttribute('aria-label',t('Rundenansicht','Archive view'));
+ dateMode.textContent=t('Nach Datum','By date');
+ clubMode.textContent=t('Nach Golfclub','By golf club');
+ dateMode.setAttribute('aria-pressed',String(archiveMode==='date'));
+ clubMode.setAttribute('aria-pressed',String(archiveMode==='club'));
+}
 function setFilters(open){
  filters.hidden=!open;openFilters.setAttribute('aria-expanded',String(open));
  if(!open){filter='all';renderArchive();}
@@ -118,9 +133,49 @@ function decorateArchiveRow(row,r){
  metrics.append(archiveMetric(gross,t('Brutto','Gross')),archiveMetric(net,t('Netto','Net')),total);
  header.after(metrics);
 }
+function groupArchive(rows){
+ const roster=golfPlayedRoster(rows.map(({r})=>({r,skipRound:true})),[]);
+ const groups=new Map(),locale=t('de','en');
+ for(const {r,row} of rows){
+  if(row.hidden)continue;
+  const place=roster.courseByRound.get(r);
+  const key=place?.key??'unassigned';
+  if(!groups.has(key))groups.set(key,{key,place,cards:[]});
+  groups.get(key).cards.push(row);
+ }
+ const name=g=>g.place?.name||t('Golfclub unbekannt','Unknown golf club');
+ const ordered=[...groups.values()].sort((a,b)=>Number(!a.place)-Number(!b.place)||name(a).localeCompare(name(b),locale)||a.key.localeCompare(b.key));
+ hist.replaceChildren(...ordered.map(group=>{
+  const fold=document.createElement('details'),heading=document.createElement('summary'),title=document.createElement('b');
+  const count=document.createElement('span'),cards=document.createElement('div');
+  fold.className='stat-course-fold archive-club';
+  fold.open=expandedClubs.has(group.key);
+  fold.addEventListener('toggle',()=>{
+   if(!fold.isConnected)return;
+   if(fold.open)expandedClubs.add(group.key);else expandedClubs.delete(group.key);
+  });
+  const land=group.place&&golfRosterCountry(group.place);
+  if(land){
+   const flag=document.createElement('span');
+   flag.setAttribute('aria-hidden','true');
+   flag.innerHTML=architectFlag(land);
+   title.append(flag);
+  }
+  title.append(name(group));
+  count.className='archive-club-count';
+  const n=group.cards.length;
+  count.textContent=n+' '+(n===1?t('Runde','round'):t('Runden','rounds'));
+  cards.className='archive-club-cards';
+  cards.append(...group.cards);
+  heading.append(title,count);fold.append(heading,cards);
+  return fold;
+ }));
+}
 const oldArchive=renderArchive;
 renderArchive=function(){
  oldArchive();
+ syncArchiveModes();
+ const rows=[];
  const keys=['all','tournament','casual','rpr','unknown'],counts=Object.fromEntries(keys.map(k=>[k,0]));
  counts.all=data.archive.length;let visible=0;
  data.archive.forEach((r,i)=>{
@@ -130,7 +185,13 @@ renderArchive=function(){
   const tag=typeText(r);tag.setAttribute('translate','no');row.insertBefore(tag,row.querySelector('.archive-actions'));
   row.hidden=filter!=='all'&&filter!==k;
   if(!row.hidden)visible++;
+  rows.push({r,row,i,date:GolfbagWHS.date(r.date)||''});
  });
+ if(rows.length){
+  rows.sort((a,b)=>b.date.localeCompare(a.date)||a.i-b.i);
+  if(archiveMode==='club')groupArchive(rows);
+  else hist.replaceChildren(...rows.map(({row})=>row));
+ }
  filters.replaceChildren(...keys.filter(k=>['all','tournament','casual'].includes(k)||counts[k]||k===filter).map(k=>{
   const b=button(label(k)+' ('+counts[k]+')',()=>{filter=k;renderArchive();filters.querySelector('[aria-pressed="true"]')?.focus();});
   b.dataset.roundFilter=k;b.setAttribute('aria-pressed',String(filter===k));return b;

@@ -1,4 +1,4 @@
-const CACHE = 'golf-experience-offline-96';
+const CACHE = 'golf-experience-offline-97';
 const ASSETS = ['./', './index.html', './manifest.json', './icon.png', './whs-engine.js', './whs-ui.js', './hcp-trend.js', './hcp-trend.css', './golf-travel-stats.js', './golf-travel-visit.js', './golf-travel.js', './golf-place-admin.js', './golf-place-admin.css', './golf-played-courses.js', './golf-played-courses.css', './golf-travel.css', './golf-travel-maps.js', './golf-travel-map-sources.html', './whs-form.js', './dgv-card.js', './dgv-card-ui.js', './dgv-card-assets.js', './dgv-card.css', './round-types.js', './round-archive.css', './whs-scorecard.js'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(url => new Request(url, {cache:'reload'})))).then(() => self.skipWaiting()));
