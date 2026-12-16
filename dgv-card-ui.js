@@ -89,7 +89,7 @@ function pdfLines(items){
   }
   return [...rows].sort((a,b)=>b[0]-a[0]).map(v=>v[1]);
 }
-function lightInk(image,dark=false){
+function lightInk(image,dark=false,strict=false){
   const canvas=$el('canvas');canvas.width=image.width;canvas.height=image.height;
   const ctx=canvas.getContext('2d',{alpha:false,willReadFrequently:true});
   ctx.drawImage(image,0,0);
@@ -98,7 +98,7 @@ function lightInk(image,dark=false){
     const r=a[i],g=a[i+1],b=a[i+2],low=Math.min(r,g,b),high=Math.max(r,g,b);
     // White digits over the course photo and coloured score badges.
     const ink=Math.max(0,Math.min(255,dark?(125-high)*6:(low-140)*4-(high-low)*2));
-    a[i]=a[i+1]=a[i+2]=255-ink;
+    a[i]=a[i+1]=a[i+2]=strict?(low>=213&&high-low<32?0:255):255-ink;
   }
   ctx.putImageData(pixels,0,0);
   return canvas;
@@ -129,6 +129,50 @@ async function readHole19Digits(worker,T,mask,guides,printed,hole19){
     }
   }
   return {holes,hole19Checks:checks,hole19};
+}
+async function readHole19Overview(worker,T,mask,hole19,printed,image){
+  const {width:w,height:h}=mask;
+  const f=C.hole19OverviewFrame(mask.getContext('2d').getImageData(0,0,w,h).data,w,h);
+  if(!f||hole19?.count!==18)return null;
+  const {left,top,second,pitch,divider}=f,step=(divider-left)/9.42,origin=left+step*.77;
+  const crisp=lightInk(image,false,true);
+  const canvas=$el('canvas');canvas.width=128;canvas.height=88;
+  const ctx=canvas.getContext('2d',{alpha:false});
+  const recognize=async(x,y,width,height,source=crisp)=>{
+    ctx.fillStyle='white';ctx.fillRect(0,0,128,88);
+    const scale=Math.min(96/width,59/height);
+    ctx.drawImage(source,x-width/2,y-height/2,width,height,(128-width*scale)/2,(88-height*scale)/2,width*scale,height*scale);
+    const {data:r}=await worker.recognize(canvas,{}, {text:true,tsv:true});
+    return r.text.trim();
+  };
+  await worker.setParameters({tessedit_pageseg_mode:T.PSM.SINGLE_LINE,tessedit_char_whitelist:'0123456789X'});
+  const {mode,...hole19Checks}=printed,holes=[],net=[];
+  for(const [row,y] of [top,second].entries()){
+    let labels=0;
+    for(let i=0;i<9;i++){
+      const no=row*9+i+1;
+      const label=await recognize(origin+step*i,y+pitch*.25,step*.42,pitch*.188);
+      if(label===String(no))labels++;
+    }
+    if(labels<7)return null;
+    for(let i=0;i<9;i++){
+      const x=origin+step*i,center=y+pitch*.645;
+      let raw=await recognize(x,center,step*.32,pitch*.215);
+      if(!/^(?:[1-9]\d?|X)$/.test(raw))raw=await recognize(x,center,step*.34,pitch*.215,mask);
+      holes.push({...C.newHole(row*9+i+1),strokes:raw==='X'?'X':C.num(raw,1,99,true)});
+    }
+    const subtotal=await recognize(divider+step*.50,y+pitch*.50,step*.58,pitch*.30);
+    const n=C.num(subtotal,9,891,true);
+    if(n!=null)hole19Checks[row?'back':'front']=n;
+    const points=await recognize(divider+step*.96,y+pitch*.325,step*.44,pitch*.20);
+    net.push(C.num(points,0,99,true));
+  }
+  if(hole19Checks.total==null&&hole19.gross!=null)hole19Checks.total=hole19.gross;
+  if(net.every(n=>n!=null)&&hole19Checks.net==null&&hole19Checks.front!=null&&hole19Checks.back!=null){
+    // The small raised subtotals on Hole19's Stableford design are points.
+    if(mode)hole19Checks.net=net[0]+net[1];
+  }
+  return {holes,hole19Checks,hole19};
 }
 async function readImage(image,out,history=[]){
   const T=await loadTesseract();
@@ -167,8 +211,12 @@ async function readImage(image,out,history=[]){
             const guides=[primary,sparse,light].map(v=>C.hole19Guides(v.rows)).sort((a,b)=>b.length-a.length||
               b.reduce((n,g)=>n+g.rank,0)-a.reduce((n,g)=>n+g.rank,0))[0];
             const printed={...C.hole19Totals(light.text),...C.hole19Totals(sparse.text),...C.hole19Totals(primary.text)};
-            if(guides.length){
-              const hole19=decoded.draft.hole19||C.decode(primary.text,history).draft.hole19;
+            const hole19=[decoded.draft.hole19,...[primary,sparse,light].flatMap(v=>[C.decode(v.layout,history).draft.hole19,C.decode(v.text,history).draft.hole19])].filter(Boolean).sort((a,b)=>Number(b.gross!=null)-Number(a.gross!=null))[0];
+            if(hole19){
+              const mode=[primary,sparse,light].some(v=>/\b(?:stbford|stableford)\b/i.test(v.text));
+              grids.push(await readHole19Overview(worker,T,mask,hole19,{...printed,mode},image));
+            }
+            if(guides.length&&!grids.some(valid)){
               let focused=await readHole19Digits(worker,T,mask,guides,printed,hole19);
               grids.push(focused);
               if(!valid(focused))grids.push(await readHole19Digits(worker,T,lightInk(image,true),guides,printed,hole19));
@@ -192,6 +240,7 @@ function mergeHole19(decoded,grid){
   }
   const checks={...grid.hole19Checks};
   if(checks.total==null&&d.hole19?.gross!=null)checks.total=d.hole19.gross;
+  if(grid.hole19&&!d.hole19)Object.assign(d,{hole19:grid.hole19,club:grid.hole19.club,tee:grid.hole19.tee});
   if(!d.club&&grid.club)d.club=grid.club;
   if(!d.date&&grid.date)d.date=grid.date;
   return {draft:{...d,holes:[...holes.values()].sort((a,b)=>a.no-b.no),hole19Checks:checks},ambiguous:false};

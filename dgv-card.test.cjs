@@ -147,3 +147,19 @@ test('Equally plausible conflicting image passes are left blank and putts are no
  const onlyPar=block(1,[4,4,4,4,4,4,4,4,4],36).slice(0,2);
  A.equal(C.hole19Grid([...onlyPar,rowCells([[20,'Putts'],...Array.from({length:9},(_,i)=>[70+32*i,2])])],'HOLE19'),null);
 });
+
+test('Hole19 photo overview anchors two score strips using their shared divider',()=>{
+  for(const scale of [1,2]){
+    const w=600*scale,h=420*scale,px=new Uint8ClampedArray(w*h*4).fill(255);
+    const draw=(y,x0,x1)=>{for(let x=x0;x<x1;x++)px[(y*w+x)*4]=0;};
+    const left=29*scale,right=570*scale,top=121*scale,pitch=72*scale,divider=498*scale;
+    for(const y of [top,top+pitch]){
+      // Split a rule like a bright region of a real course photo.
+      draw(y,left,250*scale);draw(y,265*scale,right);
+      for(let j=y+Math.ceil(pitch*.18);j<y+pitch*.86;j++)draw(j,divider,divider+1);
+    }
+    A.deepEqual(C.hole19OverviewFrame(px,w,h),{left,right,top,second:top+pitch,pitch,divider});
+    for(let j=top+pitch+10;j<h;j++)px[(j*w+divider)*4]=255;
+    A.equal(C.hole19OverviewFrame(px,w,h),null);
+  }
+});

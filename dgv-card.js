@@ -149,6 +149,37 @@ function hole19Grid(rows,text='',hasBrand=false){
   const header=hole19Header(lines);
   return {holes:holes.sort((a,b)=>a.no-b.no),hole19Checks:checks,...(header?{hole19:header}:{})};
 }
+// Hole19's photo overview has no table labels. Find its two horizontal rules
+// and the repeated right-hand separator, then verify each strip by hole number.
+function hole19OverviewFrame(rgba,w,h){
+  if(w<120||h<100||rgba.length!==w*h*4)return null;
+  const ink=(x,y)=>rgba[(y*w+x)*4]<96;
+  const rules=[];
+  for(let y=2;y<h-2;y++){
+    let left=w,right=0,count=0;
+    for(let x=0;x<w;x++){
+      const i=(y*w+x)*4,d=w*8;
+      if(rgba[i]<185&&Math.min(rgba[i-d],rgba[i+d])-rgba[i]>53){left=Math.min(left,x);right=x+1;count++;}
+    }
+    if(count<w*.53||count<(right-left)*.88)continue;
+    const last=rules.at(-1);
+    if(!last||y-last.y>3)rules.push({left,right,y,count});
+    else if(count>last.count)rules[rules.length-1]={left,right,y,count};
+  }
+  const frames=[];
+  for(const a of rules)for(const b of rules){
+    const pitch=b.y-a.y,span=a.right-a.left;
+    if(pitch<span*.10||pitch>span*.17||Math.abs(a.left-b.left)>span*.04||Math.abs(a.right-b.right)>span*.04||b.y+pitch*.94>h)continue;
+    let best=null;
+    for(let x=Math.round(a.left+span*.81);x<a.left+span*.91;x++){
+      const count=y=>{let n=0;for(let j=Math.round(y+pitch*.20);j<y+pitch*.82;j++)if(ink(x,j))n++;return n;};
+      const support=Math.min(count(a.y),count(b.y));
+      if(support>=pitch*.51&&(!best||support>best.support))best={x,support};
+    }
+    if(best)frames.push({left:a.left,right:a.right,top:a.y,second:b.y,pitch,divider:best.x});
+  }
+  return frames.length===1?frames[0]:null;
+}
 function hole19Guides(rows){
   const result=[];
   for(const [i,row] of rows.entries()){
@@ -466,5 +497,5 @@ function achievements(d){
   }
   return totals;
 }
-return {decode,layoutText,hole19Grid,hole19Review,hole19Brand,pickHole19Grid,hole19Guides,hole19Totals,historyFor,candidate,plan,newHole,num,date,club,coursePlan,matchingCourses,courseSuggestions,applyTee,achievements};
+return {decode,layoutText,hole19Grid,hole19Review,hole19Brand,pickHole19Grid,hole19OverviewFrame,hole19Guides,hole19Totals,historyFor,candidate,plan,newHole,num,date,club,coursePlan,matchingCourses,courseSuggestions,applyTee,achievements};
 });
