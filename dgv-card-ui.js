@@ -21,7 +21,7 @@ function attachLaunch(){
   launcher.textContent=L('📷 Einzelne Golf.de-Scorekarte importieren','📷 Import a Golf.de scorecard');
   const place=document.getElementById('editClub')?.closest('label');
   if(place&&!courseLauncher.isConnected)place.before(courseLauncher);
-  courseLauncher.textContent=L('📷 Platz aus Scorekarte anlegen','📷 Add course from a scorecard');
+  courseLauncher.textContent=L('📷 Scorekarte für einen Golfplatz einlesen','📷 Read a scorecard for a course');
   const homeGrid=document.getElementById('homePlay')?.closest('.home-grid');
   if(homeGrid&&!generalLauncher.isConnected)homeGrid.append(generalLauncher);
   launcherTitle.textContent=L('Scorekarte importieren','Import a scorecard');
@@ -192,7 +192,7 @@ function open(initial=null,shareError=false,preferCourse=false,general=false){
   if(dialog.open)return;
   let picked=initial??shared,processing=false,draft=null,owner=null,checked=false,saveMode='round';
   dialog.replaceChildren();
-  const heading=$el('h2',preferCourse?L('Platz aus Scorekarte anlegen','Add course from a scorecard'):general?L('Scorekarte importieren','Import a scorecard'):L('Golf.de-Scorekarte importieren','Import a Golf.de scorecard'),{id:'dgvCardTitle'});
+  const heading=$el('h2',preferCourse?L('Scorekarte für einen Golfplatz einlesen','Read a scorecard for a course'):general?L('Scorekarte importieren','Import a scorecard'):L('Golf.de-Scorekarte importieren','Import a Golf.de scorecard'),{id:'dgvCardTitle'});
   const close=btn(L('Schließen','Close'));close.className='secondary';
   close.onclick=()=>{if(!processing)dialog.close();};
   dialog.oncancel=e=>{if(processing)e.preventDefault();};
@@ -256,7 +256,8 @@ function open(initial=null,shareError=false,preferCourse=false,general=false){
           await page.render({canvasContext:canvas.getContext('2d',{alpha:false}),viewport:view}).promise;
           if(!decoded.draft.holes.some(h=>h.strokes!=null)){
             const ocr=await readImage(canvas,out);quality=ocr.confidence;display=ocr.layout||ocr.text||display;
-            const fromImage=C.decode(display,ref);
+            const fromImage=C.decode(display,ref),plain=C.decode(ocr.text,ref);
+            if(!fromImage.draft.hole19&&plain.draft.hole19)Object.assign(fromImage.draft,{hole19:plain.draft.hole19,club:plain.draft.club,tee:plain.draft.tee});
             if(fromImage.draft.holes.length||!decoded.draft.holes.length)decoded=fromImage;
           }
         }finally{await task.destroy();}
@@ -265,6 +266,8 @@ function open(initial=null,shareError=false,preferCourse=false,general=false){
         const laid=C.decode(r.layout,ref),plain=C.decode(r.text,ref);
         // The coordinate-based parse is preferred. Do not fall back to rows that would shift after a gap.
         decoded=laid.draft.holes.length||laid.ambiguous?laid:plain;display=r.layout||r.text;
+        const header=laid.draft.hole19||plain.draft.hole19;
+        if(header&&!decoded.draft.hole19)Object.assign(decoded.draft,{hole19:header,club:header.club,tee:header.tee});
       }
       if(data.profile?.id!==expected)throw Error('profile');
       renderOriginal(canvas,display);
@@ -287,7 +290,8 @@ function open(initial=null,shareError=false,preferCourse=false,general=false){
     }
     if(!draft)start(C.decode('').draft,data.profile?.id);
   };
-  function matchFields(target){
+  function matchFields(){
+    if(draft.hole19)return false; // A round overview is not a source for historical ratings or scores.
     const fields=C.candidate(draft,C.historyFor(data,owner));if(!fields||!Object.keys(fields).length)return false;
     for(const [k,v] of Object.entries(fields)){
       // Numeric plus-Handicap from an archive is stored as negative; show it as entered.
@@ -307,6 +311,24 @@ function open(initial=null,shareError=false,preferCourse=false,general=false){
     };
     reshape(layout);
     const filled=matchFields();
+    const sources=[...(data.courses||[]).filter(c=>!c.personalHidden).map(c=>({c})),
+      ...(typeof ownRounds==='function'?ownRounds():[]).filter(r=>r.c?.tee&&!r.c.personalHidden).map(r=>({c:r.c,archived:true}))];
+    const records=sources.map(({c})=>({c}));
+    const roster=golfPlayedRoster(records.map(r=>({r,skipRound:true})),[]);
+    const localGroups=new Map();
+    for(const [i,{c,archived}] of sources.entries()){
+      if(!c?.name)continue;
+      const place=roster.courseByRound.get(records[i]);
+      const key=place?.key??JSON.stringify([placeKey(c.name),countryKey(c.country)]);
+      if(!localGroups.has(key))localGroups.set(key,{key,name:place?.name||c.name,country:place?.country||c.country,
+        city:place?.location||c.location||c.city,aliases:[...(place?.managementNames||[]),c.name],tees:new Map()});
+      const g=localGroups.get(key);
+      if(!c.tee)continue;
+      const signature=JSON.stringify([teeKey(c.tee),category(c.tee),c.cr,c.slope,c.pars,c.idx]);
+      if(!g.tees.has(signature))g.tees.set(signature,{c,archived});
+    }
+    const choices=[...localGroups.values()].sort((a,b)=>a.name.localeCompare(b.name,L('de','en')));
+    let chosenClub='',chosenTee='',appliedClub='',appliedTee='',confirmation='';
     const draw=(matched=filled,keepLocal=false)=>{
       editor.replaceChildren();
       editor.append($el('h3',L('Vorschau und Korrektur','Review and edit')));
@@ -319,7 +341,7 @@ function open(initial=null,shareError=false,preferCourse=false,general=false){
           e=$el('select');
           for(const [x,txt] of [['',L('Nicht festgelegt','Not specified')],['tournament',L('Turnier','Tournament')],['rpr','RPR'],['casual',L('Privat / nicht vorgabewirksam','Casual / non-qualifying')]])e.append($el('option',txt,{value:x}));
         }else e=$el('input','',{type:kind==='date'?'date':'text',inputmode:['decimal','numeric'].includes(kind)?kind:'text',maxlength:'160'});
-        e.dataset.field=k;e.value=v;wrap.append(e);e.oninput=()=>{draft[k]=e.value.trim();if(['club','country','architect'].includes(k))delete draft.placeQid;refresh(true);};return wrap;
+        e.dataset.field=k;e.value=v;wrap.append(e);e.oninput=()=>{draft[k]=e.value.trim();if(['club','country','architect'].includes(k))delete draft.placeQid;if(k==='club'||k==='country'){chosenClub='';chosenTee='';}refresh(true);};return wrap;
       }
       for(const [key,l,kind] of fieldSpec())head.append(input(l,key,kind));
       const layoutLabel=$el('label',L('Gespielte Bahnen','Holes played'));
@@ -338,42 +360,86 @@ function open(initial=null,shareError=false,preferCourse=false,general=false){
         checked=false;
         if(matchFields())draw(true);else status(out,'Keine eindeutig zuordenbaren fehlenden Kopfdaten gefunden.','No unambiguous match for missing details was found.');
       };
-      const localBox=$el('details'),localHeader=$el('summary',L('Vorhandenen Platz oder Abschlag nutzen','Use a saved course or tee'));
-      const localSelect=$el('select','',{'aria-label':L('Gespeicherten Abschlag auswählen','Choose a saved tee')});
-      const applyLocal=btn(L('Fehlende Werte vom Abschlag ergänzen','Fill missing values from tee'));
+      const localBox=$el('section','',{class:'dgv-course-lookup','aria-labelledby':'dgv-local-course-title'});
+      const localHeader=$el('h4',L('Golfplatzsuche im eigenen Bestand','Find a course in your collection'),{id:'dgv-local-course-title'});
+      const clubSelect=$el('select','',{id:'dgvLocalClub'});
+      const clubLabel=$el('label',L('Vorhandener Golfclub','Saved golf club'),{for:'dgvLocalClub'});clubLabel.append(clubSelect);
+      const localSelect=$el('select','',{id:'dgvLocalTee'});
+      const teeLabel=$el('label',L('Gespielter Abschlag / Farbe','Played tee / colour'),{for:'dgvLocalTee'});teeLabel.append(localSelect);
+      const applyLocal=btn(L('Club und Abschlag übernehmen','Use club and tee'));applyLocal.id='dgvApplyLocalTee';
       const look=btn(L('Land und Architekt nachschlagen','Look up country and architect'));
       const lookupStatus=$el('p','',{role:'status',class:'dgv-meta-status'});
+      const hint=$el('p','',{class:'dgv-local-hint'});
       const cite=$el('p');
-      applyLocal.className=look.className='secondary';
-      localBox.append(localHeader,localSelect,applyLocal,look,lookupStatus,cite,
+      look.className='secondary';
+      const meta=$el('details');meta.open=keepLocal;meta.append($el('summary',L('Weitere Platzangaben','More course details')),look,lookupStatus,cite,
         $el('small',L('Zuerst wird lokal gesucht. Falls nötig, geht nur der öffentliche Golfplatzname an Wikidata, nie dein Foto oder Ergebnis.','Searches locally first. If needed, only the public course name goes to Wikidata, never your photo or result.')));
-      editor.append(localBox);
-      let selectedTee='';
-      const local=()=>{
-        const found=C.matchingCourses(draft,data.courses||[],placeKey);
-        const country=countryKey(draft.country),tee=draft.tee;
-        return found.filter(c=>(!country||!countryKey(c.country)||countryKey(c.country)===country)&&(!tee||sameTee(c.tee,tee)));
-      };
-      const paintLocal=()=>{
-        const old=selectedTee,courses=local();
-        localSelect.replaceChildren($el('option',L('Passenden gespeicherten Abschlag wählen','Choose a matching saved tee'),{value:''}));
-        for(const c of courses)localSelect.append($el('option',c.name+' · '+c.tee+(c.country?' · '+c.country:'')+' · CR '+c.cr+' / Slope '+c.slope,{value:String(data.courses.indexOf(c))}));
-        localSelect.value=Array.from(localSelect.options).some(o=>o.value===old)?old:'';
-        applyLocal.disabled=!localSelect.value;
-        cite.replaceChildren();
-        if(draft.placeQid){
-          cite.append($el('a',L('Vorschlag aus Wikidata prüfen','Verify suggestion on Wikidata'),{href:'https://www.wikidata.org/wiki/'+draft.placeQid,target:'_blank',rel:'noopener noreferrer'}));
+      const identityFields=$el('div','',{class:'dgv-inputs'});
+      identityFields.append(clubLabel,teeLabel);
+      const localState=$el('p',confirmation,{role:'status',class:'dgv-local-status'});
+      localBox.append(localHeader,hint,identityFields,applyLocal,localState,meta);
+      editor.insertBefore(localBox,head);
+      const setOptions=(select,placeholder,options,value)=>{
+        const sig=JSON.stringify([placeholder,options]);
+        if(select.dataset.options!==sig){
+          select.dataset.options=sig;
+          select.replaceChildren($el('option',placeholder,{value:''}));
+          for(const [id,text] of options)select.append($el('option',text,{value:id}));
         }
+        select.value=value;
       };
-      localSelect.onchange=()=>{selectedTee=localSelect.value;applyLocal.disabled=!selectedTee;};
+      let clubs=[],savedTees=[];
+      const paintLocal=()=>{
+        clubs=C.courseSuggestions(draft.club,choices,placeKey).filter(c=>!draft.country||!c.country||countryKey(c.country)===countryKey(draft.country));
+        if(!clubs.some(c=>c.key===chosenClub))chosenClub='';
+        const group=clubs.find(c=>c.key===chosenClub)|| (draft.club&&clubs.length===1?clubs[0]:null);
+        setOptions(clubSelect,L('Golfclub wählen','Choose a golf club'),clubs.map(c=>[c.key,[c.name,c.city,c.country].filter(Boolean).join(' · ')]),group?.key||'');
+        savedTees=group?[...group.tees].sort(([,a],[,b])=>Number(!draft.tee||!sameTee(a.c.tee,draft.tee))-Number(!draft.tee||!sameTee(b.c.tee,draft.tee))||a.c.tee.localeCompare(b.c.tee,L('de','en'))):[];
+        if(!savedTees.some(([id])=>id===chosenTee))chosenTee='';
+        setOptions(localSelect,L('Abschlag bestätigen','Confirm tee'),savedTees.map(([id,{c,archived}])=>[id,
+          [draft.tee&&sameTee(c.tee,draft.tee)?'★ '+c.tee:c.tee,c.cr!=null?'CR '+c.cr:'',c.slope!=null?'Slope '+c.slope:'',archived?L('Archiv','Archive'):''].filter(Boolean).join(' · ')
+        ]),chosenTee);
+        localSelect.disabled=!savedTees.length;
+        applyLocal.disabled=!group||Boolean(savedTees.length&&!chosenTee);
+        applyLocal.textContent=savedTees.length?L('Club und Abschlag übernehmen','Use club and tee'):L('Golfclub übernehmen','Use golf club');
+        const recognized=draft.hole19?.tee;
+        hint.textContent=(recognized?L('Auf dem Bild: '+recognized+'. ','On the image: '+recognized+'. '):'')+
+          (!clubs.length?L('Kein lokaler Treffer. Du kannst den Platznamen unten ändern oder manuell fortfahren.','No local match. Change the course name below or continue manually.'):
+           L('Wähle den gespielten Abschlag. ★ markiert passende Namen oder Farben.','Choose the tee you played. ★ marks matching names or colours.'));
+        cite.replaceChildren();
+        if(draft.placeQid)cite.append($el('a',L('Vorschlag aus Wikidata prüfen','Verify suggestion on Wikidata'),{href:'https://www.wikidata.org/wiki/'+draft.placeQid,target:'_blank',rel:'noopener noreferrer'}));
+      };
+      clubSelect.onchange=()=>{chosenClub=clubSelect.value;chosenTee='';confirmation=localState.textContent='';refresh(true);};
+      localSelect.onchange=()=>{chosenTee=localSelect.value;confirmation=localState.textContent='';refresh(true);};
       applyLocal.onclick=()=>{
-        if(!selectedTee)return;
-        const c=data.courses[Number(selectedTee)];if(!local().includes(c))return;
-        const conflicts=draft.holes.some(h=>h.par&&c.pars?.[h.no-1]!=null&&Number(h.par)!==Number(c.pars[h.no-1])||
-          h.si&&c.idx?.[h.no-1]!=null&&Number(h.si)!==Number(c.idx[h.no-1]))||
-          [['cr',c.cr],['slope',c.slope]].some(([k,v])=>draft[k]&&v!=null&&Number(String(draft[k]).replace(',','.'))!==Number(v));
-        if(conflicts){status(lookupStatus,'Dieser Abschlag weicht von der Karte ab. Nichts ergänzt.','This tee differs from the card. Nothing was filled in.');return;}
-        draft=C.applyTee(draft,c);checked=false;draw(matched,true);
+        const group=clubs.find(c=>c.key===clubSelect.value);
+        const selected=savedTees.find(([id])=>id===chosenTee)?.[1];
+        if(!group||(!selected&&savedTees.length))return;
+        let next={...draft,club:group.name};
+        if(!next.country&&group.country)next.country=group.country;
+        if(!next.city&&group.city)next.city=group.city;
+        if(selected){
+          const c=selected.c;
+          const ratedHoles=Number(c.holeCount)||(c.pars?.length===9?9:18);
+          const canRate=draft.holes.length===ratedHoles&&(!draft.hole19||draft.hole19.count===ratedHoles)&&
+            (ratedHoles!==9||draft.holes[0]?.no===1);
+          const sourcePar=draft.hole19?.par;
+          const parMismatch=sourcePar&&draft.hole19.count===ratedHoles&&c.pars?.length===ratedHoles&&c.pars.every(p=>Number.isInteger(p)&&p>=3&&p<=6)&&c.pars.reduce((sum,p)=>sum+p,0)!==sourcePar;
+          const conflicts=parMismatch||draft.holes.some(h=>h.par&&c.pars?.[h.no-1]!=null&&Number(h.par)!==Number(c.pars[h.no-1])||
+            h.si&&c.idx?.[h.no-1]!=null&&Number(h.si)!==Number(c.idx[h.no-1]))||
+            (canRate&&[['cr',c.cr],['slope',c.slope]].some(([k,v])=>draft[k]&&v!=null&&Number(String(draft[k]).replace(',','.'))!==Number(v)));
+          if(conflicts){status(localState,'Dieser Abschlag weicht bei Par, SI, CR oder Slope von der Vorschau ab. Nichts ergänzt.','This tee conflicts with the preview’s par, SI, CR or slope. Nothing was filled in.');return;}
+          if(draft.hole19?.tee&&!sameTee(c.tee,draft.hole19.tee)&&!confirm(L('Auf dem Bild steht '+draft.hole19.tee+'. Trotzdem '+c.tee+' übernehmen?','The image shows '+draft.hole19.tee+'. Use '+c.tee+' anyway?')))return;
+          if(appliedClub&&(appliedClub!==group.key||appliedTee!==chosenTee)){
+            status(localState,'Es wurden bereits Platzdaten übernommen. Lies die Karte neu ein, wenn du einen anderen gespeicherten Abschlag übernehmen möchtest.','Course data has already been filled in. Read the card again to use a different saved tee.');return;
+          }
+          next=C.applyTee({...next,tee:c.tee},canRate?c:{...c,cr:null,slope:null});
+          confirmation=canRate?L('Club und Abschlag übernommen. Fehlende Platzdaten wurden ergänzt.','Club and tee applied. Missing course details were filled.'):
+            L('Club und Abschlag übernommen. CR und Slope passen nicht zur gewählten Lochzahl und wurden nicht ergänzt.','Club and tee applied. CR and slope do not match the hole count and were not filled.');
+          appliedClub=group.key;appliedTee=chosenTee;
+        }else confirmation=L('Golfclub übernommen. Abschlagsdaten bitte manuell ergänzen.','Club applied. Enter the tee details manually.');
+        delete next.placeQid;
+        draft=next;checked=false;draw(matched);
       };
       look.onclick=async()=>{
         if(!draft.club){status(lookupStatus,'Bitte erst den öffentlichen Platznamen eingeben.','Enter the public course name first.');return;}
@@ -409,7 +475,6 @@ function open(initial=null,shareError=false,preferCourse=false,general=false){
           if(start===draft&&key===placeKey(draft.club)&&editor.contains(look)){checked=false;draw(matched,true);editor.querySelector('.dgv-meta-status').textContent=L('Online-Suche nicht verfügbar. Du kannst die Angaben manuell ergänzen.','Online lookup is unavailable. You can enter the details manually.');}
         }finally{look.disabled=false;}
       };
-      localBox.open=keepLocal;
       editor.append(match,$el('p',L('SI = Bahn-Vorgabe 1–18. Vorgabeschläge = erhaltene Schläge. GBE ist keine tatsächliche Schlagzahl. Nur ein ausdrücklich erkanntes X steht für „aufgehoben“.','SI = hole stroke index (1–18). Handicap strokes are strokes received. Adjusted gross is not an actual stroke count. Only an explicit X denotes a pick-up.')));
       const table=$el('table','',{class:'dgv-hole-table'}),th=$el('thead'),hr=$el('tr');
       const cols=[['par','Par'],['si','SI'],['strokes',L('Schläge','Strokes')],['allowance',L('Vorg.-Schl.','Hcp strokes')],['adjusted','GBE']];

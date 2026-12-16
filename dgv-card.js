@@ -38,6 +38,31 @@ function fields(line){
   const values=s.slice(m[1].length).trim().split(/[\s|]+/).filter(Boolean);
   return label&&values.every(v=>/^[-+]?\d+$|^[Xx–—-]$/.test(v))?{label,values}:null;
 }
+function hole19Header(lines){
+  if(!lines.some(l=>/^hole\s*19(?:\s*[®™])?$/i.test(l)))return null;
+  const found=[];
+  for(let i=1;i<lines.length;i++){
+    const m=lines[i].match(/^(9|18)\s+(?:holes?|löcher|loecher|loch)\s+par\s*[:|]\s*(\d{2,3})\s+tee\s*[:|]\s*(.+)$/i);
+    if(!m)continue;
+    const count=Number(m[1]),par=num(m[2],count*3,count*6,true);
+    const preceding=lines[i-1],name=preceding.match(/^(.+?)\s*\((9|18)\)(?:\s+\d{1,3}[^\p{L}\d]*)?\s*$/u);
+    const tee=m[3].split(/\s+\d{3,5}(?:[.,]\d+)?(?:\s|$)/)[0].trim();
+    if(!name||Number(name[2])!==count||par==null||!/[\p{L}]{2}/u.test(tee))continue;
+    found.push({club:name[1].trim(),tee,count,par});
+  }
+  return new Set(found.map(v=>JSON.stringify(v))).size===1?found[0]:null;
+}
+function courseSuggestions(name,courses,key=club){
+  const q=key(name),tokens=v=>club(v).split(' ').filter(x=>x&&!['golf','golfclub','club','golfplatz','golfpark','course'].includes(x));
+  const terms=tokens(name),exact=courses.filter(c=>[c.name,...(c.aliases||[])].some(n=>key(n)===q));
+  if(!q)return courses.slice();
+  if(exact.length)return exact;
+  if(!terms.length)return [];
+  return courses.filter(c=>[c.name,...(c.aliases||[])].some(n=>{
+    const words=tokens(n);
+    return terms.every(term=>words.some(word=>word===term||(term.length>=4&&word.startsWith(term))));
+  }));
+}
 function decode(text,history=[]){
   const lines=String(text??'').slice(0,150000).split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
   const res={club:'',event:'',date:'',tee:'',country:'',city:'',architect:'',hcp:'',cr:'',slope:'',ph:'',gbe:'',roundType:'',holes:[]};
@@ -49,7 +74,10 @@ function decode(text,history=[]){
   res.event=tag(/^(?:Turnier(?:name)?|Wettspiel|Veranstaltung|Tournament|Event)\s*[:|]\s*(.+)$/i);
   res.date=date(tag(/^(?:Datum|Spieldatum|Date|Gespielt am)\s*[:|]?\s*((?:\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d\d-\d\d))$/i))
     ||date(tag(/^(\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d\d-\d\d)$/));
+  const summary=hole19Header(lines);
+  if(summary){res.club=summary.club;res.hole19=summary;}
   res.tee=tag(/^(?:Abschlag|Tee(?:s)?)\s*[:|]\s*(.+)$/i);
+  if(summary)res.tee=summary.tee;
   res.country=tag(/^(?:Land|Country)\s*[:|]\s*(.+)$/i);
   res.city=tag(/^(?:Ort|Location|City)\s*[:|]\s*(.+)$/i);
   res.architect=tag(/^(?:Architekt(?:en)?|Golfplatzarchitekt|Course Architect|Architect(?:s)?)\s*[:|]\s*(.+)$/i);
@@ -280,5 +308,5 @@ function achievements(d){
   }
   return totals;
 }
-return {decode,layoutText,historyFor,candidate,plan,newHole,num,date,club,coursePlan,matchingCourses,applyTee,achievements};
+return {decode,layoutText,historyFor,candidate,plan,newHole,num,date,club,coursePlan,matchingCourses,courseSuggestions,applyTee,achievements};
 });

@@ -32,3 +32,17 @@
 #home .dgv-home-import b{display:block;font-size:1.06rem;line-height:1.17;color:#0a3446}
 #home .dgv-home-import small{display:block;margin:4px 0 0;font-size:.77rem;line-height:1.2;color:#275363}
 #home .dgv-home-import .dgv-home-arrow{flex:0 0 auto;color:#0a5961;font-size:1.45rem;line-height:1;width:auto}
+
+.dgv-course-lookup {
+  margin: 0 0 12px;
+  padding: 10px;
+  border: 1px solid #c8dfe3;
+  border-radius: 11px;
+  background: #edf6f6;
+}
+.dgv-course-lookup h4 { margin: 0; }
+.dgv-course-lookup .dgv-local-hint { margin: 5px 0 8px; font-size: .85rem; }
+.dgv-course-lookup .dgv-local-status:empty { display: none; }
+.dgv-course-lookup .dgv-local-status { margin: 4px 0 8px; font-size: .86rem; }
+#dgvCardDialog .dgv-course-lookup select { min-height: 44px; padding-inline: 6px; }
+#dgvCardDialog .dgv-course-lookup details { margin-top: 6px; }

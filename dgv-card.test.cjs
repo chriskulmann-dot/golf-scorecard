@@ -88,3 +88,28 @@ test('blank vertical club card extracts par and SI without a score column',()=>{
   A.equal(d.country,'Deutschland');A.equal(d.architect,'Jane Golf');
   A.deepEqual(d.holes.map(h=>[h.par,h.si,h.strokes]),[[4,2,null],[3,1,null]]);
 });
+
+const hole19Overview=[
+ '22:17 6 4 €','< Rundenüberblick :','HOLE19','19.09.2026',
+ 'Golfclub Markkleeberg (18)  97”','18 HOLES PAR: 68 TEE: YELLOW 5044  M  z','STBFORD "Aa'
+].join('\n');
+test('Hole19 overview separates club, tee and listed course par; never treats total strokes as hole scores',()=>{
+ const {draft}=C.decode(hole19Overview,[{club:'Golfclub Markkleeberg',date:'2026-09-19',tee:'Weiß'}]);
+ A.equal(draft.club,'Golfclub Markkleeberg');A.equal(draft.date,'2026-09-19');A.equal(draft.tee,'YELLOW');
+ A.equal(draft.hole19.par,68);A.equal(draft.gbe,'');A.deepEqual(draft.holes,[]);
+});
+test('Hole19 metadata does not replace real hole scores or arbitrate conflicting headings',()=>{
+ const suffix=['Loch 1 2 3 4 5 6 7 8 9','Par 4 3 4 4 5 4 3 4 4','Score 4 3 4 4 5 8 X – 4'].join('\n');
+ const found=C.decode(hole19Overview+'\n'+suffix).draft;
+ A.equal(found.holes.find(h=>h.no===6).strokes,8);A.equal(found.holes.find(h=>h.no===8).strokes,null);
+ A.equal(C.decode(hole19Overview+'\nAnderer Golfclub (18) 90\n18 HOLES PAR: 72 TEE: WHITE 6000 M').draft.hole19,undefined);
+});
+test('Local club suggestions resolve short OCR names and aliases without forcing one homonym',()=>{
+ const a={name:'Golfclub Markkleeberg e.V.',country:'DE'};
+ const b={name:'Markkleeberg Golf and Country Club',country:'US'};
+ const c={name:'GolfPark Leipzig',aliases:['Leipzig Championship']};
+ A.deepEqual(C.courseSuggestions('Markkleeberg',[a,b,c]),[a,b]);
+ A.deepEqual(C.courseSuggestions('Golfclub Markkleeberg',[a,b,c]),[a]);
+ A.deepEqual(C.courseSuggestions('Leipzig Championship',[a,b,c]),[c]);
+ A.deepEqual(C.courseSuggestions('Guavaberry',[a,b,c]),[]);
+});
