@@ -1,0 +1,617 @@
+[
+  {
+    "country": "KN",
+    "names": [
+      "Royal St. Kitts Golf Club",
+      "Royal St. Kitts"
+    ],
+    "point": [
+      17.2924014,
+      -62.6882796
+    ],
+    "source": "https://www.openstreetmap.org/relation/10155846",
+    "precision": "facility"
+  },
+  {
+    "country": "SX",
+    "names": [
+      "Mullet Bay Golf Course",
+      "Mullet Bay – Sint Maarten"
+    ],
+    "point": [
+      18.051429,
+      -63.1190857
+    ],
+    "source": "https://www.openstreetmap.org/way/967996614",
+    "precision": "facility"
+  },
+  {
+    "country": "AW",
+    "names": [
+      "Tierra del Sol Golf Course",
+      "Tierra del Sol"
+    ],
+    "point": [
+      12.6026522,
+      -70.0394159
+    ],
+    "source": "https://www.openstreetmap.org/relation/14139348",
+    "precision": "facility"
+  },
+  {
+    "country": "ES",
+    "names": [
+      "Lopesan Meloneras Golf"
+    ],
+    "point": [
+      27.7523246,
+      -15.6181864
+    ],
+    "source": "https://www.openstreetmap.org/relation/4523052",
+    "precision": "facility"
+  },
+  {
+    "country": "ES",
+    "names": [
+      "Lanzarote Golf Resort",
+      "Lanzarote Golf Club"
+    ],
+    "point": [
+      28.9328193,
+      -13.6540073
+    ],
+    "source": "https://www.openstreetmap.org/way/182934084",
+    "precision": "facility"
+  },
+  {
+    "country": "ES",
+    "names": [
+      "Golf de Son Gual",
+      "Son Gual"
+    ],
+    "point": [
+      39.5677045,
+      2.8038089
+    ],
+    "source": "https://www.openstreetmap.org/way/60140256",
+    "precision": "facility"
+  },
+  {
+    "country": "AG",
+    "names": [
+      "Cedar Valley Golf Club"
+    ],
+    "point": [
+      17.1462033,
+      -61.8242803
+    ],
+    "source": "https://www.openstreetmap.org/way/725994379",
+    "precision": "facility"
+  },
+  {
+    "country": "DE",
+    "names": [
+      "Golfclub Varus"
+    ],
+    "point": [
+      52.40491,
+      8.1591264
+    ],
+    "source": "https://www.openstreetmap.org/relation/14192332",
+    "precision": "facility"
+  },
+  {
+    "country": "DE",
+    "names": [
+      "Golfclub Markkleeberg am See e.V.",
+      "Golfclub Markkleeberg"
+    ],
+    "point": [
+      51.2724389,
+      12.3521163
+    ],
+    "source": "https://www.openstreetmap.org/way/607700373",
+    "precision": "facility"
+  },
+  {
+    "country": "DE",
+    "names": [
+      "Golfclub Osnabrück-Dütetal e.V.",
+      "Golf Club Osnabrück Dütetal"
+    ],
+    "point": [
+      52.302441,
+      7.9276121
+    ],
+    "source": "https://www.openstreetmap.org/relation/14099151",
+    "precision": "facility"
+  },
+  {
+    "country": "DE",
+    "names": [
+      "Golf in Hude",
+      "Golfclub Hude"
+    ],
+    "point": [
+      53.1033933,
+      8.4254944
+    ],
+    "source": "https://www.openstreetmap.org/relation/19213794",
+    "precision": "facility"
+  },
+  {
+    "country": "DE",
+    "names": [
+      "Golfclub am Meer"
+    ],
+    "point": [
+      53.2045129,
+      7.9864987
+    ],
+    "source": "https://www.openstreetmap.org/relation/18176601",
+    "precision": "facility"
+  },
+  {
+    "country": "DE",
+    "names": [
+      "Osnabrücker Golf Club"
+    ],
+    "point": [
+      52.2861328,
+      8.2011095
+    ],
+    "source": "https://www.openstreetmap.org/way/122098304",
+    "precision": "facility"
+  },
+  {
+    "country": "DE",
+    "names": [
+      "Golfanlage Felderbach",
+      "Golfclub Felderbach - Sprockhövel"
+    ],
+    "point": [
+      51.3153789,
+      7.2257846
+    ],
+    "source": "https://www.openstreetmap.org/relation/19284801",
+    "precision": "facility"
+  },
+  {
+    "country": "DE",
+    "names": [
+      "Golfanlage Gut Frielinghausen",
+      "Gut Frielinghausen"
+    ],
+    "point": [
+      51.314953,
+      7.237376
+    ],
+    "source": "https://www.openstreetmap.org/way/119442124",
+    "precision": "facility"
+  },
+  {
+    "country": "DE",
+    "names": [
+      "Golf & Country Club Leipzig"
+    ],
+    "point": [
+      51.374112,
+      12.6232657
+    ],
+    "source": "https://www.openstreetmap.org/way/201375415",
+    "precision": "facility"
+  },
+  {
+    "country": "GP",
+    "names": [
+      "Golf International de Saint-François",
+      "Golf International de Saint Francois"
+    ],
+    "point": [
+      16.2578402,
+      -61.2689748
+    ],
+    "source": "https://www.openstreetmap.org/relation/417590",
+    "precision": "facility"
+  },
+  {
+    "country": "DO",
+    "names": [
+      "Casa De Campo - Teeth of the Dog",
+      "Teeth of the dog"
+    ],
+    "point": [
+      18.4132772,
+      -68.9371607
+    ],
+    "source": "https://www.openstreetmap.org/relation/16868487",
+    "precision": "facility"
+  },
+  {
+    "country": "LC",
+    "names": [
+      "Sandals St. Lucia Golf & Country Club at Cap Estate",
+      "St. Lucia Golf Club"
+    ],
+    "point": [
+      14.0960431,
+      -60.9395797
+    ],
+    "source": "https://www.openstreetmap.org/way/116341288",
+    "precision": "facility"
+  },
+  {
+    "country": "LC",
+    "names": [
+      "Sandals La Toc Golf Club",
+      "Sandals Regency La Toc Golf Club"
+    ],
+    "point": [
+      14.0071713,
+      -61.0023648
+    ],
+    "source": "https://www.openstreetmap.org/way/276153796",
+    "precision": "facility"
+  },
+  {
+    "country": "PT",
+    "names": [
+      "Palheiro Golf",
+      "Golf Club Palheiro"
+    ],
+    "point": [
+      32.6534207,
+      -16.8654918
+    ],
+    "source": "https://www.openstreetmap.org/way/136516313",
+    "precision": "facility"
+  },
+  {
+    "country": "PT",
+    "names": [
+      "Clube de Golf Santo da Serra",
+      "Golf Club Santo de Serra"
+    ],
+    "point": [
+      32.7236411,
+      -16.7996514
+    ],
+    "source": "https://www.openstreetmap.org/way/26778626",
+    "precision": "facility"
+  },
+  {
+    "country": "GD",
+    "names": [
+      "Grenada Golf Club"
+    ],
+    "point": [
+      12.0284316,
+      -61.7467044
+    ],
+    "source": "https://www.openstreetmap.org/way/25591606",
+    "precision": "facility"
+  },
+  {
+    "country": "CW",
+    "names": [
+      "Old Quarry Curacao",
+      "Old Quarry"
+    ],
+    "point": [
+      12.063622,
+      -68.849925
+    ],
+    "source": "https://www.openstreetmap.org/node/1152070694",
+    "precision": "facility"
+  },
+  {
+    "country": "GB",
+    "names": [
+      "Northumberland Golf Club"
+    ],
+    "point": [
+      55.0319715,
+      -1.6174626
+    ],
+    "source": "https://www.openstreetmap.org/relation/3804206",
+    "precision": "facility"
+  },
+  {
+    "country": "GB",
+    "names": [
+      "Tain Golf Club"
+    ],
+    "point": [
+      57.814453,
+      -4.0314937
+    ],
+    "source": "https://www.openstreetmap.org/way/263222466",
+    "precision": "facility"
+  },
+  {
+    "country": "GB",
+    "names": [
+      "Gourock Golf Club"
+    ],
+    "point": [
+      55.9494137,
+      -4.8409933
+    ],
+    "source": "https://www.openstreetmap.org/way/35556208",
+    "precision": "facility"
+  },
+  {
+    "country": "GB",
+    "names": [
+      "Royal Belfast Golf Club"
+    ],
+    "point": [
+      54.6626995,
+      -5.7865641
+    ],
+    "source": "https://www.openstreetmap.org/way/38496739",
+    "precision": "facility"
+  },
+  {
+    "country": "GB",
+    "names": [
+      "Clandeboye Golf CLub",
+      "Clandyboye Golf Club"
+    ],
+    "point": [
+      54.6250064,
+      -5.6877657
+    ],
+    "source": "https://www.openstreetmap.org/way/43006556",
+    "precision": "facility"
+  },
+  {
+    "country": "GB",
+    "names": [
+      "Invergordon Golf Club"
+    ],
+    "point": [
+      57.695688,
+      -4.1878315
+    ],
+    "source": "https://www.openstreetmap.org/way/117871361",
+    "precision": "facility"
+  },
+  {
+    "country": "GB",
+    "names": [
+      "Holywood Golf Course",
+      "Holywood Golf Club"
+    ],
+    "point": [
+      54.6306607,
+      -5.8285215
+    ],
+    "source": "https://www.openstreetmap.org/way/38361386",
+    "precision": "facility"
+  },
+  {
+    "country": "GB",
+    "names": [
+      "Holyhead Golf Club"
+    ],
+    "point": [
+      53.2883728,
+      -4.6340338
+    ],
+    "source": "https://www.openstreetmap.org/relation/10677648",
+    "precision": "facility"
+  },
+  {
+    "country": "GB",
+    "names": [
+      "Stoneham Golf Club"
+    ],
+    "point": [
+      50.9528997,
+      -1.3932199
+    ],
+    "source": "https://www.openstreetmap.org/way/22820882",
+    "precision": "facility"
+  },
+  {
+    "country": "GB",
+    "names": [
+      "Orkney Golf Club"
+    ],
+    "point": [
+      58.9809138,
+      -2.9898568
+    ],
+    "source": "https://www.openstreetmap.org/way/179484479",
+    "precision": "facility"
+  },
+  {
+    "country": "GB",
+    "names": [
+      "Whitehead Golf Club"
+    ],
+    "point": [
+      54.7657254,
+      -5.7045405
+    ],
+    "source": "https://www.openstreetmap.org/relation/21995453",
+    "precision": "facility"
+  },
+  {
+    "country": "GB",
+    "names": [
+      "Dibden Golf Centre",
+      "Dibden Golf Club"
+    ],
+    "point": [
+      50.8716002,
+      -1.4326273
+    ],
+    "source": "https://www.openstreetmap.org/way/44598461",
+    "precision": "facility"
+  },
+  {
+    "country": "IE",
+    "names": [
+      "Portmarnock Links",
+      "Portmarnock Hotel & Golf Links"
+    ],
+    "point": [
+      53.423768,
+      -6.1291418
+    ],
+    "source": "https://www.openstreetmap.org/way/28278009",
+    "precision": "facility"
+  },
+  {
+    "country": "IE",
+    "names": [
+      "Fota Island Resort",
+      "Fota Island Golf Club"
+    ],
+    "point": [
+      51.9004818,
+      -8.2881874
+    ],
+    "source": "https://www.openstreetmap.org/way/635536175",
+    "precision": "facility"
+  },
+  {
+    "country": "IE",
+    "names": [
+      "Castleknock Golf and Country Club",
+      "Castleknock Golf Club"
+    ],
+    "point": [
+      53.3665094,
+      -6.3981086
+    ],
+    "source": "https://www.openstreetmap.org/way/50897169",
+    "precision": "facility"
+  },
+  {
+    "country": "CA",
+    "names": [
+      "The Links at Brunello"
+    ],
+    "point": [
+      44.6405926,
+      -63.7213725
+    ],
+    "source": "https://www.openstreetmap.org/relation/12793289",
+    "precision": "facility"
+  },
+  {
+    "country": "CA",
+    "names": [
+      "Lingan Golf Club"
+    ],
+    "point": [
+      46.1759276,
+      -60.0971785
+    ],
+    "source": "https://www.openstreetmap.org/way/106855438",
+    "precision": "facility"
+  },
+  {
+    "country": "US",
+    "names": [
+      "Granite Links Golf Club"
+    ],
+    "point": [
+      42.2386792,
+      -71.055887
+    ],
+    "source": "https://www.openstreetmap.org/relation/20313715",
+    "precision": "facility"
+  },
+  {
+    "country": "US",
+    "names": [
+      "Dunegrass Golf Club"
+    ],
+    "point": [
+      43.5252354,
+      -70.3971233
+    ],
+    "source": "https://www.openstreetmap.org/relation/13901896",
+    "precision": "facility"
+  },
+  {
+    "country": "US",
+    "names": [
+      "Duran Golf Club"
+    ],
+    "point": [
+      28.2378847,
+      -80.7402496
+    ],
+    "source": "https://www.openstreetmap.org/relation/1158610",
+    "precision": "facility"
+  },
+  {
+    "country": "US",
+    "names": [
+      "RiverTowne Country Club",
+      "Rivertowne Country Club"
+    ],
+    "point": [
+      32.885416,
+      -79.8276838
+    ],
+    "source": "https://www.openstreetmap.org/way/56013111",
+    "precision": "facility"
+  },
+  {
+    "country": "US",
+    "names": [
+      "Virginia Beach National Golf Club",
+      "Virgina Beach International Golf Club"
+    ],
+    "point": [
+      36.7590712,
+      -76.070382
+    ],
+    "source": "https://www.openstreetmap.org/way/679365139",
+    "precision": "facility"
+  },
+  {
+    "country": "MX",
+    "names": [
+      "Cozumel Country Club",
+      "Cozumel Golf & Country Club"
+    ],
+    "point": [
+      20.5516513,
+      -86.9225927
+    ],
+    "source": "https://www.openstreetmap.org/way/32541697",
+    "precision": "facility"
+  },
+  {
+    "country": "HN",
+    "names": [
+      "The Black Pearl Golf Course",
+      "The Black Pearl"
+    ],
+    "point": [
+      16.37248,
+      -86.4604551
+    ],
+    "source": "https://www.openstreetmap.org/way/255988639",
+    "precision": "facility"
+  },
+  {
+    "country": "BB",
+    "names": [
+      "Barbados Golf Club"
+    ],
+    "point": [
+      13.0744167,
+      -59.5305328
+    ],
+    "source": "https://www.openstreetmap.org/way/26542161",
+    "precision": "facility"
+  }
+]

@@ -1,0 +1,253 @@
+/* Offline world map; shared projection for boundaries, islands and real golf positions. */
+(function(root,factory){
+ const api=factory();
+ if(typeof module==='object'&&module.exports)module.exports=api;else root.GolfWorldMap=api;
+})(globalThis,function(){
+ 'use strict';
+ const W=1000,H=490,a=1.340264,b=-.081106,c=.000893,d=.003796,rad=Math.PI/180,m=Math.sqrt(3)/2;
+ // Equal Earth (Šavrič, Patterson & Jenny); mathematical formula, no external library.
+ function raw(lat,lon){
+  const t=Math.asin(m*Math.sin(lat*rad)),t2=t*t,t6=t2*t2*t2;
+  return [lon*rad*Math.cos(t)/(m*(a+3*b*t2+t6*(7*c+9*d*t2))),t*(a+b*t2+t6*(c+d*t2))];
+ }
+ const extent=raw(0,180)[0],scale=484/extent;
+ function project(lat,lon){const [x,y]=raw(lat,lon);return [W/2+x*scale,H/2-y*scale];}
+ function legacy(x,y){return project(90-y*179.999/500,x*360/1000-180);}
+ const fixed=n=>String(+n.toFixed(2));
+ const pair=(x,y)=>fixed(x)+','+fixed(y);
+ const shapes=new WeakMap();
+ function geometry(map){
+  if(!shapes.has(map))shapes.set(map,map.regions.map(r=>({...r,xy:legacy(r.x,r.y),
+   path:(r.path||'').replace(/(-?[0-9.]+),(-?[0-9.]+)/g,(_,x,y)=>pair(...legacy(+x,+y)))})));
+  return shapes.get(map);
+ }
+ const point=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&Math.abs(p[0])<=90&&Math.abs(p[1])<=180&&(p[0]!==0||p[1]!==0);
+ const num=v=>typeof v==='number'||typeof v==='string'&&v.trim()?Number(v):NaN;
+ function explicit(c){
+  // Only course metadata; never live position, country centroid or geocoded guess.
+  const direct=[num(c.latitude??c.lat??c.location?.lat??c.location?.latitude),num(c.longitude??c.lng??c.lon??c.location?.lng??c.location?.longitude)];
+  const geo=c.geometry?.type==='Point'&&Array.isArray(c.geometry.coordinates)?c.geometry.coordinates.slice(0,2).reverse():null;
+  return [c.coursePoint,direct,geo].find(point);
+ }
+ const landmark=r=>[r?.holes?.[1]?.line?.[0],r?.holes?.[1]?.tee,r?.holes?.[1]?.middle,r?.areas?.[0]?.[0]].find(point);
+ function locations(roster,publicPins,normalize,records={},countryOf=x=>x.countryCode||x.country){
+  const lookup=new Map();
+  for(const p of publicPins){
+   if(!point(p.point))continue;
+   for(const n of p.names){
+    const k=p.country+':'+normalize(n);
+    if(!lookup.has(k))lookup.set(k,[]);
+    lookup.get(k).push(p);
+   }
+  }
+  const pins=[];
+  for(const course of roster.allCourses.values()){
+   if(!course.country)continue;
+   if(point(course.mapPoint)){pins.push({course,point:course.mapPoint,precision:'manual'});continue;}
+   const local=[],provided=[];
+   for(const s of course.mapSources||[]){
+    if(countryOf(s)!==course.country)continue;
+    const found=explicit(s);
+    if(found)provided.push({point:found});
+    // Imported OSM packages require an explicit association with the played course.
+    const map=Object.hasOwn(records,s.osmKey||'')?records[s.osmKey]?.map:null;
+    if(map?.country===course.country&&landmark(map))local.push({point:landmark(map),source:map.source});
+   }
+   const known=new Set([...course.managementNames,course.name].flatMap(n=>lookup.get(course.country+':'+normalize(n))||[]));
+   // Ambiguous catalog identities (e.g. two layouts with the exact same name) do not get guessed.
+   const result=provided[0]||local[0]||(known.size===1?[...known][0]:null);
+   if(result)pins.push({course,...result});
+  }
+  return pins;
+ }
+ function locationContext(){
+  const S=globalThis.GolfbagTravelStats,M=globalThis.GolfTravelMaps;
+  const index=S.regionIndex(M.world.regions);
+  return {publicPins:globalThis.GolfWorldPublicPins||[],normalize:S.key,records:globalThis.GolfbagGPSStore?.records()||{},
+   countryOf:c=>S.resolveCountry(c.territory||c.countryCode||c.country,index)};
+ }
+ function coverageFor(roster){
+  const opt=locationContext(),pins=new Map(locations(roster,opt.publicPins,opt.normalize,opt.records,opt.countryOf).map(p=>[p.course.key,p]));
+  return [...roster.allCourses.values()].map(course=>{
+   const pin=pins.get(course.key);
+   return {course,pin,countryMissing:!course.country,pointMissing:!pin&&!point(course.mapPoint)&&
+    (!!course.country||![...(course.mapSources||[])].some(c=>explicit(c)))};
+  });
+ }
+ function groups(roster,normalize){
+  const out=new Map(roster.byRegion);
+  for(const c of roster.allCourses.values()){
+   if(!c.country){
+    const label=typeof c.rawCountry==='string'?c.rawCountry.trim():'';
+    const id='unknown:'+normalize(label);
+    if(!out.has(id))out.set(id,[]);
+    const history=[...c.entries,...c.visits,...(c.history||[])];
+    out.get(id).push(...(history.length?history:[{date:'',course:c,evidence:true}]));
+   }
+  }
+  return out;
+ }
+ function limit(v){return {...v,z:Math.max(1,Math.min(25,v.z)),x:Math.max(0,Math.min(W-W/v.z,v.x)),y:Math.max(0,Math.min(H-H/v.z,v.y))};}
+ function move(v,z,anchor,target=anchor){
+  z=Math.max(1,Math.min(25,z));
+  return limit({z,x:v.x+W*anchor.x/v.z-W*target.x/z,y:v.y+H*anchor.y/v.z-H*target.y/z});
+ }
+ const isoFlag=id=>/^[A-Z]{2}$/.test(id)?String.fromCodePoint(...[...id].map(s=>127397+s.charCodeAt(0))):'';
+ function mount(host,ctx){
+  const {roster,map,t,el,svg,button,onPick,onCourse,normalize,countryOf}=ctx;
+  const geo=geometry(map),byId=new Map(geo.map(r=>[r.id,r])),locale=t('de','en');
+  const scope=groups(roster,normalize);
+  const standalone=[...scope].filter(([k])=>k.startsWith('unknown:')).map(([id,entries])=>({id,label:entries[0].course.rawCountry||t('Land nicht zugeordnet','Country not assigned')}));
+  const pins=locations(roster,globalThis.GolfWorldPublicPins||[],normalize,ctx.records,countryOf);
+  const root=el('div',null,{class:'gw-world',id:'golfWorldMap'});
+  const head=el('header',null,{class:'gw-header'});
+  const copy=el('div');copy.append(el('small',t('MEINE GOLFWELT','MY GOLF WORLD')),el('h3',t('Meine Golf-Weltkarte','My Golf World Map')));
+  const n=roster.allCourses.size;
+  const played=geo.filter(r=>scope.has(r.id)).length;
+  head.append(copy,el('span',n+' '+(n===1?t('Golfplatz','course'):t('Golfplätze','courses')),{class:'gw-count'}));
+  const canvas=svg('svg',{viewBox:'0 0 '+W+' '+H,'aria-label':t('Interaktive Weltkarte','Interactive world map'),class:'gw-svg',tabindex:'0',role:'group'});
+  const viewport=el('div',null,{class:'gw-viewport'});viewport.append(canvas);
+  const sea=svg('g',{'aria-hidden':'true',class:'gw-graticule'});
+  // Shared projection for the graticule and country outlines.
+  for(const lat of [-60,-30,0,30,60]){
+   const line=Array.from({length:37},(_,i)=>project(lat,-180+i*10));
+   sea.append(svg('path',{d:'M'+line.map(x=>pair(...x)).join(' ')}));
+  }
+  for(const lon of [-150,-120,-90,-60,-30,0,30,60,90,120,150]){
+   const line=Array.from({length:19},(_,i)=>project(-90+i*10,lon));
+   sea.append(svg('path',{d:'M'+line.map(x=>pair(...x)).join(' ')}));
+  }
+  canvas.append(sea);
+  const view={x:0,y:0,z:1},symbols=[];
+  let gesture,blockClick=false,blockTimer;
+  const viewportPoint=e=>{
+   const rect=canvas.getBoundingClientRect();
+   return {x:(e.clientX-rect.left)/rect.width,y:(e.clientY-rect.top)/rect.height};
+  };
+  const pickRegion=id=>{
+   dropdown.value=id;
+   for(const n of canvas.querySelectorAll('[data-region]'))n.classList.toggle('gt-selected',n.dataset.region===id);
+   onPick(id,byId.get(id)||standalone.find(r=>r.id===id),scope.get(id)||[],pins.filter(p=>p.course.country===id));
+  };
+  function action(node,label,fn){
+   node.setAttribute('role','button');node.setAttribute('tabindex','-1');
+   node.setAttribute('aria-label',label);const title=svg('title');title.textContent=label;node.append(title);
+   node.addEventListener('click',e=>{if(!blockClick||e.detail===0)fn();});
+  }
+  for(const r of geo){
+   if(!r.path)continue;
+   const node=svg('path',{d:r.path,'fill-rule':'evenodd','data-region':r.id,class:'gt-region'+(scope.has(r.id)?' gt-played':'')});
+   action(node,r[locale],()=>pickRegion(r.id));canvas.append(node);
+  }
+  for(const r of [...geo].sort((a,b)=>Number(scope.has(a.id))-Number(scope.has(b.id)))){
+   if((!r.tiny&&r.path)||!r.xy.every(Number.isFinite))continue;
+   const node=svg('g',{'data-region':r.id,class:'gw-point gt-region gt-marker'+(scope.has(r.id)?' gt-played':'')});
+   // Tiny islands remain reachable with the country selector too.
+   node.append(svg('circle',{r:'7',class:'gw-hit'}),svg('circle',{r:'2.7',class:'gw-dot'}));
+   action(node,r[locale],()=>pickRegion(r.id));symbols.push([node,r.xy,1]);canvas.append(node);
+  }
+  for(const {course,point:p,precision} of pins){
+   const node=svg('g',{'data-gw-course':course.key,class:'gw-flag'});
+   node.append(svg('circle',{cx:0,cy:-3,r:12,class:'gw-hit'}),
+    svg('circle',{cx:0,cy:-4,r:8,class:'gw-pin-disc'}),
+    svg('path',{d:'M0 4V-9L6-6 0-3 M-3 4H3',class:'gw-pin-flag'}));
+   action(node,course.name,()=>{pickRegion(course.country);onCourse(course.key);});
+   if(precision==='facility')node.querySelector('title').textContent+=' · '+t('Platzlage','Course location');
+   if(precision==='manual')node.querySelector('title').textContent+=' · '+t('Manuell gesetzt','Manually set');
+   symbols.push([node,project(...p),1]);canvas.append(node);
+  }
+  const tool=el('div',null,{class:'gw-tools'});
+  const middle={x:.5,y:.5};
+  const minus=button('−',()=>set(move(view,view.z/1.55,middle)),{'aria-label':t('Verkleinern','Zoom out')});
+  const plus=button('+',()=>set(move(view,view.z*1.55,middle)),{'aria-label':t('Vergrößern','Zoom in')});
+  const reset=button(t('Weltansicht','World view'),()=>set({x:0,y:0,z:1}),{class:'gw-reset'});
+  const flags=button(t('⚑ Fahnen','⚑ Pins'),()=>{
+   const visible=canvas.classList.toggle('gw-hide-pins')===false;
+   flags.setAttribute('aria-pressed',String(visible));
+  },{class:'gw-reset gw-flags-toggle','aria-pressed':'true'});
+  tool.append(minus,plus,reset,flags);viewport.append(tool);
+  function set(v){
+   Object.assign(view,v);
+   canvas.classList.toggle('gw-overview',view.z<2.5);
+   canvas.setAttribute('viewBox',[view.x,view.y,W/view.z,H/view.z].join(' '));
+   const pixels=canvas.getBoundingClientRect().width||W;
+   // At narrow phone widths preserve readable flags and generous touch targets.
+   const s=Math.max(.75,Math.min(2.2,690/pixels))/view.z;
+   for(const [node,[x,y],extra] of symbols)node.setAttribute('transform','translate('+x+' '+y+') scale('+s*extra+')');
+   minus.disabled=view.z<=1;plus.disabled=view.z>=25;reset.disabled=view.z===1;
+  }
+  let pointers=new Map();
+  const two=()=>{const [a,b]=[...pointers.values()];return b?{p:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},d:Math.hypot((a.x-b.x)*W,(a.y-b.y)*H)}:{p:a,d:0};};
+  canvas.addEventListener('pointerdown',e=>{
+   if(e.button!==0||pointers.size>=2)return;
+   clearTimeout(blockTimer);if(!pointers.size)blockClick=false;
+   pointers.set(e.pointerId,viewportPoint(e));
+   gesture={...two(),v:{...view}};
+   if(pointers.size===2)blockClick=true;
+  });
+  canvas.addEventListener('pointermove',e=>{
+   if(!pointers.has(e.pointerId))return;
+   pointers.set(e.pointerId,viewportPoint(e));const g=two();
+   if(!blockClick&&Math.hypot((g.p.x-gesture.p.x)*W,(g.p.y-gesture.p.y)*H)<9)return;
+   if(!blockClick){blockClick=true;try{canvas.setPointerCapture(e.pointerId);}catch{}}
+   set(move(gesture.v,gesture.d>0?gesture.v.z*g.d/gesture.d:gesture.v.z,gesture.p,g.p));
+  });
+  const up=e=>{
+   if(!pointers.delete(e.pointerId))return;
+   if(pointers.size)gesture={...two(),v:{...view}};
+   else {gesture=null;blockTimer=setTimeout(()=>blockClick=false,350);}
+  };
+  for(const event of ['pointerup','pointercancel','lostpointercapture','pointerleave'])canvas.addEventListener(event,up);
+  canvas.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();set(move(view,view.z*Math.exp(-e.deltaY*.008),viewportPoint(e)));},{passive:false});
+  canvas.addEventListener('keydown',e=>{
+   const k=e.key;
+   if(k==='+'||k==='=')set(move(view,view.z*1.55,middle));
+   else if(k==='-')set(move(view,view.z/1.55,middle));
+   else if(k==='Home')set({x:0,y:0,z:1});
+   else if(k.startsWith('Arrow')){
+    const [dx,dy]=({ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]})[k]||[0,0];
+    set(limit({...view,x:view.x+dx*W/view.z/6,y:view.y+dy*H/view.z/6}));
+   }else return;
+   e.preventDefault();
+  });
+  const legend=el('div',null,{class:'gw-legend'});
+  legend.append(el('span',t('Bespielt','Played'),{class:'gw-legend-played'}),el('span',t('Noch nicht bespielt','Not yet played'),{class:'gw-legend-unplayed'}),el('span',t('⚑ Platz mit Koordinaten','⚑ Course with coordinates')));
+  const tip=el('p',t('Mit zwei Fingern zoomen, mit einem verschieben. Plätze ohne Koordinaten stehen in der Länderliste.','Pinch to zoom, drag to pan. Courses without coordinates are in the country list.'),{class:'gw-tip'});
+  const picker=el('div',null,{class:'gw-picker'}),dropdown=el('select',null,{id:'gtRegionSelect'});
+  dropdown.append(el('option',t('Land oder Gebiet auswählen …','Choose a country or territory …'),{value:''}));
+  const sources=[...geo.map(r=>({id:r.id,label:r[locale]})),...standalone];
+  for(const played of [true,false]){
+   const list=sources.filter(r=>scope.has(r.id)===played).sort((a,b)=>a.label.localeCompare(b.label,locale));
+   if(!list.length)continue;
+   const group=el('optgroup',null,{label:played?t('Bespielt','Played'):t('Noch nicht bespielt','Not yet played')});
+   for(const r of list)group.append(el('option',r.label,{value:r.id}));
+   dropdown.append(group);
+  }
+  dropdown.onchange=()=>{
+   pickRegion(dropdown.value);
+   const r=byId.get(dropdown.value);
+   if(r?.xy.every(Number.isFinite))set(limit({z:Math.max(2.5,view.z),x:r.xy[0]-W/Math.max(2.5,view.z)/2,y:r.xy[1]-H/Math.max(2.5,view.z)/2}));
+  };
+  picker.append(el('label',t('Land oder Gebiet','Country or territory'),{for:'gtRegionSelect'}),dropdown);
+  if(ctx.onMissing){
+   const missing=button(t('Fehlende Kartenangaben','Missing map details'),e=>ctx.onMissing(e.currentTarget),{id:'gw-missing-entry',class:'secondary'});
+   picker.append(missing);
+  }
+  const credits=el('div',null,{class:'gw-credits'});
+  const ne=el('a','Natural Earth',{href:'./golf-travel-map-sources.html',target:'_blank',rel:'noopener'});
+  credits.append(ne);
+  if(pins.some(p=>p.source))credits.append(' · ',el('a','© OpenStreetMap contributors · ODbL',{href:'./golf-travel-map-sources.html#world-pins',target:'_blank',rel:'noopener'}));
+  const count=el('div',null,{class:'gt-atlas-count'});
+  count.append(el('strong',played+' / '+geo.length),el('span',t('Kartenregionen bespielt','Map regions played')),el('span',new Intl.NumberFormat(locale,{style:'percent',maximumFractionDigits:1}).format(played/Math.max(1,geo.length)),{class:'gt-atlas-percent'}));
+  const atlas=el('div',null,{class:'gt-atlas-card'});atlas.append(head,viewport,count,legend,tip);
+  root.append(atlas,picker,ctx.detail,credits);
+  host.replaceChildren(root);
+  pickRegion(standalone.some(r=>r.id===ctx.selected)||byId.has(ctx.selected)?ctx.selected:'');set(view);
+  if(typeof ResizeObserver==='function'){
+   const resize=new ResizeObserver(()=>{if(!canvas.isConnected){resize.disconnect();return;}set(view);});
+   resize.observe(canvas);
+  }
+  return {root,canvas};
+ }
+ return {project,geometry,point,explicit,locations,coverageFor,groups,move,limit,isoFlag,mount};
+});

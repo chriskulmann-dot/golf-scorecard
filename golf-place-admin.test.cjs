@@ -32,3 +32,21 @@ test('undo restores existing profiles and merging two groups keeps all members',
  assert.deepEqual(R.undo(merged).groups,second.groups);
  assert.equal(new Set(R.index(second).values()).size,2);
 });
+test('map coordinates are optional, validated, projected locally and reversible',()=>{
+ assert.equal(R.parsePoint('',''),null);
+ assert.equal(R.parsePoint('51.3',''),false);
+ assert.equal(R.parsePoint('91','24'),false);
+ assert.equal(R.parsePoint('0','0'),false);
+ assert.equal(R.parsePoint('12 34','45'),false);
+ assert.deepEqual(R.parsePoint('51,41048','12.4087866'),[51.41048,12.4087866]);
+ assert.deepEqual(R.parsePoint('−14.03','+16.4'),[-14.03,16.4]);
+ const archive=[round('Fixture',71,'2026-03-02')],before=structuredClone(archive),bundle=W.build(archive,'p');
+ const model=management=>S.analyze(bundle.rounds,maps,W,{management});
+ const old=model(null),keys=new Set(old.allCourses.keys());
+ const saved=R.revise(null,'pin',keys,{...meta,mapPoint:[51.41,12.40]});
+ assert.deepEqual(model(R.index(saved)).allCourses.get('managed:pin').mapPoint,[51.41,12.4]);
+ const removed=R.revise(saved,'pin',keys,{...meta,mapPoint:null});
+ assert.equal(model(R.index(removed)).allCourses.get('managed:pin').mapPoint,undefined);
+ assert.deepEqual(model(R.index(R.undo(removed))).allCourses.get('managed:pin').mapPoint,[51.41,12.4]);
+ assert.deepEqual(archive,before);
+});

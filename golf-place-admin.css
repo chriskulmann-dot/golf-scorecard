@@ -12,3 +12,13 @@
 .gpm-dialog .gpm-status:empty,.gpm-dialog .gpm-error:empty,.gpm-dialog .gpm-plan:empty{display:none}
 .gpm-dialog .gpm-error{color:#882e25}
 #gpm-entry{min-height:44px;width:100%;margin:2px 0 12px}
+.gpm-coordinate-fields{box-sizing:border-box;min-width:0;border:1px solid #c6dce0;border-radius:10px;margin:10px 0;padding:8px}
+.gpm-coordinate-fields legend{font-weight:750}
+.gpm-coordinate-fields p{margin:4px 0;color:#37586a;font-size:.86rem}
+.gpm-coordinates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.gpm-missing-count{font-weight:750;color:#075449}
+.gpm-missing-list{list-style:none;padding:0;margin:.4rem 0;display:grid;gap:7px}
+.gpm-missing-list li{min-width:0;border:1px solid #c6dce0;border-radius:10px;background:#fff;padding:8px;overflow-wrap:anywhere}
+.gpm-missing-list small{display:block;color:#37586a;margin-top:.25rem}
+.gpm-missing-list button{margin:.4rem 0 0}
+#gpm-missing-entry,#gw-missing-entry{width:100%;min-height:44px;margin:0 0 9px}

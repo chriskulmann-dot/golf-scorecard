@@ -163,3 +163,40 @@ test('country statistics keep four UK playing regions but combine aliases of Spa
  assert.equal(m.byRegion.get('GB').length,4);
  assert.ok(m.byRegion.has('GP')&&m.byRegion.has('MQ'));
 });
+test('passport continents expose the same courses counted by the map without changing stored rounds',()=>{
+ const played=make('Feather Links','Germany');
+ const m=analyze([played],{visits:[{kind:'visit',club:'Harbour Golf',country:'Martinique'}]});
+ assert.deepEqual([...m.continentSet].sort(),[...m.byContinent.keys()].sort());
+ assert.equal(m.byContinent.get('Europe')[0].source,played);
+ assert.equal(m.byContinent.get('North America')[0].course.name,'Harbour Golf');
+ assert.equal(m.entries.length,1);
+ assert.equal(m.visits.length,1);
+});
+test('region details show the actual contributing scorecards, tied bests and dated visits',()=>{
+ const c={key:'c',name:'Fixture'};
+ const first={course:c,date:'2019',evidence:true};
+ const visit={course:c,date:'2025-05',visit:true};
+ const a={course:c,date:'2026-01-02',n:18,gross:80,relative:8,net:40,sd:12.0,eagles:0,birdies:2,pars:4};
+ const b={course:c,date:'2026-03-17',n:9,gross:40,relative:4,net:19,sd:12.0,eagles:1,birdies:0,pars:3};
+ const rows=[first,visit,a,b];
+ assert.deepEqual(T.metricRows(rows,'visits'),[visit]);
+ assert.deepEqual(T.metricRows(rows,'rounds'),[a,b]);
+ assert.deepEqual(T.metricRows(rows,'bestSD'),[a,b]);
+ assert.deepEqual(T.metricRows(rows,'best9'),[b]);
+ assert.deepEqual(T.metricRows(rows,'net18'),[a]);
+ assert.deepEqual(T.metricRows(rows,'eagles'),[b]);
+ assert.deepEqual(T.metricRows(rows,'birdies'),[a]);
+ assert.deepEqual(T.metricRows(rows,'first'),[first]);
+ assert.deepEqual(T.metricRows(rows,'last'),[b]);
+ assert.deepEqual(T.metricRows([visit],'best9'),[]);
+});
+test('course flags follow the resolved territory, including flags within the UK and distinct French islands',()=>{
+ assert.equal(T.courseFlag({country:'MQ'},maps),'🇲🇶');
+ assert.equal(T.courseFlag({country:'GP'},maps),'🇬🇵');
+ assert.equal(T.courseFlag({country:'LC'},maps),'🇱🇨');
+ assert.equal(T.courseFlag({country:'GB',countryLabels:new Set(['Northern Ireland'])},maps),'🇬🇧');
+ const sc=T.courseFlag({country:'GB',countryLabels:new Set(['Schottland'])},maps);
+ assert.equal([...sc].length,7);
+ assert.equal(sc.codePointAt(0),0x1f3f4);
+ assert.equal(T.courseFlag({country:'NE-unknown'},maps),'');
+});

@@ -1,0 +1,82 @@
+#stats-world #golfWorldTile{grid-column:1/-1;display:flex;align-items:center;gap:.7rem;min-height:62px;background:#102f42;color:white}
+#golfWorldTile svg{width:25px;height:25px;flex:none;stroke:#9ee0bd;fill:none;stroke-width:1.7}
+.gt-dialog.gw-dialog{width:min(1000px,calc(100% - 12px))}
+.gw-world{border:1px solid #c9dde3;border-radius:15px;overflow:hidden;background:#f4fafb;color:#122e40}
+.gw-world .gw-header{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;border-radius:0;margin:0;padding:13px 15px;background:#102f42;color:#fff}
+.gw-header small{color:#afded2;letter-spacing:.1em;font-size:.68rem;font-weight:750}
+.gw-world .gw-header h3{margin:.2rem 0 0;color:white;font-size:clamp(1.1rem,3.3vw,1.7rem)}
+.gw-count{padding:.25rem .55rem;background:#1a4a53;border-radius:99px;color:#dbf4e6;font-size:.79rem;font-weight:700}
+.gw-viewport{position:relative;background:radial-gradient(ellipse at 45% 40%,#e8f4f3,#cfE5eb)}
+.gw-svg{display:block;width:100%;aspect-ratio:1000/490;height:auto;touch-action:none;user-select:none;cursor:grab}
+.gw-svg:active{cursor:grabbing}
+.gw-svg:focus-visible{outline:2px solid #007781;outline-offset:-2px}
+.gw-graticule{fill:none;stroke:#a8c8d0;stroke-width:.5;opacity:.72}
+.gw-graticule path{vector-effect:non-scaling-stroke}
+.gw-world .gt-region{fill:#d9e1e4;stroke:#748895;stroke-width:.65;stroke-linejoin:round}
+.gw-world .gt-played{fill:#258159;stroke:#145f45}
+.gw-world .gt-selected{stroke:#102e46;stroke-width:2}
+.gw-world .gw-point .gw-dot{vector-effect:non-scaling-stroke}
+.gw-hit{fill:transparent;stroke:none}
+.gw-flag{cursor:pointer}
+.gw-pin-disc{fill:#fff6df;stroke:#735428;stroke-width:1}
+.gw-pin-flag{fill:#d6742e;stroke:#5f421b;stroke-width:1.25;stroke-linejoin:round}
+.gw-flag:hover .gw-pin-disc{fill:#ffdb86}
+.gw-tools{display:flex;gap:4px;max-width:100%;justify-content:flex-end;padding:4px 8px 8px}
+.gt-dialog .gw-tools button{min-height:44px;width:44px;padding:4px;font-size:1.2rem;background:#134859;color:#fff}
+.gt-dialog .gw-tools .gw-reset{width:auto;padding:4px 10px;font-size:.83rem}
+.gw-legend{display:flex;gap:.3rem .8rem;flex-wrap:wrap;font-size:.77rem;padding:10px 10px 0}
+.gw-legend span::before{content:'';display:inline-block;width:.65rem;height:.65rem;vertical-align:baseline;border-radius:50%;margin-right:.3rem}
+.gw-legend-played::before{background:#258159}
+.gw-legend-unplayed::before{background:#d9e1e4;border:1px solid #748895;box-sizing:border-box}
+.gw-legend span:not(.gw-legend-played):not(.gw-legend-unplayed)::before{display:none}
+.gw-tip,.gw-credits{padding:0 10px;margin:.3rem 0 .7rem;font-size:.76rem;color:#415d68}
+.gw-picker{padding:0 10px}
+.gw-world .gw-detail{margin:0 9px 9px;border-radius:11px}
+.gw-country-heading{display:flex;align-items:center;gap:.55rem;overflow-wrap:anywhere}
+.gw-country-flag{font-size:1.5rem;flex:none}
+.gw-country-count{font-weight:750;color:#145f45;margin:.25rem 0 .65rem}
+.gw-course-links{list-style:none;padding:0}
+.gw-course-links li{padding:.5rem 0;border-bottom:1px solid #dce9ed}
+.gw-course-links li button{width:100%;text-align:left;padding:7px 10px;margin:0 0 5px}
+.gw-dialog .gt-bar h2{font-size:1.05rem}
+.gw-world .gw-point.gt-played .gw-dot{fill:#24865b;stroke:#0d4e36;stroke-width:1.25}
+.gw-world .gw-point.gt-played.gt-selected .gw-dot{stroke:#122d44;stroke-width:2}
+
+/* One calm, high-contrast atlas style for world, Europe and Germany. */
+.gt-atlas-card{--atlas-sea:#242c30;--atlas-land:#444d51;--atlas-played:#92d7c5;--atlas-border:#899398;background:var(--atlas-sea);color:#edf5f4;border:1px solid #344247;border-radius:20px;overflow:hidden;margin:0 0 12px;box-shadow:0 5px 12px #10243a15}
+.gw-world{background:transparent;border:0;border-radius:0;overflow:visible}
+.gw-world .gw-header,.gt-atlas-heading{background:transparent;box-shadow:none;border:0;padding:16px 14px 4px;color:#f0f6f5}
+.gt-atlas-heading small,.gw-header small{color:#abd8d2;letter-spacing:.12em;font-size:.68rem;font-weight:750}
+.gt-atlas-heading h3,.gw-world .gw-header h3{color:#f2f8f6;margin:4px 0 6px;font-size:1.18rem}
+.gw-count{color:#d9faf0;background:#36534f;border:1px solid #4b6864}
+.gw-viewport{background:var(--atlas-sea);padding:10px 0 0}
+.gw-svg{margin:0 auto}
+.gw-graticule{opacity:0;pointer-events:none}
+.gt-atlas-card .gt-region,.gw-world .gt-atlas-card .gt-region{fill:var(--atlas-land);stroke:var(--atlas-border);stroke-width:.43;stroke-linejoin:round}
+.gt-atlas-card .gt-region.gt-played,.gw-world .gt-atlas-card .gt-region.gt-played{fill:var(--atlas-played);stroke:#c2e7df}
+.gt-atlas-card .gt-region.gt-selected,.gw-world .gt-atlas-card .gt-region.gt-selected{stroke:#fff3cd;stroke-width:1.65}
+.gw-world .gt-atlas-card .gw-point.gt-played .gw-dot{fill:var(--atlas-played);stroke:#d4f7ec;stroke-width:.55}
+.gw-world .gt-atlas-card .gw-point.gt-selected .gw-dot{stroke:#fff3cd;stroke-width:1.4}
+.gw-overview .gw-flag :is(.gw-pin-disc,.gw-pin-flag,.gw-hit){transform:scale(.53)}
+.gw-hide-pins .gw-flag{display:none}
+.gw-pin-disc{fill:#e8f1df;stroke:#263e42;stroke-width:1.3}
+.gw-pin-flag{fill:#eeb66e;stroke:#314542}
+.gt-atlas-card .gw-legend{font-size:.76rem;color:#e5edeb;padding:4px 14px 9px}
+.gt-atlas-card .gw-legend-played::before{background:var(--atlas-played)}
+.gt-atlas-card .gw-legend-unplayed::before{background:var(--atlas-land);border-color:var(--atlas-border)}
+.gt-atlas-card .gw-tip{color:#c7d4d3;padding:0 14px;margin:0 0 13px}
+.gt-atlas-count{display:flex;align-items:baseline;flex-wrap:wrap;gap:5px 9px;padding:12px 14px 7px;border-top:1px solid #4a565b;color:#c9dbd8;font-size:.82rem}
+.gt-atlas-count strong{font-size:1.13rem;color:#a1e0d1;font-weight:800}
+.gt-atlas-percent{margin-inline-start:auto;color:#a1e0d1;font-weight:750}
+.gt-atlas-card .gt-map-pan{background:var(--atlas-sea);border:0;border-radius:0;margin:5px 8px;max-width:calc(100% - 16px)}
+.gt-local-atlas .gt-map{max-width:none}
+.gt-atlas-card .gt-tools,.gt-atlas-card .gw-tools{justify-content:flex-end;flex-wrap:wrap;margin:0;padding:6px 10px 12px;gap:5px}
+.gt-dialog .gt-atlas-card :is(.gt-tools,.gw-tools) button{background:#3b4a50;color:#f2f7f6;border:1px solid #5c6b70;border-radius:12px;min-height:44px}
+.gt-dialog .gt-atlas-card .gw-flags-toggle[aria-pressed=true]{background:#476760;color:#c6f8e7;border-color:#83b8ae}
+.gt-atlas-card :is(button,.gt-map-pan,.gw-svg):focus-visible{outline:2px solid #b8e9de;outline-offset:-2px}
+.gw-world .gw-picker{padding:0}
+.gw-world .gw-detail{margin:9px 0}
+
+.gt-local-atlas .gt-map-pan:not(.gt-map-zoomed) .gt-map{max-height:min(50dvh,400px)}
+.gw-overview .gw-point:not(.gt-played) .gw-dot{r:1.25;stroke-width:.35;opacity:.82}
+.gw-overview .gw-point.gt-played .gw-dot{r:2.2}
