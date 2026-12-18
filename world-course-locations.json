@@ -684,5 +684,27 @@
     ],
     "source": "https://www.openstreetmap.org/way/1169538421",
     "precision": "facility"
+  },
+  {
+    "country": "US",
+    "names": [
+      "Melreese Golf & Country Club",
+      "Melreese Golf and Country Club",
+      "Melreese Country Club",
+      "Melreese Golf Course",
+      "International Links Miami",
+      "International Links Miami - Melreese Country Club",
+      "Miami International Links",
+      "International Links Melreese Country Club",
+      "International Links / Melreese Country Club",
+      "Melreese Golf Club"
+    ],
+    "point": [
+      25.7922559,
+      -80.259711
+    ],
+    "source": "https://www.openstreetmap.org/way/1300303135",
+    "precision": "historical",
+    "note": "Former Melreese golf course site; point inside current Nu Stadium footprint on the former course. Historical address: 1802 NW 37th Avenue, Miami FL 33125."
   }
 ]

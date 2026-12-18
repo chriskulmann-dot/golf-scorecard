@@ -82,3 +82,24 @@ test('regional projections align original geometry and GPS pins, and permit much
  }
  assert.equal(W.move({x:0,y:0,z:1},900,{x:.5,y:.5}).z,250);
 });
+
+test('Melreese remains a historical course marker on the former site; Royal Blue lies on mapped New Providence',()=>{
+ const clubs=[mk('m','Melreese Golf & Country Club','US'),mk('r','Royal Blue Golf Club','BS')];
+ const roster={allCourses:new Map(clubs.map(c=>[c.key,c]))};
+ const pins=W.locations(roster,GolfWorldPublicPins,S.key);
+ assert.equal(pins.length,2);
+ assert.equal(pins[0].source,'https://www.openstreetmap.org/way/1300303135');
+ assert.equal(pins[0].precision,'historical');
+ assert.deepEqual(pins[0].point,[25.7922559,-80.259711]);
+ assert.equal(pins[1].source,'https://www.openstreetmap.org/way/369143847');
+ const shape=W.geometry(GolfTravelMaps.world).find(r=>r.id==='BS');
+ const [x,y]=W.project(...pins[1].point);
+ // Even-odd fill test using exactly the displayed SVG coordinate pairs.
+ const rings=shape.path.split('M').filter(Boolean).map(r=>[...r.matchAll(/(-?[0-9.]+),(-?[0-9.]+)/g)].map(v=>[+v[1],+v[2]]));
+ const crossings=rings.reduce((n,ring)=>n+ring.filter(([ax,ay],i)=>{
+  const [bx,by]=ring[(i+1)%ring.length];
+  return (ay>y)!==(by>y)&&x<(bx-ax)*(y-ay)/(by-ay)+ax;
+ }).length,0);
+ assert.equal(crossings%2,1,'The true Royal Blue point must be inside the displayed Bahamas map');
+ assert.equal(W.locations({allCourses:new Map([['x',mk('x','Melreese Golf & Country Club','DE')]])},GolfWorldPublicPins,S.key).length,0);
+});

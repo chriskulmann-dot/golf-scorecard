@@ -23,14 +23,29 @@
    ?{bounds:[5.6,47,15.4,55.4],source:[630,860],w:760,h:860,max:80}
    :{bounds:[-31,31,55,82],source:[980,760],w:1000,h:760,max:100};
   const [west,south,east,north]=config.bounds,[sw,sh]=config.source;
-  const cos=Math.cos((south+north)*rad/2),dx=(east-west)*cos,dy=north-south;
-  const m=Math.min((config.w-20)/dx,(config.h-20)/dy);
-  const left=(config.w-dx*m)/2,top=(config.h-dy*m)/2;
-  const project=(lat,lon)=>[left+(lon-west)*cos*m,top+(north-lat)*m];
+  let project;
+  if(kind==='europe'){
+   // Lambert conformal conic, standard parallels 35°/65°, central
+   // meridian 15°E: southern Europe is not squeezed by a single latitude scale.
+   const p1=35*rad,p2=65*rad,n=Math.log(Math.cos(p1)/Math.cos(p2))/Math.log(Math.tan(Math.PI/4+p2/2)/Math.tan(Math.PI/4+p1/2));
+   const F=Math.cos(p1)*Math.tan(Math.PI/4+p1/2)**n/n;
+   const raw=(lat,lon)=>{const rho=F/Math.tan(Math.PI/4+lat*rad/2)**n,theta=n*(lon-15)*rad;return [rho*Math.sin(theta),-rho*Math.cos(theta)];};
+   const points=[];
+   for(let lat=south;lat<=north;lat++)for(let lon=west;lon<=east;lon++)points.push(raw(lat,lon));
+   const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),xmin=Math.min(...xs),xmax=Math.max(...xs),ymin=Math.min(...ys),ymax=Math.max(...ys);
+   const m=Math.min((config.w-20)/(xmax-xmin),(config.h-20)/(ymax-ymin));
+   const left=(config.w-(xmax-xmin)*m)/2,top=(config.h-(ymax-ymin)*m)/2;
+   project=(lat,lon)=>{const [x,y]=raw(lat,lon);return [left+(x-xmin)*m,top+(ymax-y)*m];};
+  }else{
+   const cos=Math.cos((south+north)*rad/2),dx=(east-west)*cos,dy=north-south;
+   const m=Math.min((config.w-20)/dx,(config.h-20)/dy);
+   const left=(config.w-dx*m)/2,top=(config.h-dy*m)/2;
+   project=(lat,lon)=>[left+(lon-west)*cos*m,top+(north-lat)*m];
+  }
   return {...config,project,legacy:(x,y)=>project(north-y/sh*(north-south),west+x/sw*(east-west)),
    contains:([lat,lon])=>lat>=south&&lat<=north&&lon>=west&&lon<=east};
  }
- const fixed=n=>String(+n.toFixed(2));
+ const fixed=n=>String(+n.toFixed(4));
  const pair=(x,y)=>fixed(x)+','+fixed(y);
  const shapes=new WeakMap();
  function geometry(map,frame=WORLD){
@@ -189,12 +204,13 @@
   }
   for(const {course,point:p,precision} of pins){
    const node=svg('g',{'data-gw-course':course.key,class:'gw-flag'});
-   node.append(svg('circle',{cx:0,cy:-3,r:22,class:'gw-hit'}),
-    svg('circle',{cx:0,cy:-4,r:8,class:'gw-pin-disc'}),
-    svg('path',{d:'M0 4V-9L6-6 0-3 M-3 4H3',class:'gw-pin-flag'}));
+   node.append(svg('circle',{cx:0,cy:-7,r:22,class:'gw-hit'}),
+    svg('circle',{cx:0,cy:-7,r:8,class:'gw-pin-disc'}),
+    svg('path',{d:'M0 0V-13L6-10 0-7 M-3 0H3',class:'gw-pin-flag'}));
    action(node,course.name,()=>openPin({course,point:p}));
    if(precision==='facility')node.querySelector('title').textContent+=' · '+t('Platzlage','Course location');
    if(precision==='manual')node.querySelector('title').textContent+=' · '+t('Manuell gesetzt','Manually set');
+   if(precision==='historical')node.querySelector('title').textContent+=' · '+t('Ehemaliges Golfplatzgelände','Former golf course site');
    symbols.push([node,project(...p),1]);canvas.append(node);
   }
   const tool=el('div',null,{class:'gw-tools'});
@@ -251,8 +267,8 @@
    e.preventDefault();
   });
   const legend=el('div',null,{class:'gw-legend'});
-  legend.append(el('span',t('Bespielt','Played'),{class:'gw-legend-played'}),el('span',t('Noch nicht bespielt','Not yet played'),{class:'gw-legend-unplayed'}),el('span',t('⚑ Platz mit Koordinaten','⚑ Course with coordinates')));
-  const tip=el('p',t('Zwei Finger: zoomen · Ein Finger: verschieben.','Pinch to zoom · Drag to pan.'),{class:'gw-tip'});
+  legend.append(el('span',t('Bespielt','Played'),{class:'gw-legend-played'}),el('span',t('Offen','Not played'),{class:'gw-legend-unplayed'}),el('span',t('⚑ Golfplatz','⚑ Course')));
+  const tip=el('p',t('Zoomen & verschieben','Pinch & drag'),{class:'gw-tip'});
   const picker=el('div',null,{class:'gw-picker'}),dropdown=el('select',null,{id:'gtRegionSelect'});
   dropdown.append(el('option',germany?t('Bundesland auswählen …','Choose a state …'):t('Land oder Gebiet auswählen …','Choose a country or territory …'),{value:''}));
   const sources=[...geo.map(r=>({id:r.id,label:r[locale]})),...standalone];

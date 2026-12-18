@@ -110,14 +110,14 @@ def simplify(points,eps):
 def number(x):
     return f'{x:.1f}'.rstrip('0').rstrip('.').replace('-0','0') if abs(x)<0.05 else f'{x:.1f}'.rstrip('0').rstrip('.')
 
-def ring_path(points,eps):
+def ring_path(points,eps,precision=1):
     ps=simplify(points,eps)
-    ps=list(dict.fromkeys((round(x,1),round(y,1)) for x,y in ps))
+    ps=list(dict.fromkeys((round(x,precision),round(y,precision)) for x,y in ps))
     if len(ps)<3 or not ring_area(ps): return ''
-    return 'M'+' '.join(number(x)+','+number(y) for x,y in ps)+'Z'
+    return 'M'+' '.join((number(x) if precision==1 else str(x))+','+(number(y) if precision==1 else str(y)) for x,y in ps)+'Z'
 
 def round_position(x): return round(x,1)
-def build_shape(polys,bounds,width,height,eps,minarea,labels):
+def build_shape(polys,bounds,width,height,eps,minarea,labels,precision=1):
     xmin,ymin,xmax,ymax=bounds
     def xy(x,y): return ((x-xmin)/(xmax-xmin)*width,(ymax-y)/(ymax-ymin)*height)
     def ring(r):
@@ -136,11 +136,11 @@ def build_shape(polys,bounds,width,height,eps,minarea,labels):
     path=''
     for i,(area,p,holes) in enumerate(valid):
         if i and area<minarea: break
-        path+=ring_path(p,eps if area>=10 else min(eps,0.12))
+        path+=ring_path(p,eps if area>=10 else min(eps,0.12),precision)
         for h in holes:
             inner=ring(h)
             if len(inner)>2 and ring_area(inner)>minarea:
-                path+=ring_path(inner,eps)
+                path+=ring_path(inner,eps,precision)
     # A curated source label on land is preferred; otherwise SVG coordinates
     # come from the primary polygon's vertex mean (navigation hint, not a pin).
     points=[xy(x,y) for x,y in labels if xmin<x<xmax and ymin<y<ymax]
@@ -200,7 +200,11 @@ def world_map(groups,europe):
             aliases.discard('Dominica')
         aliases.difference_update([de,en,id])
         labels=[(float(get(q,'LABEL_X')),float(get(q,'LABEL_Y'))) for q in ps if isinstance(get(q,'LABEL_X'),(float,int)) and isinstance(get(q,'LABEL_Y'),(float,int))]
-        shape=build_shape([poly for f in fs for poly in polygons(f['geometry'])],bounds,width,height,eps,minarea,labels)
+        # Preserve the small islands of the Bahamas (including New Providence)
+        # at deeper zoom rather than dropping them at overview scale.
+        detail=not europe and id=='BS'
+        shape=build_shape([poly for f in fs for poly in polygons(f['geometry'])],bounds,width,height,
+                          .003 if detail else eps,.0001 if detail else minarea,labels,4 if detail else 1)
         if shape: rs.append(dict(id=id,de=de,en=en,continent=continent,europe=is_europe,aliases=sorted(aliases),**shape))
     return dict(viewBox=f'0 0 {width} {height}',regions=rs)
 

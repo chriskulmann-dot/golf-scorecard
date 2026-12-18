@@ -118,3 +118,20 @@
  .gw-dialog .gt-bar button{padding:6px 12px}
  .gw-dialog .gt-tabs button{padding-block:5px}
 }
+
+/* Dense overview: preserve the map's intrinsic aspect ratio. Keep the
+   canvas and controls within a short phone viewport rather than stretching it. */
+[data-atlas-kind=world] .gw-svg{width:min(100%,68dvh,720px)}
+[data-atlas-kind=europe] .gw-svg{width:min(100%,34dvh,360px)}
+.gt-atlas-card .gw-tools{justify-content:center}
+.gt-atlas-card .gw-legend{justify-content:center}
+.gt-atlas-card .gw-tip{text-align:center;margin:0 0 5px}
+.gw-world .gw-header small{display:none}
+@media(max-width:600px){
+ [data-atlas-kind=world] .gw-svg{width:min(100%,57dvh,440px)}
+ [data-atlas-kind=europe] .gw-svg{width:min(100%,27dvh,245px)}
+ .gt-atlas-card .gw-tools{padding-block:2px 5px}
+ .gt-atlas-count{padding-block:5px 2px}
+ .gt-atlas-card .gw-legend{font-size:.69rem;padding-block:2px}
+ .gt-atlas-card .gw-tip{font-size:.68rem;margin-bottom:4px}
+}
