@@ -126,7 +126,7 @@
    .filter(p=>inScope(p.course)&&(world||frame.contains(p.point)));
   const root=el('div',null,{class:'gw-world',id:'golfWorldMap','data-atlas-kind':kind});
   const head=el('header',null,{class:'gw-header'});
-  const copy=el('div');copy.append(el('small',t('MEINE GOLFWELT','MY GOLF WORLD')),el('h3',world?t('Meine Golf-Weltkarte','My Golf World Map'):germany?t('Deutschlandkarte','Germany map'):t('Europakarte','Europe map')));
+  const copy=el('div');copy.append(el('small',t('MEINE GOLFWELT','MY GOLF WORLD')),el('h3',world?t('Weltkarte','World map'):germany?t('Deutschland','Germany'):t('Europa','Europe')));
   const n=[...roster.allCourses.values()].filter(inScope).length;
   const played=geo.filter(r=>scope.has(r.id)).length;
   head.append(copy,el('span',n+' '+(n===1?t('Golfplatz','course'):t('Golfplätze','courses')),{class:'gw-count'}));
@@ -252,7 +252,7 @@
   });
   const legend=el('div',null,{class:'gw-legend'});
   legend.append(el('span',t('Bespielt','Played'),{class:'gw-legend-played'}),el('span',t('Noch nicht bespielt','Not yet played'),{class:'gw-legend-unplayed'}),el('span',t('⚑ Platz mit Koordinaten','⚑ Course with coordinates')));
-  const tip=el('p',t('Mit zwei Fingern zoomen, mit einem verschieben. Plätze ohne Kartenpunkt stehen in der Regionsliste.','Pinch to zoom, drag to pan. Courses without a map pin are in the region list.'),{class:'gw-tip'});
+  const tip=el('p',t('Zwei Finger: zoomen · Ein Finger: verschieben.','Pinch to zoom · Drag to pan.'),{class:'gw-tip'});
   const picker=el('div',null,{class:'gw-picker'}),dropdown=el('select',null,{id:'gtRegionSelect'});
   dropdown.append(el('option',germany?t('Bundesland auswählen …','Choose a state …'):t('Land oder Gebiet auswählen …','Choose a country or territory …'),{value:''}));
   const sources=[...geo.map(r=>({id:r.id,label:r[locale]})),...standalone];
