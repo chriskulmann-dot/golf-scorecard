@@ -13,12 +13,29 @@
  const extent=raw(0,180)[0],scale=484/extent;
  function project(lat,lon){const [x,y]=raw(lat,lon);return [W/2+x*scale,H/2-y*scale];}
  function legacy(x,y){return project(90-y*179.999/500,x*360/1000-180);}
+ // Same renderer for the three atlases. Regional source paths are stored as
+ // linear lon/lat coordinates in their original viewBox; use a uniform scale
+ // with longitude adjusted for the map's mid-latitude to avoid stretching.
+ const WORLD={w:W,h:H,max:250,project,legacy};
+ function mapFrame(kind='world'){
+  if(kind==='world')return WORLD;
+  const config=kind==='germany'
+   ?{bounds:[5.6,47,15.4,55.4],source:[630,860],w:760,h:860,max:80}
+   :{bounds:[-31,31,55,82],source:[980,760],w:1000,h:760,max:100};
+  const [west,south,east,north]=config.bounds,[sw,sh]=config.source;
+  const cos=Math.cos((south+north)*rad/2),dx=(east-west)*cos,dy=north-south;
+  const m=Math.min((config.w-20)/dx,(config.h-20)/dy);
+  const left=(config.w-dx*m)/2,top=(config.h-dy*m)/2;
+  const project=(lat,lon)=>[left+(lon-west)*cos*m,top+(north-lat)*m];
+  return {...config,project,legacy:(x,y)=>project(north-y/sh*(north-south),west+x/sw*(east-west)),
+   contains:([lat,lon])=>lat>=south&&lat<=north&&lon>=west&&lon<=east};
+ }
  const fixed=n=>String(+n.toFixed(2));
  const pair=(x,y)=>fixed(x)+','+fixed(y);
  const shapes=new WeakMap();
- function geometry(map){
-  if(!shapes.has(map))shapes.set(map,map.regions.map(r=>({...r,xy:legacy(r.x,r.y),
-   path:(r.path||'').replace(/(-?[0-9.]+),(-?[0-9.]+)/g,(_,x,y)=>pair(...legacy(+x,+y)))})));
+ function geometry(map,frame=WORLD){
+  if(!shapes.has(map))shapes.set(map,map.regions.map(r=>({...r,xy:frame.legacy(r.x,r.y),
+   path:(r.path||'').replace(/(-?[0-9.]+),(-?[0-9.]+)/g,(_,x,y)=>pair(...frame.legacy(+x,+y)))})));
   return shapes.get(map);
  }
  const point=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&Math.abs(p[0])<=90&&Math.abs(p[1])<=180&&(p[0]!==0||p[1]!==0);
@@ -87,37 +104,34 @@
   }
   return out;
  }
- function limit(v){return {...v,z:Math.max(1,Math.min(25,v.z)),x:Math.max(0,Math.min(W-W/v.z,v.x)),y:Math.max(0,Math.min(H-H/v.z,v.y))};}
- function move(v,z,anchor,target=anchor){
-  z=Math.max(1,Math.min(25,z));
-  return limit({z,x:v.x+W*anchor.x/v.z-W*target.x/z,y:v.y+H*anchor.y/v.z-H*target.y/z});
+ function limit(v,frame=WORLD){
+  const z=Math.max(1,Math.min(frame.max,v.z));
+  return {...v,z,x:Math.max(0,Math.min(frame.w-frame.w/z,v.x)),y:Math.max(0,Math.min(frame.h-frame.h/z,v.y))};
+ }
+ function move(v,z,anchor,target=anchor,frame=WORLD){
+  z=Math.max(1,Math.min(frame.max,z));
+  return limit({z,x:v.x+frame.w*anchor.x/v.z-frame.w*target.x/z,y:v.y+frame.h*anchor.y/v.z-frame.h*target.y/z},frame);
  }
  const isoFlag=id=>/^[A-Z]{2}$/.test(id)?String.fromCodePoint(...[...id].map(s=>127397+s.charCodeAt(0))):'';
  function mount(host,ctx){
   const {roster,map,t,el,svg,button,onPick,onCourse,normalize,countryOf}=ctx;
-  const geo=geometry(map),byId=new Map(geo.map(r=>[r.id,r])),locale=t('de','en');
-  const scope=groups(roster,normalize);
-  const standalone=[...scope].filter(([k])=>k.startsWith('unknown:')).map(([id,entries])=>({id,label:entries[0].course.rawCountry||t('Land nicht zugeordnet','Country not assigned')}));
-  const pins=locations(roster,globalThis.GolfWorldPublicPins||[],normalize,ctx.records,countryOf);
-  const root=el('div',null,{class:'gw-world',id:'golfWorldMap'});
+  const kind=ctx.kind||'world',world=kind==='world',germany=kind==='germany',frame=mapFrame(kind);
+  const W=frame.w,H=frame.h,project=frame.project;
+  const geo=geometry(map,frame),byId=new Map(geo.map(r=>[r.id,r])),locale=t('de','en');
+  const scope=world?groups(roster,normalize):roster.byRegion;
+  const standalone=(world?[...scope]:[]).filter(([k])=>k.startsWith('unknown:')).map(([id,entries])=>({id,label:entries[0].course.rawCountry||t('Land nicht zugeordnet','Country not assigned')}));
+  const regionOf=course=>germany?course.state:course.country;
+  const inScope=c=>world||(germany?c.country==='DE':byId.has(c.country));
+  const pins=locations(roster,globalThis.GolfWorldPublicPins||[],normalize,ctx.records,countryOf)
+   .filter(p=>inScope(p.course)&&(world||frame.contains(p.point)));
+  const root=el('div',null,{class:'gw-world',id:'golfWorldMap','data-atlas-kind':kind});
   const head=el('header',null,{class:'gw-header'});
-  const copy=el('div');copy.append(el('small',t('MEINE GOLFWELT','MY GOLF WORLD')),el('h3',t('Meine Golf-Weltkarte','My Golf World Map')));
-  const n=roster.allCourses.size;
+  const copy=el('div');copy.append(el('small',t('MEINE GOLFWELT','MY GOLF WORLD')),el('h3',world?t('Meine Golf-Weltkarte','My Golf World Map'):germany?t('Deutschlandkarte','Germany map'):t('Europakarte','Europe map')));
+  const n=[...roster.allCourses.values()].filter(inScope).length;
   const played=geo.filter(r=>scope.has(r.id)).length;
   head.append(copy,el('span',n+' '+(n===1?t('Golfplatz','course'):t('Golfplätze','courses')),{class:'gw-count'}));
-  const canvas=svg('svg',{viewBox:'0 0 '+W+' '+H,'aria-label':t('Interaktive Weltkarte','Interactive world map'),class:'gw-svg',tabindex:'0',role:'group'});
+  const canvas=svg('svg',{viewBox:'0 0 '+W+' '+H,'aria-label':world?t('Interaktive Weltkarte','Interactive world map'):germany?t('Interaktive Deutschlandkarte','Interactive map of Germany'):t('Interaktive Europakarte','Interactive map of Europe'),class:'gw-svg',style:'aspect-ratio:'+W+'/'+H,tabindex:'0',role:'group'});
   const viewport=el('div',null,{class:'gw-viewport'});viewport.append(canvas);
-  const sea=svg('g',{'aria-hidden':'true',class:'gw-graticule'});
-  // Shared projection for the graticule and country outlines.
-  for(const lat of [-60,-30,0,30,60]){
-   const line=Array.from({length:37},(_,i)=>project(lat,-180+i*10));
-   sea.append(svg('path',{d:'M'+line.map(x=>pair(...x)).join(' ')}));
-  }
-  for(const lon of [-150,-120,-90,-60,-30,0,30,60,90,120,150]){
-   const line=Array.from({length:19},(_,i)=>project(-90+i*10,lon));
-   sea.append(svg('path',{d:'M'+line.map(x=>pair(...x)).join(' ')}));
-  }
-  canvas.append(sea);
   const view={x:0,y:0,z:1},symbols=[];
   const pinChoices=el('div',null,{class:'gw-pin-choices',hidden:'hidden','aria-live':'polite'});
   const clearChoices=()=>{pinChoices.hidden=true;pinChoices.replaceChildren();};
@@ -129,12 +143,23 @@
   const pickRegion=id=>{
    clearChoices();dropdown.value=id;
    for(const n of canvas.querySelectorAll('[data-region]'))n.classList.toggle('gt-selected',n.dataset.region===id);
-   onPick(id,byId.get(id)||standalone.find(r=>r.id===id),scope.get(id)||[],pins.filter(p=>p.course.country===id));
+   onPick(id,byId.get(id)||standalone.find(r=>r.id===id),scope.get(id)||[],pins.filter(p=>regionOf(p.course)===id));
   };
   function action(node,label,fn){
    node.setAttribute('role','button');node.setAttribute('tabindex','-1');
    node.setAttribute('aria-label',label);const title=svg('title');title.textContent=label;node.append(title);
-   node.addEventListener('click',e=>{if(!blockClick||e.detail===0)fn();});
+   let touchedAt=-Infinity;
+   // Some mobile browsers do not synthesize click after a touch on an SVG.
+   // Activate a stationary single-finger release; never a pinch or drag.
+   node.addEventListener('pointerup',e=>{
+    if(e.pointerType==='touch'&&!blockClick&&pointers.size===1&&pointers.has(e.pointerId)&&gesture?.action===node){
+     touchedAt=performance.now();e.preventDefault();fn();
+    }
+   });
+   node.addEventListener('click',e=>{
+    if(e.detail!==0&&performance.now()-touchedAt<600)return;
+    if(!blockClick||e.detail===0)fn();
+   });
   }
   for(const r of geo){
    if(!r.path)continue;
@@ -150,21 +175,21 @@
   }
   const symbolScale=()=>Math.max(.75,Math.min(2.2,690/(canvas.getBoundingClientRect().width||W)))/view.z;
   function openPin(selected){
-   const target=project(...selected.point),radius=24*symbolScale()*(view.z<2.5?.53:1);
+   const target=project(...selected.point),radius=44*symbolScale();
    const nearby=pins.filter(p=>{const pt=project(...p.point);return Math.hypot(pt[0]-target[0],pt[1]-target[1])<=radius;});
-   pickRegion(selected.course.country);
+   pickRegion(regionOf(selected.course)||'');
    if(nearby.length<=1){onCourse(selected.course.key);return;}
    // Geographically accurate markers can overlap at world scale. Keep their coordinates
    // and offer a distinct, touch-sized link for each nearby course.
    pinChoices.append(el('strong',t('Golfplätze an dieser Stelle','Courses near this point')));
    for(const p of nearby.sort((a,b)=>a.course.name.localeCompare(b.course.name,locale))){
-    pinChoices.append(button(isoFlag(p.course.country)+' '+p.course.name,()=>{pickRegion(p.course.country);onCourse(p.course.key);},{class:'gw-pin-choice','data-gw-choice':p.course.key}));
+    pinChoices.append(button(isoFlag(p.course.country)+' '+p.course.name,()=>{pickRegion(regionOf(p.course)||'');onCourse(p.course.key);},{class:'gw-pin-choice','data-gw-choice':p.course.key}));
    }
    pinChoices.hidden=false;
   }
   for(const {course,point:p,precision} of pins){
    const node=svg('g',{'data-gw-course':course.key,class:'gw-flag'});
-   node.append(svg('circle',{cx:0,cy:-3,r:12,class:'gw-hit'}),
+   node.append(svg('circle',{cx:0,cy:-3,r:22,class:'gw-hit'}),
     svg('circle',{cx:0,cy:-4,r:8,class:'gw-pin-disc'}),
     svg('path',{d:'M0 4V-9L6-6 0-3 M-3 4H3',class:'gw-pin-flag'}));
    action(node,course.name,()=>openPin({course,point:p}));
@@ -174,9 +199,9 @@
   }
   const tool=el('div',null,{class:'gw-tools'});
   const middle={x:.5,y:.5};
-  const minus=button('−',()=>set(move(view,view.z/1.55,middle)),{'aria-label':t('Verkleinern','Zoom out')});
-  const plus=button('+',()=>set(move(view,view.z*1.55,middle)),{'aria-label':t('Vergrößern','Zoom in')});
-  const reset=button(t('Weltansicht','World view'),()=>set({x:0,y:0,z:1}),{class:'gw-reset'});
+  const minus=button('−',()=>set(move(view,view.z/1.55,middle,middle,frame)),{'aria-label':t('Verkleinern','Zoom out')});
+  const plus=button('+',()=>set(move(view,view.z*1.55,middle,middle,frame)),{'aria-label':t('Vergrößern','Zoom in')});
+  const reset=button(world?t('Weltansicht','World view'):t('Übersicht','Overview'),()=>set({x:0,y:0,z:1}),{class:'gw-reset'});
   const flags=button(t('⚑ Fahnen','⚑ Pins'),()=>{
    const visible=canvas.classList.toggle('gw-hide-pins')===false;
    flags.setAttribute('aria-pressed',String(visible));
@@ -189,7 +214,7 @@
    // At narrow phone widths preserve readable flags and generous touch targets.
    const s=symbolScale();
    for(const [node,[x,y],extra] of symbols)node.setAttribute('transform','translate('+x+' '+y+') scale('+s*extra+')');
-   minus.disabled=view.z<=1;plus.disabled=view.z>=25;reset.disabled=view.z===1;
+   minus.disabled=view.z<=1;plus.disabled=view.z>=frame.max;reset.disabled=view.z===1;
   }
   let pointers=new Map();
   const two=()=>{const [a,b]=[...pointers.values()];return b?{p:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},d:Math.hypot((a.x-b.x)*W,(a.y-b.y)*H)}:{p:a,d:0};};
@@ -197,7 +222,7 @@
    if(e.button!==0||pointers.size>=2)return;
    clearTimeout(blockTimer);if(!pointers.size)blockClick=false;
    pointers.set(e.pointerId,viewportPoint(e));
-   gesture={...two(),v:{...view}};
+   gesture={...two(),v:{...view},action:e.target.closest?.('[data-gw-course],[data-region]')};
    if(pointers.size===2)blockClick=true;
   });
   canvas.addEventListener('pointermove',e=>{
@@ -205,7 +230,7 @@
    pointers.set(e.pointerId,viewportPoint(e));const g=two();
    if(!blockClick&&Math.hypot((g.p.x-gesture.p.x)*W,(g.p.y-gesture.p.y)*H)<9)return;
    if(!blockClick){blockClick=true;try{canvas.setPointerCapture(e.pointerId);}catch{}}
-   set(move(gesture.v,gesture.d>0?gesture.v.z*g.d/gesture.d:gesture.v.z,gesture.p,g.p));
+   set(move(gesture.v,gesture.d>0?gesture.v.z*g.d/gesture.d:gesture.v.z,gesture.p,g.p,frame));
   });
   const up=e=>{
    if(!pointers.delete(e.pointerId))return;
@@ -213,23 +238,23 @@
    else {gesture=null;blockTimer=setTimeout(()=>blockClick=false,350);}
   };
   for(const event of ['pointerup','pointercancel','lostpointercapture','pointerleave'])canvas.addEventListener(event,up);
-  canvas.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();set(move(view,view.z*Math.exp(-e.deltaY*.008),viewportPoint(e)));},{passive:false});
+  canvas.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();set(move(view,view.z*Math.exp(-e.deltaY*.008),viewportPoint(e),viewportPoint(e),frame));},{passive:false});
   canvas.addEventListener('keydown',e=>{
    const k=e.key;
-   if(k==='+'||k==='=')set(move(view,view.z*1.55,middle));
-   else if(k==='-')set(move(view,view.z/1.55,middle));
+   if(k==='+'||k==='=')set(move(view,view.z*1.55,middle,middle,frame));
+   else if(k==='-')set(move(view,view.z/1.55,middle,middle,frame));
    else if(k==='Home')set({x:0,y:0,z:1});
    else if(k.startsWith('Arrow')){
     const [dx,dy]=({ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]})[k]||[0,0];
-    set(limit({...view,x:view.x+dx*W/view.z/6,y:view.y+dy*H/view.z/6}));
+    set(limit({...view,x:view.x+dx*W/view.z/6,y:view.y+dy*H/view.z/6},frame));
    }else return;
    e.preventDefault();
   });
   const legend=el('div',null,{class:'gw-legend'});
   legend.append(el('span',t('Bespielt','Played'),{class:'gw-legend-played'}),el('span',t('Noch nicht bespielt','Not yet played'),{class:'gw-legend-unplayed'}),el('span',t('⚑ Platz mit Koordinaten','⚑ Course with coordinates')));
-  const tip=el('p',t('Mit zwei Fingern zoomen, mit einem verschieben. Plätze ohne Koordinaten stehen in der Länderliste.','Pinch to zoom, drag to pan. Courses without coordinates are in the country list.'),{class:'gw-tip'});
+  const tip=el('p',t('Mit zwei Fingern zoomen, mit einem verschieben. Plätze ohne Kartenpunkt stehen in der Regionsliste.','Pinch to zoom, drag to pan. Courses without a map pin are in the region list.'),{class:'gw-tip'});
   const picker=el('div',null,{class:'gw-picker'}),dropdown=el('select',null,{id:'gtRegionSelect'});
-  dropdown.append(el('option',t('Land oder Gebiet auswählen …','Choose a country or territory …'),{value:''}));
+  dropdown.append(el('option',germany?t('Bundesland auswählen …','Choose a state …'):t('Land oder Gebiet auswählen …','Choose a country or territory …'),{value:''}));
   const sources=[...geo.map(r=>({id:r.id,label:r[locale]})),...standalone];
   for(const played of [true,false]){
    const list=sources.filter(r=>scope.has(r.id)===played).sort((a,b)=>a.label.localeCompare(b.label,locale));
@@ -238,12 +263,13 @@
    for(const r of list)group.append(el('option',r.label,{value:r.id}));
    dropdown.append(group);
   }
-  dropdown.onchange=()=>{
-   pickRegion(dropdown.value);
-   const r=byId.get(dropdown.value);
-   if(r?.xy.every(Number.isFinite))set(limit({z:Math.max(2.5,view.z),x:r.xy[0]-W/Math.max(2.5,view.z)/2,y:r.xy[1]-H/Math.max(2.5,view.z)/2}));
-  };
-  picker.append(el('label',t('Land oder Gebiet','Country or territory'),{for:'gtRegionSelect'}),dropdown);
+  function selectRegion(id,focus=false){
+   pickRegion(id);
+   const r=byId.get(id),z=Math.max(2.5,view.z);
+   if(focus&&r?.xy.every(Number.isFinite))set(limit({z,x:r.xy[0]-W/z/2,y:r.xy[1]-H/z/2},frame));
+  }
+  dropdown.onchange=()=>selectRegion(dropdown.value,true);
+  picker.append(el('label',germany?t('Bundesland','State'):t('Land oder Gebiet','Country or territory'),{for:'gtRegionSelect'}),dropdown);
   if(ctx.onMissing){
    const missing=button(t('Fehlende Kartenangaben','Missing map details'),e=>ctx.onMissing(e.currentTarget),{id:'gw-missing-entry',class:'secondary'});
    picker.append(missing);
@@ -253,7 +279,7 @@
   credits.append(ne);
   if(pins.some(p=>p.source))credits.append(' · ',el('a','© OpenStreetMap contributors · ODbL',{href:'./golf-travel-map-sources.html#world-pins',target:'_blank',rel:'noopener'}));
   const count=el('div',null,{class:'gt-atlas-count'});
-  count.append(el('strong',played+' / '+geo.length),el('span',t('Kartenregionen bespielt','Map regions played')),el('span',new Intl.NumberFormat(locale,{style:'percent',maximumFractionDigits:1}).format(played/Math.max(1,geo.length)),{class:'gt-atlas-percent'}));
+  count.append(el('strong',played+' / '+geo.length),el('span',germany?t('Bundesländer bespielt','States played'):t('Kartenregionen bespielt','Map regions played')),el('span',new Intl.NumberFormat(locale,{style:'percent',maximumFractionDigits:1}).format(played/Math.max(1,geo.length)),{class:'gt-atlas-percent'}));
   const atlas=el('div',null,{class:'gt-atlas-card'});atlas.append(head,viewport,pinChoices,count,legend,tip);
   root.append(atlas,picker,ctx.detail,credits);
   host.replaceChildren(root);
@@ -262,7 +288,7 @@
    const resize=new ResizeObserver(()=>{if(!canvas.isConnected){resize.disconnect();return;}set(view);});
    resize.observe(canvas);
   }
-  return {root,canvas};
+  return {root,canvas,selectRegion};
  }
- return {project,geometry,point,explicit,locations,coverageFor,groups,move,limit,isoFlag,mount};
+ return {project,mapFrame,geometry,point,explicit,locations,coverageFor,groups,move,limit,isoFlag,mount};
 });

@@ -65,3 +65,20 @@ test('Caribbean public course points match existing historical names and distinc
  assert.equal(W.locations({allCourses:new Map(variants.map(c=>[c.key,c]))},GolfWorldPublicPins,S.key).length,4);
  roster.allCourses.delete('0');assert.equal(W.locations(roster,GolfWorldPublicPins,S.key).length,3);
 });
+test('regional projections align original geometry and GPS pins, and permit much closer bounded zoom',()=>{
+ for(const kind of ['germany','europe']){
+  const frame=W.mapFrame(kind),map=GolfTravelMaps[kind],shapes=W.geometry(map,frame);
+  assert.equal(shapes.length,map.regions.length);
+  const [west,south,east,north]=frame.bounds,[sw,sh]=frame.source;
+  const p=[51.4077118,12.4106714];
+  assert(frame.contains(p));
+  const x=(p[1]-west)/(east-west)*sw,y=(north-p[0])/(north-south)*sh;
+  const target=frame.project(...p),legacyPoint=frame.legacy(x,y);
+  assert(Math.hypot(target[0]-legacyPoint[0],target[1]-legacyPoint[1])<1e-8);
+  assert(shapes.every(r=>r.xy.every(Number.isFinite)&&!/NaN/.test(r.path)));
+  const v=W.move({x:0,y:0,z:1},900,{x:.5,y:.5},{x:.5,y:.5},frame);
+  assert.equal(v.z,frame.max);assert(v.z>25);
+  assert(v.x>=0&&v.x<=frame.w-frame.w/v.z);
+ }
+ assert.equal(W.move({x:0,y:0,z:1},900,{x:.5,y:.5}).z,250);
+});
