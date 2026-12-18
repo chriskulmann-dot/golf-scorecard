@@ -667,7 +667,7 @@ function paint(){
   const footer=el('p',null,{class:'gt-sources'});
   footer.append(el('a',l('Kartendaten und Quellen','Map data and sources'),{href:'./golf-travel-map-sources.html',target:'_blank',rel:'noopener'}));
   const form=editor();
-  dialog.replaceChildren(bar,...(worldMode?[host]:[visitControls(),passport(),tabs,host,...(form?[form]:[])]),footer);
+  dialog.replaceChildren(bar,...(worldMode?[tabs,host]:[visitControls(),passport(),tabs,host,...(form?[form]:[])]),footer);
   renderMap(host);
 }
 function openTravel(tile,world=false,keep=false){
@@ -677,7 +677,7 @@ function openTravel(tile,world=false,keep=false){
     dialog.addEventListener('close',()=>{if($('stats')?.hidden)return;(opener?.isConnected?opener:document.getElementById('golfTravelTile'))?.focus();});
   }
   worldMode=world;dialog.classList.toggle('gw-dialog',world);
-  if(world){tab='world';if(!keep)selected='';}
+  if(world){if(!keep){tab='world';selected='';}}
   else if(!keep&&!returningToPass)tab='germany';
   opener=tile;
   visitMode=false;visitEditing=null;visitFeedback='';
