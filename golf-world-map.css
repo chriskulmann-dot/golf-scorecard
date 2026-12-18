@@ -80,3 +80,6 @@
 .gt-local-atlas .gt-map-pan:not(.gt-map-zoomed) .gt-map{max-height:min(50dvh,400px)}
 .gw-overview .gw-point:not(.gt-played) .gw-dot{r:1.25;stroke-width:.35;opacity:.82}
 .gw-overview .gw-point.gt-played .gw-dot{r:2.2}
+
+.gw-pin-choices:not([hidden]){display:grid;gap:6px;margin:0 12px 12px;padding:10px;border:1px solid #5c6b70;border-radius:12px;background:#344247;color:#f2f8f6}
+.gt-dialog .gw-pin-choices .gw-pin-choice{width:100%;min-height:44px;text-align:left;white-space:normal;background:#476760;color:#f2f8f6;border:1px solid #83b8ae;border-radius:10px}

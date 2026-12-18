@@ -49,3 +49,19 @@ test('an optional manual point overrides known public pins without creating dupl
  delete c.mapPoint;
  assert.notEqual(W.locations({allCourses:new Map([['le',c]])},GolfWorldPublicPins,S.key)[0].precision,'manual');
 });
+test('Caribbean public course points match existing historical names and distinct same-estate layouts',()=>{
+ const idx=S.regionIndex(GolfTravelMaps.world.regions);
+ const names=[['Tryall Golf Club','Jamaika'],['Cinnamon Hill','Jamaika'],['White Witch','Jamaika'],['Tobago Plantations Golf & Country Club','Trinidad & Tobago']];
+ const clubs=names.map(([n,c],i)=>mk(String(i),n,S.resolveCountry(c,idx)));
+ const roster={allCourses:new Map(clubs.map(c=>[c.key,c]))};
+ const pins=W.locations(roster,GolfWorldPublicPins,S.key);
+ assert.equal(pins.length,4);
+ assert.equal(new Set(pins.map(p=>p.point.join(','))).size,4);
+ assert.equal(pins.filter(p=>p.course.country==='JM').length,3);
+ assert.equal(pins.filter(p=>p.course.country==='TT').length,1);
+ assert.equal(pins[1].source,'https://www.openstreetmap.org/way/373434536');
+ assert.equal(pins[2].source,'https://www.openstreetmap.org/way/373438961');
+ const variants=[mk('a','The Tryall Club','JM'),mk('b','White Witch Golf Course','JM'),mk('c','Cinnamon Hill Golf Course','JM'),mk('d','Tobago Plantations Golf Club','TT'),mk('e','White Witch','TT')];
+ assert.equal(W.locations({allCourses:new Map(variants.map(c=>[c.key,c]))},GolfWorldPublicPins,S.key).length,4);
+ roster.allCourses.delete('0');assert.equal(W.locations(roster,GolfWorldPublicPins,S.key).length,3);
+});

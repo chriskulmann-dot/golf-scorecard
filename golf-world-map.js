@@ -119,13 +119,15 @@
   }
   canvas.append(sea);
   const view={x:0,y:0,z:1},symbols=[];
+  const pinChoices=el('div',null,{class:'gw-pin-choices',hidden:'hidden','aria-live':'polite'});
+  const clearChoices=()=>{pinChoices.hidden=true;pinChoices.replaceChildren();};
   let gesture,blockClick=false,blockTimer;
   const viewportPoint=e=>{
    const rect=canvas.getBoundingClientRect();
    return {x:(e.clientX-rect.left)/rect.width,y:(e.clientY-rect.top)/rect.height};
   };
   const pickRegion=id=>{
-   dropdown.value=id;
+   clearChoices();dropdown.value=id;
    for(const n of canvas.querySelectorAll('[data-region]'))n.classList.toggle('gt-selected',n.dataset.region===id);
    onPick(id,byId.get(id)||standalone.find(r=>r.id===id),scope.get(id)||[],pins.filter(p=>p.course.country===id));
   };
@@ -146,12 +148,26 @@
    node.append(svg('circle',{r:'7',class:'gw-hit'}),svg('circle',{r:'2.7',class:'gw-dot'}));
    action(node,r[locale],()=>pickRegion(r.id));symbols.push([node,r.xy,1]);canvas.append(node);
   }
+  const symbolScale=()=>Math.max(.75,Math.min(2.2,690/(canvas.getBoundingClientRect().width||W)))/view.z;
+  function openPin(selected){
+   const target=project(...selected.point),radius=24*symbolScale()*(view.z<2.5?.53:1);
+   const nearby=pins.filter(p=>{const pt=project(...p.point);return Math.hypot(pt[0]-target[0],pt[1]-target[1])<=radius;});
+   pickRegion(selected.course.country);
+   if(nearby.length<=1){onCourse(selected.course.key);return;}
+   // Geographically accurate markers can overlap at world scale. Keep their coordinates
+   // and offer a distinct, touch-sized link for each nearby course.
+   pinChoices.append(el('strong',t('Golfplätze an dieser Stelle','Courses near this point')));
+   for(const p of nearby.sort((a,b)=>a.course.name.localeCompare(b.course.name,locale))){
+    pinChoices.append(button(isoFlag(p.course.country)+' '+p.course.name,()=>{pickRegion(p.course.country);onCourse(p.course.key);},{class:'gw-pin-choice','data-gw-choice':p.course.key}));
+   }
+   pinChoices.hidden=false;
+  }
   for(const {course,point:p,precision} of pins){
    const node=svg('g',{'data-gw-course':course.key,class:'gw-flag'});
    node.append(svg('circle',{cx:0,cy:-3,r:12,class:'gw-hit'}),
     svg('circle',{cx:0,cy:-4,r:8,class:'gw-pin-disc'}),
     svg('path',{d:'M0 4V-9L6-6 0-3 M-3 4H3',class:'gw-pin-flag'}));
-   action(node,course.name,()=>{pickRegion(course.country);onCourse(course.key);});
+   action(node,course.name,()=>openPin({course,point:p}));
    if(precision==='facility')node.querySelector('title').textContent+=' · '+t('Platzlage','Course location');
    if(precision==='manual')node.querySelector('title').textContent+=' · '+t('Manuell gesetzt','Manually set');
    symbols.push([node,project(...p),1]);canvas.append(node);
@@ -170,9 +186,8 @@
    Object.assign(view,v);
    canvas.classList.toggle('gw-overview',view.z<2.5);
    canvas.setAttribute('viewBox',[view.x,view.y,W/view.z,H/view.z].join(' '));
-   const pixels=canvas.getBoundingClientRect().width||W;
    // At narrow phone widths preserve readable flags and generous touch targets.
-   const s=Math.max(.75,Math.min(2.2,690/pixels))/view.z;
+   const s=symbolScale();
    for(const [node,[x,y],extra] of symbols)node.setAttribute('transform','translate('+x+' '+y+') scale('+s*extra+')');
    minus.disabled=view.z<=1;plus.disabled=view.z>=25;reset.disabled=view.z===1;
   }
@@ -239,7 +254,7 @@
   if(pins.some(p=>p.source))credits.append(' · ',el('a','© OpenStreetMap contributors · ODbL',{href:'./golf-travel-map-sources.html#world-pins',target:'_blank',rel:'noopener'}));
   const count=el('div',null,{class:'gt-atlas-count'});
   count.append(el('strong',played+' / '+geo.length),el('span',t('Kartenregionen bespielt','Map regions played')),el('span',new Intl.NumberFormat(locale,{style:'percent',maximumFractionDigits:1}).format(played/Math.max(1,geo.length)),{class:'gt-atlas-percent'}));
-  const atlas=el('div',null,{class:'gt-atlas-card'});atlas.append(head,viewport,count,legend,tip);
+  const atlas=el('div',null,{class:'gt-atlas-card'});atlas.append(head,viewport,pinChoices,count,legend,tip);
   root.append(atlas,picker,ctx.detail,credits);
   host.replaceChildren(root);
   pickRegion(standalone.some(r=>r.id===ctx.selected)||byId.has(ctx.selected)?ctx.selected:'');set(view);

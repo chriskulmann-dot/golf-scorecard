@@ -613,5 +613,76 @@
     ],
     "source": "https://www.openstreetmap.org/way/26542161",
     "precision": "facility"
+  },
+  {
+    "country": "JM",
+    "names": [
+      "Tryall Golf Club",
+      "The Tryall Golf Club",
+      "The Tryall Club",
+      "Tryall Golf Course",
+      "Tryall Club",
+      "Tryall Club Golf Course"
+    ],
+    "point": [
+      18.4484478,
+      -78.0610685
+    ],
+    "source": "https://www.openstreetmap.org/way/373163408",
+    "precision": "facility"
+  },
+  {
+    "country": "JM",
+    "names": [
+      "Cinnamon Hill",
+      "Cinnamon Hill Golf Club",
+      "Cinnamon Hill Golf Course",
+      "Rose Hall Cinnamon Hill",
+      "Cinnamon Hill Golf Club at Rose Hall",
+      "Cinnamon Hill Golf Course at Rose Hall"
+    ],
+    "point": [
+      18.5224393,
+      -77.8141301
+    ],
+    "source": "https://www.openstreetmap.org/way/373434536",
+    "precision": "facility"
+  },
+  {
+    "country": "JM",
+    "names": [
+      "White Witch",
+      "White Witch Golf Club",
+      "White Witch Golf Course",
+      "The White Witch Golf Club",
+      "White Witch Course",
+      "White Witch Golf Course at Rose Hall"
+    ],
+    "point": [
+      18.5094379,
+      -77.8212844
+    ],
+    "source": "https://www.openstreetmap.org/way/373438961",
+    "precision": "facility"
+  },
+  {
+    "country": "TT",
+    "names": [
+      "Tobago Plantations Golf & Country Club",
+      "Tobago Plantations Golf and Country Club",
+      "Tobago Plantations Golf Club",
+      "Plantations Golf Club",
+      "Plantations Golf Course",
+      "Tobago Plantations Golf Course",
+      "Tobago Plantations",
+      "Magdalena Grand Golf Club",
+      "Magdalena Grand Golf Course"
+    ],
+    "point": [
+      11.148278,
+      -60.7825413
+    ],
+    "source": "https://www.openstreetmap.org/way/1169538421",
+    "precision": "facility"
   }
 ]
