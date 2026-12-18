@@ -127,6 +127,17 @@
   z=Math.max(1,Math.min(frame.max,z));
   return limit({z,x:v.x+frame.w*anchor.x/v.z-frame.w*target.x/z,y:v.y+frame.h*anchor.y/v.z-frame.h*target.y/z},frame);
  }
+ // Geographic vicinity, independent of zoom and screen width. At world
+ // scale, visually overlapping markers may actually be hundreds of km apart.
+ function nearbyCourses(selected,pins,radiusKm=20){
+  const [lat,lon]=selected.point;
+  const km=p=>{
+   const dlat=(p.point[0]-lat)*rad,dlon=(p.point[1]-lon)*rad;
+   const a=Math.sin(dlat/2)**2+Math.cos(lat*rad)*Math.cos(p.point[0]*rad)*Math.sin(dlon/2)**2;
+   return 6371*2*Math.asin(Math.sqrt(Math.min(1,a)));
+  };
+  return [selected,...pins.filter(p=>p.course.key!==selected.course.key&&km(p)<=radiusKm)];
+ }
  const isoFlag=id=>/^[A-Z]{2}$/.test(id)?String.fromCodePoint(...[...id].map(s=>127397+s.charCodeAt(0))):'';
  function mount(host,ctx){
   const {roster,map,t,el,svg,button,onPick,onCourse,normalize,countryOf}=ctx;
@@ -148,8 +159,9 @@
   const canvas=svg('svg',{viewBox:'0 0 '+W+' '+H,'aria-label':world?t('Interaktive Weltkarte','Interactive world map'):germany?t('Interaktive Deutschlandkarte','Interactive map of Germany'):t('Interaktive Europakarte','Interactive map of Europe'),class:'gw-svg',style:'aspect-ratio:'+W+'/'+H,tabindex:'0',role:'group'});
   const viewport=el('div',null,{class:'gw-viewport'});viewport.append(canvas);
   const view={x:0,y:0,z:1},symbols=[];
+  let selectedPin='';
   const pinChoices=el('div',null,{class:'gw-pin-choices',hidden:'hidden','aria-live':'polite'});
-  const clearChoices=()=>{pinChoices.hidden=true;pinChoices.replaceChildren();};
+  const clearChoices=()=>{selectedPin='';pinChoices.hidden=true;pinChoices.replaceChildren();};
   let gesture,blockClick=false,blockTimer;
   const viewportPoint=e=>{
    const rect=canvas.getBoundingClientRect();
@@ -190,15 +202,13 @@
   }
   const symbolScale=()=>Math.max(.75,Math.min(2.2,690/(canvas.getBoundingClientRect().width||W)))/view.z;
   function openPin(selected){
-   const target=project(...selected.point),radius=44*symbolScale();
-   const nearby=pins.filter(p=>{const pt=project(...p.point);return Math.hypot(pt[0]-target[0],pt[1]-target[1])<=radius;});
    pickRegion(regionOf(selected.course)||'');
-   if(nearby.length<=1){onCourse(selected.course.key);return;}
-   // Geographically accurate markers can overlap at world scale. Keep their coordinates
-   // and offer a distinct, touch-sized link for each nearby course.
+   selectedPin=selected.course.key;
+   const nearby=nearbyCourses(selected,pins);
+   // Always show the same compact chooser, including for a single golf course.
    pinChoices.append(el('strong',t('Golfplätze an dieser Stelle','Courses near this point')));
    for(const p of nearby.sort((a,b)=>a.course.name.localeCompare(b.course.name,locale))){
-    pinChoices.append(button(isoFlag(p.course.country)+' '+p.course.name,()=>{pickRegion(regionOf(p.course)||'');onCourse(p.course.key);},{class:'gw-pin-choice','data-gw-choice':p.course.key}));
+    pinChoices.append(button(isoFlag(p.course.country)+' '+p.course.name,()=>onCourse(p.course.key),{class:'gw-pin-choice','data-gw-choice':p.course.key}));
    }
    pinChoices.hidden=false;
   }
@@ -304,7 +314,14 @@
    const resize=new ResizeObserver(()=>{if(!canvas.isConnected){resize.disconnect();return;}set(view);});
    resize.observe(canvas);
   }
-  return {root,canvas,selectRegion};
+  return {root,canvas,selectRegion,snapshot:()=>({view:{...view},selectedPin,hidePins:canvas.classList.contains('gw-hide-pins')}),restore:saved=>{
+   if(!saved)return;
+   set(limit(saved.view,frame));
+   canvas.classList.toggle('gw-hide-pins',!!saved.hidePins);
+   flags.setAttribute('aria-pressed',String(!saved.hidePins));
+   const pin=pins.find(p=>p.course.key===saved.selectedPin);
+   if(pin)openPin(pin);
+  }};
  }
- return {project,mapFrame,geometry,point,explicit,locations,coverageFor,groups,move,limit,isoFlag,mount};
+ return {project,mapFrame,geometry,point,explicit,locations,coverageFor,groups,move,limit,isoFlag,nearbyCourses,mount};
 });

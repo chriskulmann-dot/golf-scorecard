@@ -79,6 +79,8 @@ function regionScore(r,metric){
   tab=previous.tab;selected=previous.selected;
   restoreRegionMetric={region:selected,key:metric};
   openTravel($(previous.worldMode?'golfWorldTile':'golfTravelTile'),previous.worldMode,true);
+    atlasMap?.restore(previous.atlas);
+    dialog.scrollTop=previous.scroll;
  };
 }
 function statGrid(values,rows,summary,regionId){
@@ -141,11 +143,13 @@ function statGrid(values,rows,summary,regionId){
  return frame;
 }
 function openCourseHistory(key){
+  const previous={tab,selected,worldMode,atlas:atlasMap?.snapshot(),scroll:dialog.scrollTop};
   dialog.close();
-  const previous={tab,selected,worldMode};
   GolfPlayedCourses.reveal(key,()=>{
     tab=previous.tab;selected=previous.selected;
     openTravel($(previous.worldMode?'golfWorldTile':'golfTravelTile'),previous.worldMode,true);
+    atlasMap?.restore(previous.atlas);
+    dialog.scrollTop=previous.scroll;
   });
   show('stats');
   // The worldwide view is all-time; a year filter must not hide the selected history.

@@ -7,7 +7,15 @@
  const norm=s=>String(s??'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/ß/g,'ss').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
  const facets=['continent','country','state','architect'];
  const defaults=()=>({q:'',sort:'az',type:'',continent:'',country:'',state:'',architect:''});
- let active=defaults(),opened=new Set(),returnToMap;
+ let active=defaults(),opened=new Set(),returnToMap,focusedKey,normalState;
+ const scopeRows=(rows,key)=>key?rows.filter(r=>r.key===key):rows;
+ function forgetMap(){
+  if(focusedKey&&normalState){active=normalState.active;opened=normalState.opened;}
+  returnToMap=null;focusedKey=null;normalState=null;
+ }
+ if(typeof document!=='undefined')document.addEventListener('click',e=>{
+  if(e.target.closest?.('nav button'))forgetMap();
+ },true);
  const last=(a,b)=>String(b||'').localeCompare(String(a||''));
  function select(rows,state,locale){
   const words=norm(state.q).split(' ').filter(Boolean);
@@ -47,7 +55,7 @@
   }
   const allowed=new Set(cards),courseDreams=dreams();
   const datefmt=date=>date?months.dateText({value:date,precision:date.length===4?'year':date.length===7?'month':'day'},locale):t('Datum unbekannt','Unknown date');
-  const rows=[...places.values()].map(p=>{
+  const allRows=[...places.values()].map(p=>{
    const c=p.course,region=byId.get(c.country),state=states.get(c.state),label=stats.courseCountryLabel(c,maps);
    const land=label&&label.id!==c.country?(en?({'GB-SCT':'Scotland','GB-NIR':'Northern Ireland'}[label.id]||label.name):label.name):getRegion(region)||c.rawCountry||'';
    const country=new Map(land?[[label?.id||norm(land),land]]:[]);
@@ -61,6 +69,7 @@
    return {key:c.key,name:c.name,flag:stats.courseFlag(c,maps),land,stateText,location:c.location,search:norm([c.name,p.name,...(c.managementNames||[])].join(' ')),continent,country,
     state:new Map(stateText?[[c.state,stateText]]:[]),architect,cards:roundRows,visits,history,frequency:roundRows.length+visits.length,last:known[0],dreams:courseDreams.get(c.key)||[]};
   });
+  const rows=scopeRows(allRows,focusedKey);
   const el=(tag,value,attrs={})=>{const n=document.createElement(tag);if(value!=null)n.textContent=value;for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
   const btn=(title,fn)=>{const b=el('button',title,{type:'button',class:'secondary'});b.onclick=fn;return b;};
   const fields=new Map(),form=el('div',null,{class:'gpc-filters',role:'group','aria-label':t('Golfplatzfilter','Golf course filters')});
@@ -89,8 +98,15 @@
    active=defaults();for(const [k,node] of fields)node.value=active[k];render();search.focus();
   }));
   const list=el('div',null,{class:'gpc-results'});
-  const back=returnToMap?btn(t('‹ Zurück zur Weltkarte','‹ Back to world map'),()=>{const fn=returnToMap;returnToMap=null;globalThis.show('stats');fn();}):null;
-  host.replaceChildren(...(back?[back]:[]),form,toolbar,list);
+  const back=returnToMap?btn(t('‹ Zurück zur Weltkarte','‹ Back to world map'),()=>{const fn=returnToMap;forgetMap();globalThis.show('stats');fn();}):null;
+  if(focusedKey){
+   const hero=host.closest('.stat-detail-list')?.previousElementSibling;
+   if(hero?.classList.contains('stats-hero')){
+    hero.querySelector('h2').textContent=t('Golfplatzhistorie','Course history');
+    hero.querySelector('p').textContent=rows[0]?.name||'';
+   }
+  }
+  host.replaceChildren(...(back?[back]:[]),...(focusedKey?[]:[form,toolbar]),list);
   function render(){
    const shown=select(rows,active,locale);
    count.textContent=en?shown.length+' of '+rows.length+' courses':shown.length+' von '+rows.length+' Golfplätzen';
@@ -138,5 +154,5 @@
   }
   render();
  }
- return {select,choices,norm,mount,forgetMap:()=>{returnToMap=null;},reveal:(key,back)=>{active=defaults();opened=new Set([key]);returnToMap=back||null;}};
+ return {select,choices,norm,mount,scopeRows,forgetMap,reveal:(key,back)=>{if(!focusedKey)normalState={active,opened};active=defaults();opened=new Set([key]);focusedKey=key;returnToMap=back||null;}};
 });

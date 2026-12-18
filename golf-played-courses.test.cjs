@@ -24,3 +24,8 @@ test('facets are derived anew from the present roster, not an inventory of label
  assert.deepEqual(F.choices(fresh,'de').country,[['DE','DE'],['NZ','NZ']]);
  assert.deepEqual(F.choices(fresh,'de').architect,[['Dye','Dye'],['New Architect','New Architect']]);
 });
+test('a course opened from the map shows only that exact course, not the full archive or similar names',()=>{
+ assert.deepEqual(F.scopeRows(rows,'Berg Club').map(r=>r.name),['Berg Club']);
+ assert.deepEqual(F.scopeRows(rows,'missing'),[]);
+ assert.equal(F.scopeRows(rows,null).length,rows.length);
+});

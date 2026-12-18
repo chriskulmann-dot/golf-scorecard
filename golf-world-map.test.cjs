@@ -103,3 +103,14 @@ test('Melreese remains a historical course marker on the former site; Royal Blue
  assert.equal(crossings%2,1,'The true Royal Blue point must be inside the displayed Bahamas map');
  assert.equal(W.locations({allCourses:new Map([['x',mk('x','Melreese Golf & Country Club','DE')]])},GolfWorldPublicPins,S.key).length,0);
 });
+
+test('map choices show local courses independently of zoom, including solitary destinations',()=>{
+ const names=[['Duran Golf Club','US'],['Rockledge Golf & Country Club','US'],['Melreese International','US'],['Old Quarry','CW'],['White Witch','JM']];
+ const clubs=names.map(([name,c],i)=>mk(String(i),name,c));
+ const pins=W.locations({allCourses:new Map(clubs.map(c=>[c.key,c]))},GolfWorldPublicPins,S.key);
+ assert.equal(pins.length,names.length);
+ assert.deepEqual(W.nearbyCourses(pins[0],pins).map(p=>p.course.name),['Duran Golf Club','Rockledge Golf & Country Club']);
+ assert.deepEqual(W.nearbyCourses(pins[1],pins).map(p=>p.course.name),['Rockledge Golf & Country Club','Duran Golf Club']);
+ assert.deepEqual(W.nearbyCourses(pins[2],pins).map(p=>p.course.name),['Melreese International']);
+ assert.deepEqual(W.nearbyCourses(pins[3],pins).map(p=>p.course.name),['Old Quarry']);
+});
