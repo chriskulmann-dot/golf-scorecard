@@ -103,6 +103,7 @@
   const head=el('header',null,{class:'gw-header'});
   const copy=el('div');copy.append(el('small',t('MEINE GOLFWELT','MY GOLF WORLD')),el('h3',t('Meine Golf-Weltkarte','My Golf World Map')));
   const n=roster.allCourses.size;
+  const played=geo.filter(r=>scope.has(r.id)).length;
   head.append(copy,el('span',n+' '+(n===1?t('Golfplatz','course'):t('Golfplätze','courses')),{class:'gw-count'}));
   const canvas=svg('svg',{viewBox:'0 0 '+W+' '+H,'aria-label':t('Interaktive Weltkarte','Interactive world map'),class:'gw-svg',tabindex:'0',role:'group'});
   const viewport=el('div',null,{class:'gw-viewport'});viewport.append(canvas);
@@ -160,9 +161,14 @@
   const minus=button('−',()=>set(move(view,view.z/1.55,middle)),{'aria-label':t('Verkleinern','Zoom out')});
   const plus=button('+',()=>set(move(view,view.z*1.55,middle)),{'aria-label':t('Vergrößern','Zoom in')});
   const reset=button(t('Weltansicht','World view'),()=>set({x:0,y:0,z:1}),{class:'gw-reset'});
-  tool.append(minus,plus,reset);viewport.append(tool);
+  const flags=button(t('⚑ Fahnen','⚑ Pins'),()=>{
+   const visible=canvas.classList.toggle('gw-hide-pins')===false;
+   flags.setAttribute('aria-pressed',String(visible));
+  },{class:'gw-reset gw-flags-toggle','aria-pressed':'true'});
+  tool.append(minus,plus,reset,flags);viewport.append(tool);
   function set(v){
    Object.assign(view,v);
+   canvas.classList.toggle('gw-overview',view.z<2.5);
    canvas.setAttribute('viewBox',[view.x,view.y,W/view.z,H/view.z].join(' '));
    const pixels=canvas.getBoundingClientRect().width||W;
    // At narrow phone widths preserve readable flags and generous touch targets.
@@ -231,7 +237,10 @@
   const ne=el('a','Natural Earth',{href:'./golf-travel-map-sources.html',target:'_blank',rel:'noopener'});
   credits.append(ne);
   if(pins.some(p=>p.source))credits.append(' · ',el('a','© OpenStreetMap contributors · ODbL',{href:'./golf-travel-map-sources.html#world-pins',target:'_blank',rel:'noopener'}));
-  root.append(head,viewport,legend,tip,picker,ctx.detail,credits);
+  const count=el('div',null,{class:'gt-atlas-count'});
+  count.append(el('strong',played+' / '+geo.length),el('span',t('Kartenregionen bespielt','Map regions played')),el('span',new Intl.NumberFormat(locale,{style:'percent',maximumFractionDigits:1}).format(played/Math.max(1,geo.length)),{class:'gt-atlas-percent'}));
+  const atlas=el('div',null,{class:'gt-atlas-card'});atlas.append(head,viewport,count,legend,tip);
+  root.append(atlas,picker,ctx.detail,credits);
   host.replaceChildren(root);
   pickRegion(standalone.some(r=>r.id===ctx.selected)||byId.has(ctx.selected)?ctx.selected:'');set(view);
   if(typeof ResizeObserver==='function'){

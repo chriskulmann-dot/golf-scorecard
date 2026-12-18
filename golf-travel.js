@@ -64,6 +64,7 @@ function setZoom(next,focus){
   zoom=Math.max(1,Math.min(8,next));
   const cx=(pan.scrollLeft+pan.clientWidth/2)/old,cy=(pan.scrollTop+pan.clientHeight/2)/old;
   svgMap.style.width=(100*zoom)+'%';
+  pan.classList.toggle('gt-map-zoomed',zoom>1);
   minus.disabled=zoom<=1;plus.disabled=zoom>=8;
   centerBtn.disabled=zoom<=1;
   if(focus&&Number.isFinite(focus.x)&&Number.isFinite(focus.y)){
@@ -278,8 +279,16 @@ function renderMap(host){
   select.value=selected;
   select.addEventListener('change',()=>{selectRegion(select.value);if(zoom>1)setZoom(zoom,map.regions.find(r=>r.id===selected));});
   detail=el('section',null,{class:'gt-detail','aria-live':'polite','aria-label':l('Region im Detail','Region details')});
-  host.replaceChildren(tools,pan,el('p',l('● Grün: bespielt · Grau: noch nicht bespielt','● Green: played · Grey: not yet played'),{class:'gt-legend'}),
-    el('label',l('Region','Region'),{for:'gtRegionSelect'}),select,detail);
+  const atlas=el('div',null,{class:'gt-atlas-card gt-local-atlas'});
+  const heading=el('div',null,{class:'gt-atlas-heading'});
+  heading.append(el('small',l('MEINE GOLFWELT','MY GOLF WORLD')),el('h3',langMap()[tab]));
+  const played=map.regions.filter(r=>model.byRegion.has(r.id)).length;
+  const count=el('div',null,{class:'gt-atlas-count'});
+  count.append(el('strong',played+' / '+map.regions.length),el('span',tab==='germany'?l('Bundesländer bespielt','States played'):l('Kartenregionen bespielt','Map regions played')),el('span',new Intl.NumberFormat(language,{style:'percent',maximumFractionDigits:1}).format(played/Math.max(1,map.regions.length)),{class:'gt-atlas-percent'}));
+  const legend=el('div',null,{class:'gw-legend'});
+  legend.append(el('span',l('Bespielt','Played'),{class:'gw-legend-played'}),el('span',l('Noch nicht bespielt','Not yet played'),{class:'gw-legend-unplayed'}));
+  atlas.append(heading,pan,tools,count,legend);
+  host.replaceChildren(atlas,el('label',l('Region','Region'),{for:'gtRegionSelect'}),select,detail);
   renderRegion();
 }
 let passportActive='',returningToPass=false;
