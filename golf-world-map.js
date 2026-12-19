@@ -208,19 +208,23 @@
    // Always show the same compact chooser, including for a single golf course.
    pinChoices.append(el('strong',t('Golfplätze an dieser Stelle','Courses near this point')));
    for(const p of nearby.sort((a,b)=>a.course.name.localeCompare(b.course.name,locale))){
-    pinChoices.append(button(isoFlag(p.course.country)+' '+p.course.name,()=>onCourse(p.course.key),{class:'gw-pin-choice','data-gw-choice':p.course.key}));
+    const suffix=p.precision==='historical'||p.precision==='historical-address'?t(' · ehem.',' · former'):p.precision==='resort'?t(' · Resort',' · resort'):'';
+    pinChoices.append(button(isoFlag(p.course.country)+' '+p.course.name+suffix,()=>onCourse(p.course.key),{class:'gw-pin-choice','data-gw-choice':p.course.key}));
    }
    pinChoices.hidden=false;
   }
-  for(const {course,point:p,precision} of pins){
+  for(const pin of pins){
+   const {course,point:p,precision}=pin;
    const node=svg('g',{'data-gw-course':course.key,class:'gw-flag'});
    node.append(svg('circle',{cx:0,cy:-7,r:22,class:'gw-hit'}),
     svg('circle',{cx:0,cy:-7,r:8,class:'gw-pin-disc'}),
     svg('path',{d:'M0 0V-13L6-10 0-7 M-3 0H3',class:'gw-pin-flag'}));
-   action(node,course.name,()=>openPin({course,point:p}));
+   action(node,course.name,()=>openPin(pin));
    if(precision==='facility')node.querySelector('title').textContent+=' · '+t('Platzlage','Course location');
    if(precision==='manual')node.querySelector('title').textContent+=' · '+t('Manuell gesetzt','Manually set');
    if(precision==='historical')node.querySelector('title').textContent+=' · '+t('Ehemaliges Golfplatzgelände','Former golf course site');
+   if(precision==='historical-address')node.querySelector('title').textContent+=' · '+t('Historische Adresse (ungefähre Lage)','Historical address (approximate location)');
+   if(precision==='resort')node.querySelector('title').textContent+=' · '+t('Resortlage, keine Abschlagposition','Resort location, not a tee position');
    symbols.push([node,project(...p),1]);canvas.append(node);
   }
   const tool=el('div',null,{class:'gw-tools'});

@@ -4,6 +4,7 @@ Usage: python build-travel-maps.py WORLD_INPUT.geojson STATES_INPUT.geojson > go
 See GOLF-TRAVEL-MAPS.md for source URLs and classification choices.
 """
 import collections, json, math, sys
+from pathlib import Path
 
 CONTINENT={'RE':'Africa','TF':'Antarctica','IO':'Asia','CC':'Oceania','CX':'Oceania',
            'HM':'Antarctica','SH':'Africa','GS':'Antarctica','BV':'Antarctica','PN':'Oceania'}
@@ -89,17 +90,18 @@ def d2(p,a,b):
     t=min(1,max(0,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/den)) if den else 0
     return (p[0]-a[0]-t*dx)**2+(p[1]-a[1]-t*dy)**2
 
-def simplify(points,eps):
+def simplify(points,eps,focus=()):
     if len(points)>1 and points[0]==points[-1]: points=points[:-1]
     if len(points)<4: return points
     # Opposite anchor avoids a closed ring's coincident endpoints.
     anchor=max(range(1,len(points)),key=lambda j:d2(points[j],points[0],points[0]))
     closed=points+points[:1]; keep={0,anchor,len(points)}
+    tolerances=[min(eps,.008) if any(abs(p[0]-x)<2 and abs(p[1]-y)<2 for x,y in focus) else eps for p in closed]
     todo=[(0,anchor),(anchor,len(points))]
     while todo:
         a,b=todo.pop()
-        best,j=max(((d2(closed[i],closed[a],closed[b]),i) for i in range(a+1,b)),default=(0,a))
-        if best>eps*eps:
+        best,j=max(((d2(closed[i],closed[a],closed[b])/tolerances[i]**2,i) for i in range(a+1,b)),default=(0,a))
+        if best>1:
             keep.add(j); todo.extend(((a,j),(j,b)))
     out=[closed[i] for i in sorted(keep) if i<len(points)]
     if len(out)<3:
@@ -110,14 +112,14 @@ def simplify(points,eps):
 def number(x):
     return f'{x:.1f}'.rstrip('0').rstrip('.').replace('-0','0') if abs(x)<0.05 else f'{x:.1f}'.rstrip('0').rstrip('.')
 
-def ring_path(points,eps,precision=1):
-    ps=simplify(points,eps)
+def ring_path(points,eps,precision=1,focus=()):
+    ps=simplify(points,eps,focus)
     ps=list(dict.fromkeys((round(x,precision),round(y,precision)) for x,y in ps))
     if len(ps)<3 or not ring_area(ps): return ''
     return 'M'+' '.join((number(x) if precision==1 else str(x))+','+(number(y) if precision==1 else str(y)) for x,y in ps)+'Z'
 
 def round_position(x): return round(x,1)
-def build_shape(polys,bounds,width,height,eps,minarea,labels,precision=1):
+def build_shape(polys,bounds,width,height,eps,minarea,labels,precision=1,focus=()):
     xmin,ymin,xmax,ymax=bounds
     def xy(x,y): return ((x-xmin)/(xmax-xmin)*width,(ymax-y)/(ymax-ymin)*height)
     def ring(r):
@@ -134,13 +136,17 @@ def build_shape(polys,bounds,width,height,eps,minarea,labels,precision=1):
     if not valid: return None
     maxarea,outer,_=valid[0]
     path=''
+    projected=[xy(lon,lat) for lat,lon in focus if xmin<lon<xmax and ymin<lat<ymax]
     for i,(area,p,holes) in enumerate(valid):
-        if i and area<minarea: break
-        path+=ring_path(p,eps if area>=10 else min(eps,0.12),precision)
+        px,py=zip(*p)
+        near=[(x,y) for x,y in projected if min(px)-2<x<max(px)+2 and min(py)-2<y<max(py)+2]
+        if i and area<minarea and not near: continue
+        high=max(precision,3) if near else precision
+        path+=ring_path(p,eps if area>=10 else min(eps,0.12),high,near)
         for h in holes:
             inner=ring(h)
-            if len(inner)>2 and ring_area(inner)>minarea:
-                path+=ring_path(inner,eps,precision)
+            if len(inner)>2 and ring_area(inner)>(.0001 if near else minarea):
+                path+=ring_path(inner,eps,high,near)
     # A curated source label on land is preferred; otherwise SVG coordinates
     # come from the primary polygon's vertex mean (navigation hint, not a pin).
     points=[xy(x,y) for x,y in labels if xmin<x<xmax and ymin<y<ymax]
@@ -178,7 +184,7 @@ def feature_score(f,id):
     if id in preferred and g==preferred[id]: return 2
     return int(a==g)
 
-def world_map(groups,europe):
+def world_map(groups,europe,focus):
     # Equirectangular views with different lateral scale and resolution.
     # Greenland and Antarctica are retained in world only.
     bounds,width,height,eps,minarea=((-31,31,55,82),980,760,.85,.55) if europe else ((-180,-89.999,180,90),1000,500,.65,.42)
@@ -204,7 +210,7 @@ def world_map(groups,europe):
         # at deeper zoom rather than dropping them at overview scale.
         detail=not europe and id=='BS'
         shape=build_shape([poly for f in fs for poly in polygons(f['geometry'])],bounds,width,height,
-                          .003 if detail else eps,.0001 if detail else minarea,labels,4 if detail else 1)
+                          .003 if detail else eps,.0001 if detail else minarea,labels,4 if detail else 1,focus.get(id,()))
         if shape: rs.append(dict(id=id,de=de,en=en,continent=continent,europe=is_europe,aliases=sorted(aliases),**shape))
     return dict(viewBox=f'0 0 {width} {height}',regions=rs)
 
@@ -224,7 +230,12 @@ def germany_map(features):
 def main():
     world,states=[json.load(open(f,encoding='utf-8'))['features'] for f in sys.argv[1:]]
     grouped=world_groups(world)
-    data=dict(world=world_map(grouped,False),europe=world_map(grouped,True),germany=germany_map(states))
+    # Use only the reproducible public facility dataset; never personal visits.
+    source=Path(__file__).with_name('golf-world-pins.js').read_text(encoding='utf-8')
+    pins=json.loads(source.split('globalThis.GolfWorldPublicPins=',1)[1].strip().rstrip(';'))
+    focus=collections.defaultdict(list)
+    for p in pins: focus[p['country']].append(p['point'])
+    data=dict(world=world_map(grouped,False,focus),europe=world_map(grouped,True,focus),germany=germany_map(states))
     ww={r['id']:r for r in data['world']['regions']}
     assert {'FR','GP','MQ','GF','RE','YT','MF','SX','BL','CW','AW','BQ','BB','LC','DM','GD','BS','KN','AG','VG','VI','MC','VA','SM','GB','US','UM','DO'}<=set(ww)
     assert ww['GP']['continent']==ww['MQ']['continent']=='North America'
