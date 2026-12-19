@@ -33,9 +33,7 @@ const locale=(a,b)=>a.localeCompare(b,l('de','en'));
 const list=(values)=>new Intl.ListFormat(l('de','en')).format(values);
 const countries=new Map(M.world.regions.map(r=>[r.id,r]));
 const countryIndex=S.regionIndex(M.world.regions);
-const regionsSorted={};
-let sortedLang='';
-let dialog,tab='germany',selected='',zoom=1,model,pan,detail,select,svgMap,minus,plus,centerBtn,editorOpen=false;
+let dialog,tab='germany',selected='',model,detail,atlasMap,editorOpen=false;
 let opener=null, worldMode=false;
 const own=()=>data.profile?.id;
 const readOverrides=()=>own()&&Object.hasOwn(data.travelGeo||{},own())?data.travelGeo[own()]:{};
@@ -59,23 +57,6 @@ function saveOverride(place,country,state){
     return true;
   }catch{return false;}
 }
-function setZoom(next,focus){
-  const old=zoom;
-  zoom=Math.max(1,Math.min(8,next));
-  const cx=(pan.scrollLeft+pan.clientWidth/2)/old,cy=(pan.scrollTop+pan.clientHeight/2)/old;
-  svgMap.style.width=(100*zoom)+'%';
-  pan.classList.toggle('gt-map-zoomed',zoom>1);
-  minus.disabled=zoom<=1;plus.disabled=zoom>=8;
-  centerBtn.disabled=zoom<=1;
-  if(focus&&Number.isFinite(focus.x)&&Number.isFinite(focus.y)){
-    const vv=M[tab].viewBox.split(/\s+/).map(Number),w=svgMap.clientWidth,h=svgMap.clientHeight;
-    pan.scrollLeft=(focus.x-vv[0])/vv[2]*w-pan.clientWidth/2;
-    pan.scrollTop=(focus.y-vv[1])/vv[3]*h-pan.clientHeight/2;
-  }else{
-    pan.scrollLeft=cx*zoom-pan.clientWidth/2;
-    pan.scrollTop=cy*zoom-pan.clientHeight/2;
-  }
-}
 function flagLabel(node,course){
   const emoji=S.courseFlag(course,M);
   if(!emoji)return node;
@@ -83,12 +64,6 @@ function flagLabel(node,course){
   return node;
 }
 const flagTitle=(tag,course)=>flagLabel(el(tag,course.name),course);
-function selectRegion(id){
-  selected=id;
-  select.value=id;
-  svgMap.querySelectorAll('[data-region]').forEach(n=>n.classList.toggle('gt-selected',n.getAttribute('data-region')===id));
-  renderRegion();
-}
 let restoreRegionMetric=null;
 function regionScore(r,metric){
  const idx=data.archive.findIndex(a=>a===r||(a?.guests||[]).includes(r));
@@ -104,6 +79,8 @@ function regionScore(r,metric){
   tab=previous.tab;selected=previous.selected;
   restoreRegionMetric={region:selected,key:metric};
   openTravel($(previous.worldMode?'golfWorldTile':'golfTravelTile'),previous.worldMode,true);
+    atlasMap?.restore(previous.atlas);
+    dialog.scrollTop=previous.scroll;
  };
 }
 function statGrid(values,rows,summary,regionId){
@@ -166,11 +143,13 @@ function statGrid(values,rows,summary,regionId){
  return frame;
 }
 function openCourseHistory(key){
+  const previous={tab,selected,worldMode,atlas:atlasMap?.snapshot(),scroll:dialog.scrollTop};
   dialog.close();
-  const previous={tab,selected,worldMode};
   GolfPlayedCourses.reveal(key,()=>{
     tab=previous.tab;selected=previous.selected;
     openTravel($(previous.worldMode?'golfWorldTile':'golfTravelTile'),previous.worldMode,true);
+    atlasMap?.restore(previous.atlas);
+    dialog.scrollTop=previous.scroll;
   });
   show('stats');
   // The worldwide view is all-time; a year filter must not hide the selected history.
@@ -207,7 +186,7 @@ function renderRegion(region=M[tab].regions.find(r=>r.id===selected),rows=model.
     ['eagles','Eagles',a.rounds?a.eagles:'–'],['birdies','Birdies',a.rounds?a.birdies:'–'],['pars','Pars',a.rounds?a.pars:'–'],
     ['first',l('Erster Besuch','First visit'),fmtDate(a.first)],['last',l('Letzter Besuch','Last visit'),fmtDate(a.last)]
   ],rows,a,region.id);
-  if(tab!=='world')detail.append(metrics);
+
   detail.append(el('h4',l('Bespielte Golfplätze','Courses played')));
   const ul=el('ul',null,{class:'gt-courses gw-course-links'});
   const pinpoint=new Set(pins.map(p=>p.course.key));
@@ -215,81 +194,21 @@ function renderRegion(region=M[tab].regions.find(r=>r.id===selected),rows=model.
     const li=el('li');
     li.append(flagLabel(btn(c.name+' ›',()=>openCourseHistory(c.key),{class:'secondary','data-gw-history':c.key}),c));
     li.append(el('span',c.entries.length?c.entries.length+' '+l(c.entries.length===1?'Runde':'Runden',c.entries.length===1?'round':'rounds'):c.visits.length?l('Historischer Besuch · keine Scorecard','Historical visit · no scorecard'):l('Historisch gespielt · keine Scorecard','Played historically · no scorecard')));
-    if(tab==='world'&&!pinpoint.has(c.key))li.append(el('small',l('Ohne Kartenmarkierung','No map pin')));
+    if(!pinpoint.has(c.key))li.append(el('small',l('Ohne Kartenmarkierung','No map pin')));
     if(c.visits.length)li.append(el('small',c.visits.length+' · '+l('Besuche ohne Scorecard','Visits without scorecard')));
     if(c.architects.size)li.append(el('small',l('Architektur: ','Architecture: ')+list([...c.architects.values()].sort(locale))));
     ul.append(li);
   }
   detail.append(ul);
-  if(tab==='world')detail.append(metrics);
+  detail.append(metrics);
 }
 function renderMap(host){
-  if(tab==='world'){
-    detail=el('section',null,{class:'gt-detail gw-detail','aria-live':'polite','aria-label':l('Land im Detail','Country details')});
-    GolfWorldMap.mount(host,{roster:model,map:M.world,t:l,el,svg,button:btn,detail,selected,
-      normalize:S.key, countryOf:c=>S.resolveCountry(c.territory||c.countryCode||c.country,countryIndex),
-      records:globalThis.GolfbagGPSStore?.records()||{},
-      onPick:(id,r,rows,pins)=>{selected=id;renderRegion(r,rows,pins);},onCourse:openCourseHistory,onMissing:trigger=>GolfPlaceAdmin.showMissing(trigger)});
-    return;
-  }
-
-  const language=l('de','en');
-  if(language!==sortedLang){for(const k of Object.keys(regionsSorted))delete regionsSorted[k];sortedLang=language;}
-  const map=M[tab],regions=(regionsSorted[tab]??=[...map.regions].sort(order));
-  zoom=1;
-  if(!map.regions.some(r=>r.id===selected))selected='';
-  svgMap=svg('svg',{viewBox:map.viewBox,role:'img','aria-label':langMap()[tab],class:'gt-map'});
-  for(const marker of [false,true]){
-    for(const r of map.regions){
-      const isMarker=r.tiny||!r.path;
-      if(marker&&!isMarker)continue;
-      if(!marker&&!r.path)continue;
-      if(marker&&(!Number.isFinite(r.x)||!Number.isFinite(r.y)))continue;
-      const path=marker?svg('circle',{cx:r.x,cy:r.y,r:4}):svg('path',{d:r.path,'fill-rule':'evenodd'});
-      path.setAttribute('class','gt-region'+(model.byRegion.has(r.id)?' gt-played':'')+(r.id===selected?' gt-selected':'')+(marker?' gt-marker':''));
-      path.setAttribute('data-region',r.id);
-      const t=svg('title');
-      t.textContent=name(r)+(model.byRegion.has(r.id)?' · '+l('bespielt','played'):'');
-      path.append(t);
-      path.addEventListener('click',()=>selectRegion(r.id));
-      svgMap.append(path);
-    }
-  }
-  pan=el('div',null,{class:'gt-map-pan',tabindex:'0','aria-label':l('Karte. Zum Verschieben bei Vergrößerung scrollen.','Map. Scroll to pan when zoomed in.')});
-  pan.append(svgMap);
-  minus=btn('−',()=>setZoom(zoom/1.6),{'aria-label':l('Verkleinern','Zoom out')});
-  plus=btn('+',()=>{
-    const target=zoom===1?map.regions.find(r=>r.id===selected):null;
-    setZoom(zoom*1.6,target);
-  },{'aria-label':l('Vergrößern','Zoom in')});
-  centerBtn=btn(l('Zurücksetzen','Reset'),()=>setZoom(1));
-  minus.disabled=centerBtn.disabled=true;
-  const tools=el('div',null,{class:'gt-tools'});
-  tools.append(minus,plus,centerBtn);
-  select=el('select',null,{id:'gtRegionSelect'});
-  select.append(el('option',l('Region auswählen …','Choose a region …'),{value:''}));
-  // List all regions, with played regions shown first and tiny islands selectable even when dots overlap.
-  for(const played of [true,false]){
-    const matches=regions.filter(r=>model.byRegion.has(r.id)===played);
-    if(!matches.length)continue;
-    const group=el('optgroup',null,{label:played?l('Bespielt','Played'):l('Noch nicht bespielt','Not yet played')});
-    for(const r of matches)group.append(el('option',name(r),{value:r.id}));
-    select.append(group);
-  }
-  select.value=selected;
-  select.addEventListener('change',()=>{selectRegion(select.value);if(zoom>1)setZoom(zoom,map.regions.find(r=>r.id===selected));});
-  detail=el('section',null,{class:'gt-detail','aria-live':'polite','aria-label':l('Region im Detail','Region details')});
-  const atlas=el('div',null,{class:'gt-atlas-card gt-local-atlas'});
-  const heading=el('div',null,{class:'gt-atlas-heading'});
-  heading.append(el('small',l('MEINE GOLFWELT','MY GOLF WORLD')),el('h3',langMap()[tab]));
-  const played=map.regions.filter(r=>model.byRegion.has(r.id)).length;
-  const count=el('div',null,{class:'gt-atlas-count'});
-  count.append(el('strong',played+' / '+map.regions.length),el('span',tab==='germany'?l('Bundesländer bespielt','States played'):l('Kartenregionen bespielt','Map regions played')),el('span',new Intl.NumberFormat(language,{style:'percent',maximumFractionDigits:1}).format(played/Math.max(1,map.regions.length)),{class:'gt-atlas-percent'}));
-  const legend=el('div',null,{class:'gw-legend'});
-  legend.append(el('span',l('Bespielt','Played'),{class:'gw-legend-played'}),el('span',l('Noch nicht bespielt','Not yet played'),{class:'gw-legend-unplayed'}));
-  atlas.append(heading,pan,tools,count,legend);
-  host.replaceChildren(atlas,el('label',l('Region','Region'),{for:'gtRegionSelect'}),select,detail);
-  renderRegion();
+  detail=el('section',null,{class:'gt-detail gw-detail','aria-live':'polite','aria-label':l('Region im Detail','Region details')});
+  atlasMap=GolfWorldMap.mount(host,{kind:tab,roster:model,map:M[tab],t:l,el,svg,button:btn,detail,selected,
+    normalize:S.key,countryOf:c=>S.resolveCountry(c.territory||c.countryCode||c.country,countryIndex),
+    records:globalThis.GolfbagGPSStore?.records()||{},
+    onPick:(id,r,rows,pins)=>{selected=id;renderRegion(r,rows,pins);},onCourse:openCourseHistory,
+    onMissing:trigger=>GolfPlaceAdmin.showMissing(trigger)});
 }
 let passportActive='',returningToPass=false;
 const passportSort=rows=>[...rows].sort((a,b)=>locale(a.name,b.name));
@@ -314,8 +233,8 @@ function passGroups(groups,withMap=false){
   if(withMap){
    row.append(btn(l('Auf der Karte anzeigen','Show on map'),()=>{
     dialog.querySelector('[data-map="germany"]')?.click();
-    selectRegion(g.id);
-    pan?.scrollIntoView({block:'nearest'});
+    atlasMap?.selectRegion(g.id,true);
+    atlasMap?.canvas.scrollIntoView({block:'nearest'});
    },{class:'secondary'}));
   }
   out.append(row);
@@ -698,7 +617,7 @@ function mount(menu){
   menu.append(tile,mapTile);
 }
 document.addEventListener('golf-place-map-change',()=>{
- if(!dialog?.open||tab!=='world'||visitMode)return;
+ if(!dialog?.open||visitMode)return;
  const host=dialog.querySelector('.gt-map-area');
  if(host){model=compute();renderMap(host);}
 });

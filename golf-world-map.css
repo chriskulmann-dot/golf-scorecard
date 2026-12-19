@@ -57,7 +57,8 @@
 .gt-atlas-card .gt-region.gt-selected,.gw-world .gt-atlas-card .gt-region.gt-selected{stroke:#fff3cd;stroke-width:1.65}
 .gw-world .gt-atlas-card .gw-point.gt-played .gw-dot{fill:var(--atlas-played);stroke:#d4f7ec;stroke-width:.55}
 .gw-world .gt-atlas-card .gw-point.gt-selected .gw-dot{stroke:#fff3cd;stroke-width:1.4}
-.gw-overview .gw-flag :is(.gw-pin-disc,.gw-pin-flag,.gw-hit){transform:scale(.53)}
+.gw-overview .gw-flag :is(.gw-pin-disc,.gw-pin-flag){transform:scale(.53)}
+.gw-flag .gw-hit{pointer-events:all}
 .gw-hide-pins .gw-flag{display:none}
 .gw-pin-disc{fill:#e8f1df;stroke:#263e42;stroke-width:1.3}
 .gw-pin-flag{fill:#eeb66e;stroke:#314542}
@@ -80,3 +81,57 @@
 .gt-local-atlas .gt-map-pan:not(.gt-map-zoomed) .gt-map{max-height:min(50dvh,400px)}
 .gw-overview .gw-point:not(.gt-played) .gw-dot{r:1.25;stroke-width:.35;opacity:.82}
 .gw-overview .gw-point.gt-played .gw-dot{r:2.2}
+
+.gw-pin-choices:not([hidden]){display:grid;gap:6px;margin:0 12px 12px;padding:10px;border:1px solid #5c6b70;border-radius:12px;background:#344247;color:#f2f8f6}
+.gt-dialog .gw-pin-choices .gw-pin-choice{width:100%;min-height:44px;text-align:left;white-space:normal;background:#476760;color:#f2f8f6;border:1px solid #83b8ae;border-radius:10px}
+
+.gw-svg path.gt-region{vector-effect:non-scaling-stroke;stroke-width:.55px}
+.gw-svg path.gt-region.gt-selected{stroke-width:1.5px}
+[data-atlas-kind=germany] .gw-svg{max-width:450px}
+[data-atlas-kind=europe] .gw-svg{max-width:690px}
+@media(max-width:400px){
+ .gt-dialog .gt-tabs button{font-size:.86rem;white-space:nowrap;overflow-wrap:normal;padding-inline:3px}
+ .gt-atlas-card .gw-tools{display:grid;grid-template-columns:44px 44px minmax(0,1fr) minmax(0,1fr);padding-inline:8px;gap:4px;width:100%;box-sizing:border-box}
+ .gt-dialog .gw-tools .gw-reset{width:100%;min-width:0;padding-inline:3px;font-size:.72rem}
+}
+
+/* A shorter atlas on small screens; SVG width and height stay proportional.
+   Keep the actual geographic projection, touch targets and zoom levels intact. */
+.gw-world .gw-header{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:6px;padding:10px 12px 4px}
+.gw-header small{display:block;font-size:.63rem;line-height:1.15;letter-spacing:.08em}
+.gw-world .gw-header h3{font-size:1.12rem;margin:3px 0 0;line-height:1.2}
+.gw-count{align-self:center;font-size:.74rem;white-space:nowrap;padding:.23rem .48rem}
+.gw-viewport{padding:3px 0 0}
+.gt-atlas-card .gw-tools{padding-block:4px 7px}
+.gt-atlas-count{gap:4px 6px;padding:8px 12px 4px;font-size:.76rem}
+.gt-atlas-count strong{font-size:1.05rem}
+.gt-atlas-card .gw-legend{padding:4px 12px 4px;gap:.15rem .65rem;line-height:1.25}
+.gt-atlas-card .gw-tip{margin:0 0 9px;padding:0 12px;line-height:1.3;font-size:.72rem}
+[data-atlas-kind=germany] .gw-svg{width:min(100%,36dvh,355px);height:auto}
+[data-atlas-kind=europe] .gw-svg{width:min(100%,53dvh,570px);height:auto}
+@media(max-width:600px){
+ [data-atlas-kind=germany] .gw-svg{width:min(100%,27dvh,215px)}
+ [data-atlas-kind=europe] .gw-svg{width:min(100%,37dvh,305px)}
+ .gt-dialog.gw-dialog{padding:10px}
+ .gt-dialog.gw-dialog .gt-bar{top:-10px;padding:4px 0;margin-bottom:5px}
+ .gw-dialog .gt-tabs{margin:5px 0}
+ .gw-dialog .gt-bar button{padding:6px 12px}
+ .gw-dialog .gt-tabs button{padding-block:5px}
+}
+
+/* Dense overview: preserve the map's intrinsic aspect ratio. Keep the
+   canvas and controls within a short phone viewport rather than stretching it. */
+[data-atlas-kind=world] .gw-svg{width:min(100%,68dvh,720px)}
+[data-atlas-kind=europe] .gw-svg{width:min(100%,34dvh,360px)}
+.gt-atlas-card .gw-tools{justify-content:center}
+.gt-atlas-card .gw-legend{justify-content:center}
+.gt-atlas-card .gw-tip{text-align:center;margin:0 0 5px}
+.gw-world .gw-header small{display:none}
+@media(max-width:600px){
+ [data-atlas-kind=world] .gw-svg{width:min(100%,57dvh,440px)}
+ [data-atlas-kind=europe] .gw-svg{width:min(100%,27dvh,245px)}
+ .gt-atlas-card .gw-tools{padding-block:2px 5px}
+ .gt-atlas-count{padding-block:5px 2px}
+ .gt-atlas-card .gw-legend{font-size:.69rem;padding-block:2px}
+ .gt-atlas-card .gw-tip{font-size:.68rem;margin-bottom:4px}
+}

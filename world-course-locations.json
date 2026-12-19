@@ -19,8 +19,8 @@
       "Mullet Bay – Sint Maarten"
     ],
     "point": [
-      18.051429,
-      -63.1190857
+      18.046355,
+      -63.1205642
     ],
     "source": "https://www.openstreetmap.org/way/967996614",
     "precision": "facility"
@@ -44,8 +44,8 @@
       "Lopesan Meloneras Golf"
     ],
     "point": [
-      27.7523246,
-      -15.6181864
+      27.7528221,
+      -15.6179821
     ],
     "source": "https://www.openstreetmap.org/relation/4523052",
     "precision": "facility"
@@ -70,8 +70,8 @@
       "Son Gual"
     ],
     "point": [
-      39.5677045,
-      2.8038089
+      39.566137,
+      2.8003376
     ],
     "source": "https://www.openstreetmap.org/way/60140256",
     "precision": "facility"
@@ -94,8 +94,8 @@
       "Golfclub Varus"
     ],
     "point": [
-      52.40491,
-      8.1591264
+      52.4043274,
+      8.1582001
     ],
     "source": "https://www.openstreetmap.org/relation/14192332",
     "precision": "facility"
@@ -107,8 +107,8 @@
       "Golfclub Markkleeberg"
     ],
     "point": [
-      51.2724389,
-      12.3521163
+      51.271135,
+      12.3512892
     ],
     "source": "https://www.openstreetmap.org/way/607700373",
     "precision": "facility"
@@ -120,8 +120,8 @@
       "Golf Club Osnabrück Dütetal"
     ],
     "point": [
-      52.302441,
-      7.9276121
+      52.3028849,
+      7.9269737
     ],
     "source": "https://www.openstreetmap.org/relation/14099151",
     "precision": "facility"
@@ -133,8 +133,8 @@
       "Golfclub Hude"
     ],
     "point": [
-      53.1033933,
-      8.4254944
+      53.1038784,
+      8.4242442
     ],
     "source": "https://www.openstreetmap.org/relation/19213794",
     "precision": "facility"
@@ -195,8 +195,8 @@
       "Golf & Country Club Leipzig"
     ],
     "point": [
-      51.374112,
-      12.6232657
+      51.3743149,
+      12.6181058
     ],
     "source": "https://www.openstreetmap.org/way/201375415",
     "precision": "facility"
@@ -221,8 +221,8 @@
       "Teeth of the dog"
     ],
     "point": [
-      18.4132772,
-      -68.9371607
+      18.4131582,
+      -68.9376939
     ],
     "source": "https://www.openstreetmap.org/relation/16868487",
     "precision": "facility"
@@ -247,8 +247,8 @@
       "Sandals Regency La Toc Golf Club"
     ],
     "point": [
-      14.0071713,
-      -61.0023648
+      14.0064088,
+      -61.0041105
     ],
     "source": "https://www.openstreetmap.org/way/276153796",
     "precision": "facility"
@@ -260,8 +260,8 @@
       "Golf Club Palheiro"
     ],
     "point": [
-      32.6534207,
-      -16.8654918
+      32.6542975,
+      -16.8661862
     ],
     "source": "https://www.openstreetmap.org/way/136516313",
     "precision": "facility"
@@ -273,8 +273,8 @@
       "Golf Club Santo de Serra"
     ],
     "point": [
-      32.7236411,
-      -16.7996514
+      32.7217376,
+      -16.7972368
     ],
     "source": "https://www.openstreetmap.org/way/26778626",
     "precision": "facility"
@@ -371,8 +371,8 @@
       "Invergordon Golf Club"
     ],
     "point": [
-      57.695688,
-      -4.1878315
+      57.6944625,
+      -4.1910368
     ],
     "source": "https://www.openstreetmap.org/way/117871361",
     "precision": "facility"
@@ -396,8 +396,8 @@
       "Holyhead Golf Club"
     ],
     "point": [
-      53.2883728,
-      -4.6340338
+      53.2880508,
+      -4.6341031
     ],
     "source": "https://www.openstreetmap.org/relation/10677648",
     "precision": "facility"
@@ -408,8 +408,8 @@
       "Stoneham Golf Club"
     ],
     "point": [
-      50.9528997,
-      -1.3932199
+      50.953081,
+      -1.3899109
     ],
     "source": "https://www.openstreetmap.org/way/22820882",
     "precision": "facility"
@@ -432,8 +432,8 @@
       "Whitehead Golf Club"
     ],
     "point": [
-      54.7657254,
-      -5.7045405
+      54.7653211,
+      -5.7055335
     ],
     "source": "https://www.openstreetmap.org/relation/21995453",
     "precision": "facility"
@@ -471,11 +471,12 @@
       "Fota Island Golf Club"
     ],
     "point": [
-      51.9004818,
-      -8.2881874
+      51.8971508,
+      -8.2846394
     ],
     "source": "https://www.openstreetmap.org/way/635536175",
-    "precision": "facility"
+    "precision": "facility",
+    "note": "Representative point within verified OSM facility geometry and the Natural Earth land polygon."
   },
   {
     "country": "IE",
@@ -508,8 +509,8 @@
       "Lingan Golf Club"
     ],
     "point": [
-      46.1759276,
-      -60.0971785
+      46.1751557,
+      -60.0992726
     ],
     "source": "https://www.openstreetmap.org/way/106855438",
     "precision": "facility"
@@ -520,8 +521,8 @@
       "Granite Links Golf Club"
     ],
     "point": [
-      42.2386792,
-      -71.055887
+      42.2390934,
+      -71.0545622
     ],
     "source": "https://www.openstreetmap.org/relation/20313715",
     "precision": "facility"
@@ -544,8 +545,8 @@
       "Duran Golf Club"
     ],
     "point": [
-      28.2378847,
-      -80.7402496
+      28.2359925,
+      -80.7387431
     ],
     "source": "https://www.openstreetmap.org/relation/1158610",
     "precision": "facility"
@@ -570,8 +571,8 @@
       "Virgina Beach International Golf Club"
     ],
     "point": [
-      36.7590712,
-      -76.070382
+      36.7562396,
+      -76.0748512
     ],
     "source": "https://www.openstreetmap.org/way/679365139",
     "precision": "facility"
@@ -583,8 +584,8 @@
       "Cozumel Golf & Country Club"
     ],
     "point": [
-      20.5516513,
-      -86.9225927
+      20.544715,
+      -86.9212458
     ],
     "source": "https://www.openstreetmap.org/way/32541697",
     "precision": "facility"
@@ -613,5 +614,280 @@
     ],
     "source": "https://www.openstreetmap.org/way/26542161",
     "precision": "facility"
+  },
+  {
+    "country": "JM",
+    "names": [
+      "Tryall Golf Club",
+      "The Tryall Golf Club",
+      "The Tryall Club",
+      "Tryall Golf Course",
+      "Tryall Club",
+      "Tryall Club Golf Course"
+    ],
+    "point": [
+      18.4473211,
+      -78.0607033
+    ],
+    "source": "https://www.openstreetmap.org/way/373163408",
+    "precision": "facility",
+    "note": "Representative point within verified OSM facility geometry and the Natural Earth land polygon."
+  },
+  {
+    "country": "JM",
+    "names": [
+      "Cinnamon Hill",
+      "Cinnamon Hill Golf Club",
+      "Cinnamon Hill Golf Course",
+      "Rose Hall Cinnamon Hill",
+      "Cinnamon Hill Golf Club at Rose Hall",
+      "Cinnamon Hill Golf Course at Rose Hall"
+    ],
+    "point": [
+      18.5224393,
+      -77.8141301
+    ],
+    "source": "https://www.openstreetmap.org/way/373434536",
+    "precision": "facility"
+  },
+  {
+    "country": "JM",
+    "names": [
+      "White Witch",
+      "White Witch Golf Club",
+      "White Witch Golf Course",
+      "The White Witch Golf Club",
+      "White Witch Course",
+      "White Witch Golf Course at Rose Hall"
+    ],
+    "point": [
+      18.5094379,
+      -77.8212844
+    ],
+    "source": "https://www.openstreetmap.org/way/373438961",
+    "precision": "facility"
+  },
+  {
+    "country": "TT",
+    "names": [
+      "Tobago Plantations Golf & Country Club",
+      "Tobago Plantations Golf and Country Club",
+      "Tobago Plantations Golf Club",
+      "Plantations Golf Club",
+      "Plantations Golf Course",
+      "Tobago Plantations Golf Course",
+      "Tobago Plantations",
+      "Magdalena Grand Golf Club",
+      "Magdalena Grand Golf Course"
+    ],
+    "point": [
+      11.1513364,
+      -60.7848566
+    ],
+    "source": "https://www.openstreetmap.org/way/1169538421",
+    "precision": "facility",
+    "note": "Representative point within verified OSM facility geometry and the Natural Earth land polygon."
+  },
+  {
+    "country": "US",
+    "names": [
+      "Melreese Golf & Country Club",
+      "Melreese International",
+      "Melreese Golf and Country Club",
+      "Melreese Country Club",
+      "Melreese Golf Course",
+      "International Links Miami",
+      "International Links Miami - Melreese Country Club",
+      "Miami International Links",
+      "International Links Melreese Country Club",
+      "International Links / Melreese Country Club",
+      "Melreese Golf Club"
+    ],
+    "point": [
+      25.7922559,
+      -80.259711
+    ],
+    "source": "https://www.openstreetmap.org/way/1300303135",
+    "precision": "historical",
+    "note": "Former Melreese golf course site; point inside current Nu Stadium footprint on the former course. Historical address: 1802 NW 37th Avenue, Miami FL 33125."
+  },
+  {
+    "country": "CA",
+    "names": [
+      "Rockwood Park Golf Club",
+      "Rockwood Park Golf Course",
+      "Rockwood Park Municipal Golf Course",
+      "Golf Rockwood"
+    ],
+    "point": [
+      45.3117097,
+      -66.0689223
+    ],
+    "source": "https://www.openstreetmap.org/way/62218188",
+    "precision": "facility"
+  },
+  {
+    "country": "CA",
+    "names": [
+      "Belverdere Golf Club",
+      "Belvedere Golf Club",
+      "Belvedere Golf & Country Club",
+      "Belvedere Golf Club Inc"
+    ],
+    "point": [
+      46.2575783,
+      -63.1096303
+    ],
+    "source": "https://www.openstreetmap.org/way/157136719",
+    "precision": "facility",
+    "note": "Representative point within verified OSM facility geometry and the Natural Earth land polygon."
+  },
+  {
+    "country": "US",
+    "names": [
+      "Signature at Westneck",
+      "The Signature at West Neck",
+      "Signature at West Neck",
+      "The Signature at Westneck"
+    ],
+    "point": [
+      36.7313378,
+      -76.0650902
+    ],
+    "source": "https://www.openstreetmap.org/relation/13817515",
+    "precision": "historical",
+    "note": "Former Signature at West Neck; original course closed September 2019. OSM abandoned course polygon, confirmed by City of Virginia Beach."
+  },
+  {
+    "country": "US",
+    "names": [
+      "Patriots Point Links",
+      "Patriots Point Golf Links",
+      "Patriot Point Links on Charleston Harbor"
+    ],
+    "point": [
+      32.7922685,
+      -79.895224
+    ],
+    "source": "https://www.openstreetmap.org/way/39012624",
+    "precision": "facility",
+    "note": "Representative point within verified OSM facility geometry and the Natural Earth land polygon."
+  },
+  {
+    "country": "US",
+    "names": [
+      "Silver Lake Golf Course",
+      "Silver Lake Golf Club"
+    ],
+    "point": [
+      40.6253098,
+      -74.0994376
+    ],
+    "source": "https://www.openstreetmap.org/way/33872010",
+    "precision": "facility"
+  },
+  {
+    "country": "US",
+    "names": [
+      "Skyway Golf Club",
+      "Skyway Golf Course",
+      "Skyway Golf Course at Lincoln Park West"
+    ],
+    "point": [
+      40.7303031,
+      -74.0893992
+    ],
+    "source": "https://www.openstreetmap.org/way/1588357153",
+    "precision": "facility"
+  },
+  {
+    "country": "CW",
+    "names": [
+      "Blue Bay Beach Resort",
+      "Blue Bay Golf & Beach Resort",
+      "Blue Bay Golf Course",
+      "Blue Bay Golf"
+    ],
+    "point": [
+      12.1377873,
+      -68.9926533
+    ],
+    "source": "https://www.openstreetmap.org/way/394996580",
+    "precision": "facility"
+  },
+  {
+    "country": "CO",
+    "names": [
+      "TPC at Karibana",
+      "TPC Cartagena at Karibana",
+      "Club Karibana",
+      "Karibana Golf Resort"
+    ],
+    "point": [
+      10.5416693,
+      -75.491696
+    ],
+    "source": "https://www.openstreetmap.org/node/4228091890",
+    "precision": "resort",
+    "note": "Named Golf Resort site at Punta de Canoa, not a surveyed tee or course boundary."
+  },
+  {
+    "country": "DE",
+    "names": [
+      "Golfclub Thülsfelder Talsperre e.V.",
+      "Golfclub Thülsfelder Talsperre"
+    ],
+    "point": [
+      52.9006832,
+      7.9699804
+    ],
+    "source": "https://www.openstreetmap.org/way/89154495",
+    "precision": "facility"
+  },
+  {
+    "country": "DE",
+    "names": [
+      "Golfclub Gut Ahrendshof",
+      "Golfclub Gut Arenshorst",
+      "Golf- und Country-Club Gut Arenshorst"
+    ],
+    "point": [
+      52.3563261,
+      8.2815914
+    ],
+    "source": "https://www.openstreetmap.org/way/224520660",
+    "precision": "historical",
+    "note": "Original club parking area; Gut Arenshorst ceased golfing operations in January 2020."
+  },
+  {
+    "country": "DE",
+    "names": [
+      "Golfclub Rhein-Main e.V.",
+      "Golfclub Rhein-Main",
+      "Rheinblick Golf Course"
+    ],
+    "point": [
+      50.07747,
+      8.1627
+    ],
+    "source": "https://www.openstreetmap.org/way/38449309",
+    "precision": "facility",
+    "note": "Golfclub Rhein-Main plays the Rheinblick Golf Course."
+  },
+  {
+    "country": "US",
+    "names": [
+      "Sable Oaks",
+      "Sable Oaks Golf Club",
+      "Sable Oaks Country Club"
+    ],
+    "point": [
+      43.637839551854,
+      -70.343435795115
+    ],
+    "source": "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?address=505+Country+Club+Dr+South+Portland+ME+04106&benchmark=Public_AR_Current&format=json",
+    "precision": "historical-address",
+    "license": "US government public domain",
+    "note": "Former golf club, closed 2019. US Census TIGER matched original public street address (address-range estimate, not a tee or a surveyed course boundary)."
   }
 ]

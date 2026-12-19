@@ -1,0 +1,221 @@
+[
+  {
+    "country": "DE",
+    "names": [
+      "Achimer Golfclub · C",
+      "Achimer Golf Club C",
+      "Achimer Golfclub 9-Loch-Platz",
+      "Achimer Golfclub C-Platz"
+    ],
+    "point": [
+      53.0295684,
+      9.101165
+    ],
+    "source": "https://www.openstreetmap.org/way/155707890"
+  },
+  {
+    "country": "DE",
+    "names": [
+      "Achimer Golfclub · AB",
+      "Achimer Golf Club",
+      "Achimer Golfclub",
+      "Golf Club Achim"
+    ],
+    "point": [
+      53.0305451,
+      9.1021514
+    ],
+    "source": "https://www.openstreetmap.org/way/155707890"
+  },
+  {
+    "country": "DE",
+    "names": [
+      "Artland Golfclub",
+      "Golf & Country Club Artland",
+      "Golf and Country Club Artland",
+      "Golfclub Artland"
+    ],
+    "point": [
+      52.480599,
+      7.8812116
+    ],
+    "source": "https://www.openstreetmap.org/way/94512503"
+  },
+  {
+    "country": "MQ",
+    "names": [
+      "Empress Josephine Golf Course",
+      "Golf Départemental de L’Espérance",
+      "Golf Territorial de L’Espérance",
+      "Golf des Trois-Îlets"
+    ],
+    "point": [
+      14.5391054,
+      -61.0456886
+    ],
+    "source": "https://www.openstreetmap.org/relation/9486736"
+  },
+  {
+    "country": "BS",
+    "names": [
+      "Royal Blue Golf Club",
+      "Royal Blue Golf Course",
+      "Royal Blue",
+      "Jack Nicklaus Signature Golf Course Baha Mar"
+    ],
+    "point": [
+      25.064589,
+      -77.3940111
+    ],
+    "source": "https://www.openstreetmap.org/way/369143847"
+  },
+  {
+    "country": "GB",
+    "names": [
+      "Kilmacolm Golf Club"
+    ],
+    "point": [
+      55.889012,
+      -4.6185519
+    ],
+    "source": "https://www.openstreetmap.org/way/768628521"
+  },
+  {
+    "country": "ES",
+    "names": [
+      "Sherry Golf Jerez"
+    ],
+    "point": [
+      36.6592711,
+      -6.1557743
+    ],
+    "source": "https://www.openstreetmap.org/way/297353455"
+  },
+  {
+    "country": "US",
+    "names": [
+      "Kebo Valley Golf Club",
+      "Kebo Valley Club"
+    ],
+    "point": [
+      44.3812001,
+      -68.2214517
+    ],
+    "source": "https://www.openstreetmap.org/way/297679957"
+  },
+  {
+    "country": "DE",
+    "names": [
+      "Golfclub Habichtswald",
+      "Golfclub Habichtswald e.V."
+    ],
+    "point": [
+      52.2583942,
+      7.872786
+    ],
+    "source": "https://www.openstreetmap.org/way/44479832"
+  },
+  {
+    "country": "GB",
+    "names": [
+      "Royal Dornoch Golf Club",
+      "Royal Dornoch Championship",
+      "Royal Dornoch Championship Course"
+    ],
+    "point": [
+      57.8787089,
+      -4.023197
+    ],
+    "source": "https://www.openstreetmap.org/way/102270514"
+  },
+  {
+    "country": "US",
+    "names": [
+      "William J. Devine Memorial Course",
+      "Wiliam J. Devine Memorial Course",
+      "William J. Devine Golf Course",
+      "William J Devine Franklin Park Golf Course"
+    ],
+    "point": [
+      42.3013303,
+      -71.089548
+    ],
+    "source": "https://www.openstreetmap.org/way/1271412860"
+  },
+  {
+    "country": "IE",
+    "names": [
+      "Elmgreen Golf Club",
+      "Elmgreen Golf Course"
+    ],
+    "point": [
+      53.3863979,
+      -6.3489723
+    ],
+    "source": "https://www.openstreetmap.org/way/24497537"
+  },
+  {
+    "country": "GB",
+    "names": [
+      "Brokenhurst Manor",
+      "Brokenhurst Manor Golf Club"
+    ],
+    "point": [
+      50.8065179,
+      -1.5883313
+    ],
+    "source": "https://www.openstreetmap.org/way/80050129"
+  },
+  {
+    "country": "GB",
+    "names": [
+      "Came Down Golf Club",
+      "Came Down"
+    ],
+    "point": [
+      50.675557,
+      -2.4428337
+    ],
+    "source": "https://www.openstreetmap.org/way/142018031"
+  },
+  {
+    "country": "US",
+    "names": [
+      "Rockledge Country Club · Florida",
+      "Rockledge Golf & Country Club",
+      "Rockledge Country Club Florida"
+    ],
+    "point": [
+      28.3359802,
+      -80.7436125
+    ],
+    "source": "https://www.openstreetmap.org/way/219357088"
+  },
+  {
+    "country": "DE",
+    "names": [
+      "GolfPark Leipzig",
+      "Golfpark Leipzig Meisterschaftsplatz",
+      "GolfPark Leipzig Championship"
+    ],
+    "point": [
+      51.4077118,
+      12.4106714
+    ],
+    "source": "https://www.openstreetmap.org/way/28417623"
+  },
+  {
+    "country": "DO",
+    "names": [
+      "La Estancia Golf Resort",
+      "La Estancia",
+      "La Estancia Golf Club",
+      "La Estancia Golf & Country Club"
+    ],
+    "point": [
+      18.4439576,
+      -68.867965
+    ],
+    "source": "https://www.openstreetmap.org/way/446230829"
+  }
+]
