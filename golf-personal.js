@@ -95,15 +95,28 @@
    dialog.showModal();
    close.focus({preventScroll:true});
  }
+ function mountYear(host,dialog,resume){
+   root.GolfYear.mount(host,{language:selectLocale,resume,getState:()=>({
+     ownerId:data.profile?.id,whs:root.golfbagWHSData?.(),roster:records().roster,life:ownLife(),
+     dreams:root.golfMissionDreams?.()||[],missions:get('missions',data,data.profile?.id)||[],
+     diary:get('diary',data,data.profile?.id),maps:root.GolfTravelMaps,
+     countryKey:p=>GolfbagTravelStats.courseCountryLabel(p,GolfTravelMaps)?.id
+   }),openScorecard:(round,restore)=>{
+     if(!ownRounds().includes(round))return;
+     dialog.close();
+     archiveReturn=null;
+     viewRound(data.archive.indexOf(round),round);
+     const back=document.getElementById('archiveBack');
+     if(back)back.textContent=label('Zurück zu Mein Golfjahr','Back to My golf year');
+     if(back)back.onclick=()=>{
+       openStats('world');
+       const tile=document.getElementById('golfYearTile');
+       if(tile)openPanel(label('Mein Golfjahr','My golf year'),tile,(h,d)=>mountYear(h,d,restore));
+     };
+   }});
+ }
  const definitions=[
-   ['golfYearTile','📅','Mein Golfjahr','My golf year',()=>root.GolfYear,(host)=>{
-    root.GolfYear.mount(host,{language:selectLocale,getState:()=>({
-      ownerId:data.profile?.id,whs:root.golfbagWHSData?.(),roster:records().roster,life:ownLife(),
-      dreams:root.golfMissionDreams?.()||[],missions:get('missions',data,data.profile?.id)||[],
-      diary:get('diary',data,data.profile?.id),maps:root.GolfTravelMaps,
-      countryKey:p=>GolfbagTravelStats.courseCountryLabel(p,GolfTravelMaps)?.id
-    })});
-   },'#stats-world .stat-grid'],
+   ['golfYearTile','📅','Mein Golfjahr','My golf year',()=>root.GolfYear,mountYear,'#stats-world .stat-grid'],
 
    ['golfWeaknessTile','🎯','Meine Schwachstellen','My weak spots',()=>root.GolfWeakness,(host)=>{
     const {rounds,roster}=records();

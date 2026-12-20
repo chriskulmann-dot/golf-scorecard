@@ -33,3 +33,6 @@ Unter **Einstellungen → Meine Daten und Datenschutz** liegen die vollständige
 - 184 automatisierte Fachtests, darunter Regressionstests für Scorekarten, WHS, OpenGC, Fotozuordnung und Datenexport.
 - Mobilbrowser (320–390 px): Einstieg in die Demo, echte Offline-Neustarts per Service Worker, Exportdateien öffnen, 9-Loch-Mehrspieler und PDF-Vorschau, verschlüsselte Sicherung und falsches Passwort, Konfliktvorschau und Rückgängig, Duplikatschutz bei Fotobesuchen, größere Schrift und Tippen im Sonnenlicht-Modus.
 - Beispiel- und Testprofile statt echter Nutzerdaten. Kein Test auf physischem iPhone oder Platz in direkter Sonne. Teil-JSON/CSV/XLSX sind keine vollständigen Wiederherstellungsdateien.
+
+### Mein Golfjahr: Statistikdetails
+Kacheln mit › öffnen die zugehörigen Details für das angezeigte Jahr oder den eigenen Zeitraum. Bestwerte öffnen die Original-Scorecard; beim Zurückgehen bleiben Jahr und Zeitraum erhalten. Ohne Daten bleibt eine Kachel inaktiv. **English:** Tiles marked › show the data for the selected period; best-result tiles open the original scorecard. Empty tiles are not clickable.
