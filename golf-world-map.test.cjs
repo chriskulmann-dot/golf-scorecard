@@ -152,3 +152,19 @@ test('new facility entries outside North America are optional and country scoped
  assert.equal(result[1].precision,'resort');
  assert.equal(result[3].precision,'historical');
 });
+
+test('OpenGC facility clusters retain 31,102 valid points without thousands of DOM markers',()=>{
+ const raw=Array.from({length:31102},(_,i)=>({id:String(i),name:'Course '+i,country:'USA',coords:[-55+(i%112)*1.2,-179+((i*7)%358)]}));
+ raw.push({coords:[0,0]},{coords:[90,189]},{coords:['48',10]});
+ const xy=W.catalogLocations(raw,W.project);
+ assert.equal(xy.length,31102);
+ assert(xy.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)));
+ const world=W.clusterCatalog(xy,{x:0,y:0,z:1},1000,490,390);
+ assert.equal(world.reduce((sum,b)=>sum+b.n,0),31102);
+ assert(world.length<150);
+ assert(world.every(b=>b.examples.length<=8));
+ const [x,y]=W.project(45,-75);
+ const zoom=W.clusterCatalog(xy,{x:x-2,y:y-2,z:250},1000,490,390);
+ assert(zoom.reduce((sum,b)=>sum+b.n,0)<100);
+ assert.deepEqual(W.clusterCatalog(xy,{x:-30,y:-30,z:250},1000,490,390),[]);
+});

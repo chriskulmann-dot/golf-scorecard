@@ -135,3 +135,6 @@
  .gt-atlas-card .gw-legend{font-size:.69rem;padding-block:2px}
  .gt-atlas-card .gw-tip{font-size:.68rem;margin-bottom:4px}
 }
+
+.gw-catalog-active .gw-flag,.gw-hide-pins .gw-catalog-layer{display:none}
+.gw-catalog-point{cursor:pointer}

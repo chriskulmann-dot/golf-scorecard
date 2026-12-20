@@ -139,6 +139,30 @@
   return [selected,...pins.filter(p=>p.course.key!==selected.course.key&&km(p)<=radiusKm)];
  }
  const isoFlag=id=>/^[A-Z]{2}$/.test(id)?String.fromCodePoint(...[...id].map(s=>127397+s.charCodeAt(0))):'';
+ // Catalog points are facility locations only. Never add them to the roster,
+ // include them in region counts, or pass them to the GPS distance engine.
+ function clusterCatalog(points,view,w,h,pixels){
+  const span=w/view.z, height=h/view.z, cell=span*34/Math.max(240,pixels);
+  const bins=new Map();
+  let lo=0,hi=points.length;
+  while(lo<hi){const mid=(lo+hi)>>>1;if(points[mid].x<view.x)lo=mid+1;else hi=mid;}
+  for(let i=lo;i<points.length&&points[i].x<=view.x+span;i++){
+   const p=points[i];if(p.y<view.y||p.y>view.y+height)continue;
+   const key=Math.floor((p.x-view.x)/cell)+':'+Math.floor((p.y-view.y)/cell);
+   const b=bins.get(key)||{n:0,x:0,y:0,examples:[]};
+   b.n++;b.x+=p.x;b.y+=p.y;if(b.examples.length<8)b.examples.push(p);
+   bins.set(key,b);
+  }
+  return [...bins.values()].map(b=>({...b,x:b.x/b.n,y:b.y/b.n}));
+ }
+ function catalogLocations(rows,projectPoint){
+  return rows.flatMap(p=>{
+   const [lat,lon]=p.coords||[];
+   if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180||(!lat&&!lon))return [];
+   const [x,y]=projectPoint(lat,lon);
+   return [{id:p.id,name:String(p.name||''),country:String(p.country||''),city:String(p.city||''),x,y}];
+  }).sort((a,b)=>a.x-b.x);
+ }
  function mount(host,ctx){
   const {roster,map,t,el,svg,button,onPick,onCourse,normalize,countryOf}=ctx;
   const kind=ctx.kind||'world',world=kind==='world',germany=kind==='germany',frame=mapFrame(kind);
@@ -159,7 +183,15 @@
   const canvas=svg('svg',{viewBox:'0 0 '+W+' '+H,'aria-label':world?t('Interaktive Weltkarte','Interactive world map'):germany?t('Interaktive Deutschlandkarte','Interactive map of Germany'):t('Interaktive Europakarte','Interactive map of Europe'),class:'gw-svg',style:'aspect-ratio:'+W+'/'+H,tabindex:'0',role:'group'});
   const viewport=el('div',null,{class:'gw-viewport'});viewport.append(canvas);
   const view={x:0,y:0,z:1},symbols=[];
-  let selectedPin='';
+  let selectedPin='',catalogMode=false,catalogPoints=[],catalogEpoch=0,catalogFrame=0;
+  const catalogLayer=svg('g',{'data-gw-catalog-layer':'',class:'gw-catalog-layer'});
+  const catalogNotice=el('p',null,{class:'gw-tip',role:'status'});
+  const personalCaption=t('Meine gespielten Golfplätze','My played courses');
+  const catalogCaption=t('Alle Golfplätze weltweit','All golf courses worldwide');
+  const catalogAPI=globalThis.GolfbagOpenGCCatalog;
+  const mode=el('select',null,{'aria-label':t('Golfplatzebene','Course map layer'),'data-gw-catalog-mode':''});
+  mode.append(el('option',personalCaption,{value:'personal'}),el('option',catalogCaption,{value:'catalog'}));
+  const catalogCredit=el('a','OpenGC · ODbL 1.0',{href:'https://opendatacommons.org/licenses/odbl/1-0/',target:'_blank',rel:'noopener'});
   const pinChoices=el('div',null,{class:'gw-pin-choices',hidden:'hidden','aria-live':'polite'});
   const clearChoices=()=>{selectedPin='';pinChoices.hidden=true;pinChoices.replaceChildren();};
   let gesture,blockClick=false,blockTimer;
@@ -227,6 +259,54 @@
    if(precision==='resort')node.querySelector('title').textContent+=' · '+t('Resortlage, keine Abschlagposition','Resort location, not a tee position');
    symbols.push([node,project(...p),1]);canvas.append(node);
   }
+  canvas.append(catalogLayer);
+  function renderCatalog(){
+   catalogFrame=0;
+   if(!catalogMode||!canvas.isConnected)return;
+   const width=canvas.getBoundingClientRect().width||W,s=symbolScale();
+   const frag=document.createDocumentFragment();
+   for(const b of clusterCatalog(catalogPoints,view,W,H,width)){
+    const no=b.n===1, p=b.examples[0], label=no?p.name:(b.n+' '+t('Golfplätze','courses'));
+    const node=svg('g',{transform:'translate('+b.x+' '+b.y+') scale('+s+')','data-gw-course':'catalog',class:'gw-catalog-point'});
+    node.append(svg('circle',{r:16,class:'gw-hit'}),svg('circle',{r:no?5:11,fill:no?'#99dfd1':'#165f6a',stroke:'#c6fcef','stroke-width':1.3}));
+    if(!no){const number=svg('text',{'text-anchor':'middle',y:3,fill:'#fff','font-size':b.n>=1000?'6':'8','pointer-events':'none'});number.textContent=b.n;node.append(number);}
+    action(node,label,()=>{
+     clearChoices();
+     if(!no&&view.z<frame.max){
+      const z=Math.min(view.z*2.5,frame.max);set(limit({z,x:b.x-W/z/2,y:b.y-H/z/2},frame));return;
+     }
+     pinChoices.append(el('strong',label));
+     for(const q of b.examples)pinChoices.append(el('div',[q.name,q.city,q.country].filter(Boolean).join(' · ')));
+     if(b.n>b.examples.length)pinChoices.append(el('small',t('Weitere Plätze findest du über die OpenGC-Suche.','Find more courses in OpenGC search.')));
+     pinChoices.append(el('small',t('OpenGC · Platzlage, kein Grünziel','OpenGC · Course location, not a green target')));
+     pinChoices.hidden=false;
+    });frag.append(node);
+   }
+   catalogLayer.replaceChildren(frag);
+  }
+  function repaintCatalog(){
+   if(catalogMode&&!catalogFrame)catalogFrame=requestAnimationFrame(renderCatalog);
+  }
+  async function switchCatalog(){
+   const ticket=++catalogEpoch;
+   catalogMode=mode.value==='catalog';
+   canvas.classList.toggle('gw-catalog-active',catalogMode);
+   catalogNotice.hidden=!catalogMode;catalogCredit.hidden=!catalogMode;clearChoices();
+   if(!catalogMode){catalogLayer.replaceChildren();return;}
+   catalogNotice.textContent=t('Golfplätze werden geladen …','Loading courses …');
+   try{
+    const rows=await catalogAPI.mapPoints();
+    if(ticket!==catalogEpoch||!root.isConnected)return;
+    catalogPoints=catalogLocations(rows,project);
+    catalogNotice.textContent=catalogPoints.length
+     ?catalogPoints.length.toLocaleString(locale)+' '+t('Platzlagen · keine Grünziele','course locations · not green targets')
+     :t('Importiere zuerst einen OpenGC-Katalog unter Platzsuche.','Import an OpenGC catalog in course search first.');
+    repaintCatalog();
+   }catch{
+    if(ticket===catalogEpoch)catalogNotice.textContent=t('OpenGC-Katalog konnte nicht geladen werden.','The OpenGC catalog could not be loaded.');
+   }
+  }
+  mode.onchange=switchCatalog;
   const tool=el('div',null,{class:'gw-tools'});
   const middle={x:.5,y:.5};
   const minus=button('−',()=>set(move(view,view.z/1.55,middle,middle,frame)),{'aria-label':t('Verkleinern','Zoom out')});
@@ -244,6 +324,7 @@
    // At narrow phone widths preserve readable flags and generous touch targets.
    const s=symbolScale();
    for(const [node,[x,y],extra] of symbols)node.setAttribute('transform','translate('+x+' '+y+') scale('+s*extra+')');
+   repaintCatalog();
    minus.disabled=view.z<=1;plus.disabled=view.z>=frame.max;reset.disabled=view.z===1;
   }
   let pointers=new Map();
@@ -311,6 +392,11 @@
   const count=el('div',null,{class:'gt-atlas-count'});
   count.append(el('strong',played+' / '+geo.length),el('span',germany?t('Bundesländer bespielt','States played'):t('Kartenregionen bespielt','Map regions played')),el('span',new Intl.NumberFormat(locale,{style:'percent',maximumFractionDigits:1}).format(played/Math.max(1,geo.length)),{class:'gt-atlas-percent'}));
   const atlas=el('div',null,{class:'gt-atlas-card'});atlas.append(head,viewport,pinChoices,count,legend,tip);
+  if(world&&catalogAPI?.mapPoints){
+   const control=el('div',null,{class:'gw-picker'});
+   control.append(mode,catalogNotice,catalogCredit);catalogNotice.hidden=true;catalogCredit.hidden=true;
+   head.after(control);
+  }
   root.append(atlas,picker,ctx.detail,credits);
   host.replaceChildren(root);
   pickRegion(standalone.some(r=>r.id===ctx.selected)||byId.has(ctx.selected)?ctx.selected:'');set(view);
@@ -327,5 +413,5 @@
    if(pin)openPin(pin);
   }};
  }
- return {project,mapFrame,geometry,point,explicit,locations,coverageFor,groups,move,limit,isoFlag,nearbyCourses,mount};
+ return {project,mapFrame,geometry,point,explicit,locations,coverageFor,groups,move,limit,isoFlag,nearbyCourses,clusterCatalog,catalogLocations,mount};
 });
