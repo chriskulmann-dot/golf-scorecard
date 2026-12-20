@@ -10,6 +10,8 @@ self.onmessage=async e=>{
   const raw=JSON.parse(await new Response(limited).text());
   const db=raw.schema===GolfbagOpenGC.schema?raw:GolfbagOpenGC.build(raw);
   if(!GolfbagOpenGC.validate(db))throw Error('Ungültiger Katalog');
+  // Serialized catalog exports include attribution on every row; internal storage links the original object via credit index.
+  for(const c of db.courses)delete c.attribution;
   const compact=new Blob([JSON.stringify(db)],{type:'application/json'});
   const stored=typeof CompressionStream==='function'?await new Response(compact.stream().pipeThrough(new CompressionStream('gzip'))).blob():compact;
   self.postMessage({db,stored});
