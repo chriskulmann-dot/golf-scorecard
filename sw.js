@@ -1,5 +1,5 @@
-const CACHE = 'golf-experience-offline-102';
-const ASSETS = ['./', './index.html', './golf-course-search.js', './golf-course-search.css', './manifest.json', './icon.png', './whs-engine.js', './whs-ui.js', './hcp-trend.js', './hcp-trend.css', './golf-travel-stats.js', './golf-travel-visit.js', './golf-travel.js', './golf-world-map.css', './golf-world-map.js', './golf-world-pins.js', './world-course-locations.json', './world-course-base-points.json', './golf-place-admin.js', './golf-place-admin.css', './golf-played-courses.js', './golf-played-courses.css', './golf-travel.css', './golf-travel-maps.js', './golf-travel-map-sources.html', './whs-form.js', './dgv-card.js', './dgv-card-ui.js', './dgv-card-assets.js', './dgv-card.css', './round-types.js', './round-archive.css', './whs-scorecard.js', './golf-personal.js', './golf-personal.css', './golf-weakness.js', './golf-weakness.css', './golf-missions.js', './golf-missions.css', './golf-birdiebook.js', './golf-birdiebook.css', './golf-travel-diary.js', './golf-travel-diary.css', './golf-shot-stats.js', './golf-shot-stats.css', './golf-personal-clubs.js', './golf-personal-clubs.css', './golf-formats.js', './golf-formats.css'];
+const CACHE = 'golf-experience-offline-103';
+const ASSETS = ['./golf-demo.js','./golf-demo-seed.js','./golf-demo-photos.js','./golf-demo.css','./golf-year.js','./golf-year.css','./golf-photo-visit.js','./golf-tabular.js','./golf-data-export.js','./golf-data-bridge.js','./golf-privacy.js','./golf-privacy.css','./golf-safe-backup.js','./golf-safe-backup.css','./golf-sun.js','./golf-sun.css','./', './index.html', './golf-course-search.js', './golf-course-search.css', './manifest.json', './icon.png', './whs-engine.js', './whs-ui.js', './hcp-trend.js', './hcp-trend.css', './golf-travel-stats.js', './golf-travel-visit.js', './golf-travel.js', './golf-world-map.css', './golf-world-map.js', './golf-world-pins.js', './world-course-locations.json', './world-course-base-points.json', './golf-place-admin.js', './golf-place-admin.css', './golf-played-courses.js', './golf-played-courses.css', './golf-travel.css', './golf-travel-maps.js', './golf-travel-map-sources.html', './whs-form.js', './dgv-card.js', './dgv-card-ui.js', './dgv-card-assets.js', './dgv-card.css', './round-types.js', './round-archive.css', './whs-scorecard.js', './golf-personal.js', './golf-personal.css', './golf-weakness.js', './golf-weakness.css', './golf-missions.js', './golf-missions.css', './golf-birdiebook.js', './golf-birdiebook.css', './golf-travel-diary.js', './golf-travel-diary.css', './golf-shot-stats.js', './golf-shot-stats.css', './golf-personal-clubs.js', './golf-personal-clubs.css', './golf-formats.js', './golf-formats.css'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(url => new Request(url, {cache:'reload'})))).then(() => self.skipWaiting()));
 });
@@ -53,7 +53,7 @@ self.addEventListener('fetch', e => {
     e.waitUntil(refresh.then(() => {}));
     e.respondWith((async () => {
       const c = await caches.open(CACHE);
-      return (await c.match(req)) || (await c.match('./index.html', './golf-course-search.js', './golf-course-search.css')) || (await refresh) || Response.error();
+      return (await c.match(req)) || (await c.match('./index.html')) || (await refresh) || Response.error();
     })());
     return;
   }

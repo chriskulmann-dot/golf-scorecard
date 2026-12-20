@@ -1,0 +1,32 @@
+.gy-root{color:#113647;min-width:0;overflow-wrap:anywhere}
+.gy-controls{display:flex;flex-wrap:wrap;gap:.65rem;align-items:end;min-width:0;margin:0 0 .7rem}
+.gy-controls[hidden]{display:none!important}
+.gy-controls label{display:grid;gap:.2rem;min-width:0;flex:1 1 8rem}
+.gy-controls input,.gy-controls select{width:100%;min-width:0;box-sizing:border-box;margin:0}
+.gy-controls button,.gy-actions button{margin:0;min-height:44px}
+.gy-hero{color:#fff;background:linear-gradient(135deg,#102b36,#146357);padding:1.25rem 1rem;border-radius:1rem;margin:.8rem 0}
+.gy-hero small{color:#b8f9e4;font-weight:700;letter-spacing:.1em;font-size:.72rem}
+.gy-hero h3{color:inherit;line-height:1.16;font-size:clamp(1.25rem,5.5vw,2.3rem);margin:.4rem 0}
+.gy-hero p{margin:0}
+.gy-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
+.gy-card{background:#e7f4f2;border-radius:.65rem;padding:.6rem;min-width:0;display:grid;align-content:start;gap:.22rem}
+.gy-card strong{color:#074c45;font-size:1.35rem}.gy-card small{line-height:1.18}
+.gy-card span,.gy-root>p,.gy-block>p,.gy-block>small{font-size:.88rem}
+.gy-block{background:#fff;border:1px solid #cbdfe1;border-radius:1rem;padding:.8rem;margin:.75rem 0}
+.gy-block h3{margin:0 0 .55rem;color:#123d4c;font-size:1.1rem}
+.gy-root p{margin:.45rem 0}.gy-details{margin:.5rem 0}
+.gy-details ul{padding-inline-start:1.2rem}.gy-details li{margin:.3rem 0}
+.gy-map,.gy-trend{width:100%;height:auto;display:block;border-radius:.65rem}
+.gy-map{background:#18313a}.gy-map path{stroke:#18313a;stroke-width:.45px}
+.gy-trend{background:#edf5f6}.gy-dgv{color:#3857a2}.gy-golfbag{color:#08776d}
+.gy-months{margin:.3rem 0;padding:0;list-style:none}
+.gy-months li{display:grid;grid-template-columns:5.4rem minmax(0,1fr) 2.3rem;align-items:center;gap:.4rem}
+.gy-months meter{width:100%;accent-color:#08776d}.gy-months strong{text-align:end}
+.gy-compare{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.3rem .7rem;margin:.4rem 0}
+.gy-compare dd{margin:0;text-align:end;font-weight:700}
+.gy-actions{display:flex;gap:.4rem;flex-wrap:wrap}.gy-actions button{flex:1 1 auto}
+.gy-block label input[type=checkbox]{width:auto;vertical-align:middle;margin-inline:.4rem}
+.gy-pictures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.gy-pictures figure{margin:0;min-width:0}.gy-pictures img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:.6rem}
+.gy-pictures figcaption{font-size:.84rem}
+@media (min-width:590px){.gy-grid{grid-template-columns:repeat(3,minmax(0,1fr));}}

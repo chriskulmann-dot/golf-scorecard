@@ -114,3 +114,12 @@ handicap.
 ### Best Score Differential / Bester Score Differential
 
 The personal all-time leaderboard is a read-only view of the same deduplicated, eligible own archive rounds as the handicap analysis. It uses the original rounded round differential (`result.sd`), not `sd + ESR`, independently of round type and without a 20-round limit. Ties share a rank. Existing PCC assumptions and historical or nine-hole calculations stay as marked by the engine. “Played HCP (Score Differential)” describes that round, not a new Handicap Index; no scorecard or handicap calculation is changed.
+
+## Golfbag scorecard: nine-hole layout selection
+Choose 18 holes, the rated front nine, the rated back nine, or an independently
+rated standalone nine. Per-side ratings are official data entered in course
+management or explicitly supplied for the same OpenGC tee and rating category.
+The original SI labels are displayed; allowances rank them within the played
+nine. CR, Slope, par, scores and Stableford totals are for the nine played.
+Displayed back-nine numbering remains 10–18. Historical cards are projected
+without a bulk rewrite. Nine-hole personal bests use separate totals.

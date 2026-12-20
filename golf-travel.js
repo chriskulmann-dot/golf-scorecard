@@ -209,6 +209,9 @@ function openDiary(trigger,mode='diary'){
  return GolfTravelDiary.open({adapter,mode,trigger,roster:compute,
   searchCourses:q=>globalThis.GolfPersonal?.searchCourses?.(q)||[],
   addVisit:worldMode?null:()=>dialog.querySelector('#gtAddVisit')?.click(),
+  addPhotoVisit:worldMode||!globalThis.GolfPhotoVisit?null:()=>{
+   dialog.querySelector('#gtAddVisit')?.click();const box=dialog.querySelector('#gtVisitPhotoBox');if(box)box.open=true;
+  },
   onChange:()=>{
    const host=dialog.querySelector('.gt-map-area');
    if(host){const previous=atlasMap?.snapshot();renderMap(host);atlasMap?.restore(previous);}
@@ -466,6 +469,7 @@ function visitControls(){
    const item=el('li');
    item.append(flagLabel(el('strong',row.club),byVisit.get(row)||{country:getCountry({name:row.club,...row})}),el('small',getVisitDate(row)+' · '+noCard()),
     el('small',[name(countries.get(getCountry({name:row.club,...row}))||{de:row.country,en:row.country}),stateIndex.has(row.stateCode)?name(stateIndex.get(row.stateCode)):row.region].filter(Boolean).join(' · ')));
+   if(row.travelPhotoCourseSource==='OpenGC')item.append(el('a','OpenGC · ODbL 1.0',{href:'https://opendatacommons.org/licenses/odbl/1-0/',target:'_blank',rel:'noopener'}));
    const actions=el('div',null,{class:'gt-tools'});
    actions.append(btn(l('Bearbeiten','Edit'),()=>{
     visitEditing=row;visitMode=true;visitFeedback='';repaintVisits('gtVisitName',true);
@@ -554,6 +558,56 @@ function visitForm(old,onFinish){
   if(caribbeanCountries.has(country.value)&&c.travelSubregion==='Caribbean')continent.value='Caribbean';
   else if(Object.hasOwn(continentNames,c.travelContinent))continent.value=c.travelContinent;
  }
+ const Photo=globalThis.GolfPhotoVisit;
+ const photoHistory=()=>[
+  ...model.visits.map(v=>({name:v.course.name,country:v.course.country,date:v.date,visit:true,searchNames:[v.source.club,...v.course.managementNames]})),
+  ...model.entries.map(r=>({name:r.course.name,country:r.course.country,date:r.date,visit:false,searchNames:[r.source.c.name,...r.course.managementNames]}))
+ ];
+ const photoOpts={key:geoKey,countryKey:value=>S.resolveCountry(value,regionIds)||S.key(value)};
+ function matchPhotoHistory(club,land,date){
+  const results=[];
+  for(const r of photoHistory()){
+   const match=Photo.matchingHistory(r.searchNames.filter(Boolean).map(n=>({...r,name:n})),{name:club,country:land,date},photoOpts)[0];
+   if(match)results.push(match);
+  }
+  return results;
+ }
+ let photoState,photoCourse=null,previousPhoto=false;
+ if(!old&&Photo){
+  const photoBox=el('details',null,{class:'gt-photo-visit',id:'gtVisitPhotoBox'});
+  photoBox.append(el('summary',l('Besuch aus Fotos erfassen','Add a visit from photos')));
+  photoState=Photo.mount(photoBox,{t:l,el,btn,countryKey:photoOpts.countryKey,
+   getRows:async()=>{
+    const saved=[...available].flatMap(c=>{
+     const coords=GolfWorldMap.explicit(c);
+     return coords?[{name:c.name,city:c.location||c.city,country:getCountry(c),coords,personal:true,saved:c}]:[];
+    });
+    const played=GolfWorldMap.locations(model,globalThis.GolfWorldPublicPins||[],S.key,{},c=>getCountry(c));
+    const local=[...saved,...played.map(p=>({name:p.course.name,city:p.course.location,country:p.course.country,coords:p.point,personal:true}))];
+    return {rows:local,catalogLoaded:true};
+   },
+   onActivate:()=>{
+    if(previousPhoto){picker.value='';fill({});dateKind.value='unknown';day.value='';year.value='';month.value='';toggDate();}
+    previousPhoto=true;photoCourse=null;alert.textContent='';
+   },
+   onDate:value=>{if(dateKind.value==='unknown'){day.value=value;dateKind.value='day';toggDate();}},
+   onPick:c=>{
+    const course=c.saved||available.find(x=>geoKey(x.name)===geoKey(c.name)&&getCountry(x)===photoOpts.countryKey(c.country));
+    picker.value=course?String(available.indexOf(course)):'manual';
+    fill(course||{name:c.name,country:c.country,city:c.city});
+    photoCourse=c.personal||course?null:{name:courseName.value,country:country.value};
+    const same=matchPhotoHistory(courseName.value,country.value,day.value);
+    alert.textContent=same.length?l('Dieser Platz ist schon in deiner Historie. Prüfe das Besuchsdatum vor dem Speichern.','This course is already in your history. Check the visit date before saving.'):'';
+    courseName.focus({preventScroll:true});
+   },
+   history:(c,date)=>{
+    const matches=matchPhotoHistory(c.name,c.country,date);
+    const exact=matches.find(r=>date&&r.date===date);
+    return {label:exact?l('Bereits an diesem Datum erfasst','Already recorded on this date'):
+     matches.length?l('In deiner Historie','In your history'):''};
+   }});
+  form.insertBefore(photoBox,picker.parentElement);
+ }
  if(old){
   fill({...old,name:old.club});picker.value='manual';
   const d=V.when(old,W);dateKind.value=d.precision;
@@ -572,13 +626,25 @@ function visitForm(old,onFinish){
   const when=V.parse(k,raw),land=countries.get(country.value),club=courseName.value.trim();
   if(!when){alert.textContent=l('Bitte ein gültiges Datum bzw. Jahr eingeben.','Enter a valid date or year.');return;}
   if(!owner||!land||!club){alert.textContent=l('Bitte Golfplatzname und Land angeben.','Enter a course name and country.');return;}
+  if(photoState?.active){
+   if(photoState.pending){alert.textContent=l('Die Fotoauswertung läuft noch.','The photo is still being analysed.');return;}
+   const history=matchPhotoHistory(club,land.id,when.value);
+   if(when.precision==='day'&&history.some(r=>r.date===when.value)){
+    alert.textContent=l('Für diesen Platz ist an diesem Datum bereits ein Besuch oder eine Runde erfasst. Nichts wurde doppelt gespeichert.','A visit or round is already recorded for this course and date. No duplicate was saved.');
+    return;
+   }
+   if(history.length&&when.precision!=='day'&&!confirm(l('Der Platz ist bereits in deiner Historie. Ohne genaues Datum ist ein Dublettenabgleich nicht möglich. Weiteren Besuch speichern?',
+     'The course is already in your history. Without an exact date duplicates cannot be checked. Save a separate visit?')))return;
+  }
   const same=available.find(c=>geoKey(c.name)===geoKey(club)&&getCountry(c)===land.id);
   const next={...old,kind:'visit',ownerId:owner,player:data.profile.name,club:same?.name||club,country:land.de,countryCode:land.id,
    stateCode:land.id==='DE'?state.value:'',region:land.id==='DE'?'':region.value.trim(),city:city.value.trim(),
    architect:architect.value.trim(),travelContinent:continent.value==='Caribbean'?'North America':continent.value,travelSubregion:continent.value==='Caribbean'?'Caribbean':undefined,date:when.precision==='day'?when.value:'',
    travelWhen:when,travelVisitId:old?.travelVisitId||crypto.randomUUID()};
+  if(photoCourse&&geoKey(club)===geoKey(photoCourse.name)&&land.id===photoCourse.country)next.travelPhotoCourseSource='OpenGC';
   if(!saveLifeVisits(V.change(lifeRows(),owner,old,next))){alert.textContent=l('Besuch konnte nicht gespeichert werden.','Visit could not be saved.');return;}
-  onFinish(l('Besuch gespeichert.','Visit saved.'));
+  if(photoState?.active){model=compute();}
+  if(!photoState?.next())onFinish(l('Besuch gespeichert.','Visit saved.'));
  });
  return form;
 }

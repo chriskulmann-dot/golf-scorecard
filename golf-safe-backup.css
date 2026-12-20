@@ -1,0 +1,12 @@
+.gsb-panel,.gsb-panel *{box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
+.gsb-panel details{padding:.55rem;border:1px solid #cbdde2;border-radius:12px;margin:.45rem 0}
+.gsb-panel summary{cursor:pointer;font-weight:700;min-height:44px;padding:.5rem 0}
+.gsb-panel label{display:block}
+.gsb-panel label input:not([type=checkbox]){width:100%;min-height:44px}
+.gsb-panel input[type=checkbox]{width:1.25rem;height:1.25rem;margin:0 .5rem 0 0;vertical-align:middle}
+.gsb-panel button{margin:.45rem 0;min-height:44px;white-space:normal}
+.gsb-panel .gsb-item{padding:.55rem 0;border-top:1px solid #cbdde2}
+.gsb-panel .gsb-item p{margin:.2rem 0}
+.gsb-panel pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:25rem;overflow:auto;padding:.5rem;background:#edf4f7}
+.gsb-panel .gsb-bulk{display:flex;flex-wrap:wrap;gap:.5rem}
+.gsb-panel .gsb-bulk button{width:auto}

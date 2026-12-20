@@ -319,5 +319,5 @@ function threshold(state,tee,playHI,onDate,accept){
   }
   return null;
 }
-return {number,index,date,round,score,rating,courseHandicap,strokes,ceilings,expectedNine,differential,planCard,stablefordRange,adjustedFromPoints,olderTable,capIndex,empty,append,parts,scorecard,validate,build,handicapCategories,rankedDifferentials,simulate,threshold,sum,teeKey};
+return {number,index,date,round,score,holeLayout,rating,courseHandicap,strokes,ceilings,expectedNine,differential,planCard,stablefordRange,adjustedFromPoints,olderTable,capIndex,empty,append,parts,scorecard,validate,build,handicapCategories,rankedDifferentials,simulate,threshold,sum,teeKey};
 });

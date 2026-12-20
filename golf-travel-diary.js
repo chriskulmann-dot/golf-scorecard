@@ -134,6 +134,7 @@ function open(ctx){
   const rows=summaries(),notes=retrieve().notes;
   body.append(el('p',t('Ergänze Erinnerungen zu früheren Besuchen oder gespielten Runden. Scorecards und Golfpass bleiben unverändert.','Add memories to past visits or played rounds. Scorecards and Golf Passport stay unchanged.')));
   if(ctx.addVisit)body.append(button(t('Historischen Besuch hinzufügen','Add historical visit'),()=>{dialog.close();ctx.addVisit();}));
+  if(ctx.addPhotoVisit)body.append(button(t('Besuch aus Fotos erfassen','Add a visit from photos'),()=>{dialog.close();ctx.addPhotoVisit();}));
   const query=input('search','',{'aria-label':t('Besuche nach Golfplatz suchen','Find visits by course')});
   const list=el('div',null,{class:'gtd-list'});
   const draw=()=>{list.replaceChildren();const q=normalize(query.value);let hits=0;
