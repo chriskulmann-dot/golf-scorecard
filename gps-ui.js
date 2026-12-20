@@ -226,8 +226,6 @@
   @media print{.gps-button,.gps-dialog,.gps-round-tabs,.gps-round-distance{display:none!important}#round.gps-distance-open #roundBody[hidden]{display:block!important}}`;
   document.head.append(style);
   let dialog,watch=null,last=null,error='',expiry,session=0;
-  // No coordinates in storage or backups. Only the next shot's start lives in this page's memory.
-  let shotStart=null,shotLast=null;
   const css={greens:'#38a475',tees:'#556b2f',fairways:'#bddbc6',bunkers:'#e6b56c',waters:'#398bb7',areas:'#b1d3bd',
     front:'#157552',middle:'#064b3d',back:'#239974',tee:'#566e21',bunker:'#a05c18',water:'#156495'};
   function svgNode(tag,attrs){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);
@@ -683,17 +681,22 @@
     const shotStatus=line('');shotStatus.id='gpsShotStatus';shotStatus.setAttribute('role','status');
     const shotResult=E('output');shotResult.id='gpsShotResult';
     const shotControls=E('div');shotControls.className='gps-controls';
-    let shotMessage='',shotRequest=0,locatingShot=false,shotTimer;
+    // Coordinates live only in this open GPS view, never in club history or backups.
+    let shotStart=null,shotLast=null;
+    let shotMessage='',shotRequest=0,locatingShot=false,shotTimer,clubResult=null,clubTarget=null,clubShotOwner=null;
+    const currentOwner=()=>data.profile?.id;
+    const caddie=window.GolfbagClubsCaddie?.create({simulated:()=>sim,unit,currentOwner});
     const measure=button('',measureShot);measure.id='gpsShotMeasure';
     const cancelShot=button('',()=>{
       const measuring=shotStart||locatingShot;
       invalidateShot();
-      if(measuring)shotStart=null;else shotLast=null;
+      if(measuring)shotStart=null;else shotLast=clubResult=null;
       paintShot();
     });
     cancelShot.id='gpsShotCancel';
     shotControls.append(measure,cancelShot);
     shots.append(shotHeading,shotControls,shotStatus,shotResult);
+    if(caddie)shots.append(caddie.host);
     function invalidateShot(){
       shotRequest++;clearTimeout(shotTimer);locatingShot=false;shotMessage='';
     }
@@ -707,6 +710,7 @@
       shotStatus.textContent=shotMessage||(shotStart?
         T('Startpunkt erfasst. Tippe wieder, wenn du am Ball bist.','Start recorded. Tap again when you reach the ball.'):
         T('Am Ball starten. Gemessen wird die Luftlinie, nicht dein Laufweg.','Start at the ball. Measures straight-line distance, not your route.'));
+      caddie?.paint(clubResult,clubTarget);
       shotResult.textContent=shotLast?
         T('Letzter Schlag: ca. ','Last shot: about ')+G.convert(shotLast.distance,u)+' '+u+
           ' · GPS ±'+G.convert(shotLast.startAccuracy,u)+' / ±'+G.convert(shotLast.endAccuracy,u)+' '+u:'';
@@ -739,12 +743,14 @@
           }
           if(!shotStart){
             shotStart=current.fix;
+            clubShotOwner=currentOwner();
             finish('');
             return;
           }
           const result=G.shotDistance(shotStart,current.fix);
           if(!result){finish(noFix());return;}
           shotLast=result;shotStart=null;
+          clubResult=clubShotOwner&&clubShotOwner===currentOwner()?result:null;
           finish('');
         },error=>finish(error.code===1?
           T('Standort nicht freigegeben. Erlaube den Standort für die App und versuche es erneut.','Location denied. Allow location for the app and try again.'):noFix()),
@@ -777,6 +783,7 @@
     function switchMode(next){
       if(sim===next)return;
       invalidateShot();
+      clubResult=shotStart=clubShotOwner=null;
       stop();
       if(next)liveHole=holes.value;
       else if(simChoices.has(simPicker.value))chooseLive(simPicker.value,holes.value);
@@ -808,6 +815,7 @@
     }
     livePicker.onchange=()=>{
       if(sim)return;
+      invalidateShot();clubResult=shotStart=clubShotOwner=null;
       stop();
       const key=livePicker.value,chosen=liveChoices.get(key);
       if(!chosen)return;
@@ -911,6 +919,7 @@
       const u=unit(),r=sim?simRecord||{}:record(liveCourse),h=fromRecord(r);
       const current=!sim&&last&&Date.now()-last.time<=30000?last:null;
       const pos=sim?virtual:current?.point;
+      clubTarget=!sim&&current?.accuracy<=12?G.meters(pos,h.middle):null;
       const key=variantKey();
       if(key!==aimKey){aimKey=key;aimMode.value='middle';aimTarget=null;pickingAim=false;aimSlider.value='0';}
       const aim=aimFor(h,pos),hasArea=h.measuredHazards.some(o=>o.shape==='area');
@@ -963,12 +972,14 @@
       paintShot();
     }
     holes.onchange=()=>{
+      invalidateShot();clubResult=shotStart=clubShotOwner=null;
       const selectedMap=sim?simPicker.value:clubKey(liveCourse);
       if(selectedMap===initialKey)inline?.onHole(Number(holes.value));
       if(sim)resetSimHole();else repaint();
     };
     modal.addEventListener('close',()=>{
       invalidateShot();
+      clubResult=shotStart=clubShotOwner=null;
       virtual=null;track=null;simRecord=null;simChoices.clear();moveMarker=null;
       if(dialog===modal){stop();dialog=null;}modal.remove();
     });
@@ -1159,7 +1170,7 @@
     }
     distanceBody.replaceChildren();
   }
-  window.GolfbagPersonalGPS={has:(c,h)=>mappedHoles(record(c)).includes(String(h)),open:(c,h)=>{if(mappedHoles(record(c)).includes(String(h)))open(c,h,c.pars?.length===9?9:18);}};
+  window.GolfbagPersonalGPS={has:(c,h)=>mappedHoles(record(c)).includes(String(h)),open:(c,h)=>{if(mappedHoles(record(c)).includes(String(h)))open(c,h,courseLength(c));}};
   const layoutOf=r=>window.GolfbagWHS.parts(r);
   const scoreIndex=(r,h)=>h-1-(r.scores?.length===9?layoutOf(r).offset:0);
   function displayedHole(r){

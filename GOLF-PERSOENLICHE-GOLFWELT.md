@@ -61,3 +61,18 @@ existing visits and manage wishlist courses without changing travel totals.
 In **My playing statistics**, open **My golf bag** or **My shot statistics**.
 Enable advanced score entry in **Settings**. You can turn it back off at any time
 without deleting previously recorded data.
+
+## Phase 4: GPS-Caddie / GPS caddie
+
+In der GPS-Entfernung des GPS-Testbereichs im Live-GPS-Modus am Ball starten,
+am nächsten Ball beenden, Schläger auswählen und den Schlag gezielt speichern.
+Nur Distanz, Genauigkeit und Zeitpunkt werden gespeichert, keine GPS-Positionen.
+Simulationen können keine persönlichen Schläge speichern. Empfehlungen sind
+optional und benötigen eine zugeordnete Grünmitte, eine genaue aktuelle Position
+und mindestens fünf konsistente, hinreichend genaue GPS-Schläge. Sie beziehen
+sich auf Gesamtdistanz, nicht Carry; Wetter und Höhe fließen nicht ein.
+
+In live GPS mode, measure start and finish, then explicitly save the result to a
+club. Simulation never records a personal shot. The optional recommendation is
+a total-distance estimate. The browser verification uses emulated geolocation,
+not a field measurement on a real course.
