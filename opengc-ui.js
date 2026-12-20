@@ -19,7 +19,10 @@ function transfer(c,t,v){
  if(!confirm('Offizielle Scorekarte und Rating-Kategorie geprüft? '+entry.name+' · '+entry.tee+' · CR '+entry.cr+' · Slope '+entry.slope+'\nNur diesen Abschlag neu speichern? Bestehende Daten bleiben unverändert.'))return;
  // Read current state again; append only, never modify any existing object.
  if(core.conflicts(data.courses,data.deletedCourses||[],entry,c.club))return alert('Platz inzwischen vorhanden.');
- const old=data.courses; data.courses=[...old,entry];
+ const old=data.courses; const saved=localStorage.getItem('golfExperience1');
+ // Refuse to overwrite a different view of the saved course list (e.g. another tab).
+ if(saved){const prior=JSON.parse(saved);if(Array.isArray(prior.courses)&&prior.courses.some(p=>!old.some(c=>c.name===p.name&&c.tee===p.tee))){throw Error('Lokale Platzliste hat sich geändert. App neu laden und erneut prüfen.');}}
+ data.courses=[...old,entry];
  try{localStorage.setItem('golfExperience1',JSON.stringify(data));}catch(e){data.courses=old;throw Error('Lokales Speichern fehlgeschlagen. Kein Platz wurde hinzugefügt.');}
  options();loadCourse();alert('Abschlag hinzugefügt. Quelle bleibt am Datensatz erhalten.');
  }catch(e){alert(e.message);}
@@ -65,5 +68,6 @@ exportBtn.onclick=()=>{
  const out={...db,courses:db.courses.map(c=>({...c,attribution:db.credits[c.credit]}))};
  const url=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'}));const a=el('a');a.href=url;a.download='golfbag-opengc-odbl-'+db.exportedAt.slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
-access('readonly').then(async v=>{if(v instanceof Blob){msg.textContent='Offline-Katalog wird geladen …';const {db:catalog}=await readFile(v);install(catalog);}else if(v)install(v);else msg.textContent='Noch kein Katalog geladen. OpenGC-Datei einmal auswählen.';}).catch(()=>{msg.textContent='Offline-Speicher nicht verfügbar.';});
+find('ogcFile').disabled=true;
+access('readonly').then(async v=>{if(v instanceof Blob){msg.textContent='Offline-Katalog wird geladen …';const {db:catalog}=await readFile(v);install(catalog);}else if(v)install(v);else msg.textContent='Noch kein Katalog geladen. OpenGC-Datei einmal auswählen.';}).catch(()=>{msg.textContent='Offline-Speicher nicht verfügbar.';}).finally(()=>{find('ogcFile').disabled=false;});
 })();
