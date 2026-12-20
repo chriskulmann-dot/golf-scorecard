@@ -87,7 +87,8 @@ with sync_playwright() as w, tempfile.TemporaryDirectory() as prof:
  if Path('opengc-ui.js').read_text().find('Ausgewählte Abschläge speichern')>=0:
   page.locator('#golfTravelDialog').evaluate("(el)=>el.open&&el.close()")
   open_catalog(page)
-  query(page,'Artland','Artland')
+  page.locator('#ogcQuery').fill('Artland'); page.wait_for_timeout(350)
+  query(page,'Artland','Artland'); page.wait_for_timeout(250)
   course=page.locator('#ogcResults .ogc-result').first
   dialogs=[]
   page.on('dialog',lambda d:(dialogs.append(d.message),d.accept()))
@@ -95,7 +96,10 @@ with sync_playwright() as w, tempfile.TemporaryDirectory() as prof:
    course.locator(':scope > summary').click()
    boxes=course.get_by_role('checkbox')
    expect(boxes.first).to_be_visible()
-   for idx in indices: boxes.nth(idx).check()
+   for idx in indices:
+    ck=boxes.nth(idx)
+    ck.evaluate("el=>el.scrollIntoView({block:'center'})")
+    ck.check()
    course.get_by_role('button',name='Ausgewählte Abschläge speichern').click()
   base_courses=page.evaluate('JSON.stringify(data.courses)')
   save([0,1])
