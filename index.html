@@ -1653,6 +1653,12 @@ addTile();
 <script src="golf-data-export.js"></script>
 <script src="golf-data-bridge.js"></script>
 <script src="golf-privacy.js"></script>
+<link rel="stylesheet" href="golf-safe-backup.css">
+<script src="golf-safe-backup.js"></script>
 <script>if(!GolfDemo.active)GolfPrivacyCenter.bindApp({
+ mountBackupExtras:host=>GolfSafeBackup.mount(host,{
+  getSnapshot:GolfDataBridge.snapshot,validateImport:GolfDataBridge.validateImport,
+  applyMerge:GolfDataBridge.applyMerge,openRestore:GolfDataBridge.openRestore,onExport:golfMarkBackup
+ }),
  deleteLocal:async()=>{const ok=await GolfDataBridge.clearPersonal();if(ok)setTimeout(()=>location.reload(),300);return ok;}
 });</script>

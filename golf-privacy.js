@@ -32,7 +32,7 @@ function mount(host,ctx){
  status.setAttribute('role','status');
  const fallback=element('a',L('Datei herunterladen','Download file'),'golf-privacy-download');
  fallback.hidden=true;
- let url=null,busy=false;
+ let url=null,busy=false,extras;
  function clearLink(){if(url)URL.revokeObjectURL(url);url=null;fallback.hidden=true;fallback.removeAttribute('href');}
  function download(name,data,type){
   clearLink();
@@ -91,7 +91,7 @@ function mount(host,ctx){
  if(ctx.backupFull)backup.append(button(L('Vollständige JSON-Sicherung speichern','Save full JSON backup'),()=>ctx.backupFull()));
  if(ctx.restoreFull)backup.append(button(L('Vollständige Sicherung wiederherstellen','Restore full backup'),()=>restore.click()),restore);
  if(ctx.mountBackupExtras){
-  const more=element('div');ctx.mountBackupExtras(more);backup.append(more);
+  const more=element('div');extras=ctx.mountBackupExtras(more);backup.append(more);
  }
  const output=element('details');output.append(element('summary',L('Daten auswählen und exportieren','Select and export data')));
  output.append(element('p',L(
@@ -150,7 +150,7 @@ function mount(host,ctx){
    if(!confirm(L('Persönliche Daten in dieser App auf diesem Gerät dauerhaft löschen? Bereits heruntergeladene Dateien bleiben erhalten.','Permanently delete personal data in this app on this device? Previously downloaded files remain.')))return;
    busy=true;go.disabled=true;
    try{
-    if(await ctx.deleteLocal()===false)throw Error('Deletion not completed');
+    if(extras?.isBusy?.()||await ctx.deleteLocal()===false)throw Error('Deletion not completed');
     clearLink();input.value='';drawCounts();msg(L('Die lokalen persönlichen Daten wurden gelöscht.','The local personal data was deleted.'));
    }catch(err){
     console.error(err);msg(L('Das Löschen konnte nicht vollständig bestätigt werden.','Deletion could not be confirmed as complete.'));
@@ -162,7 +162,7 @@ function mount(host,ctx){
    'Save a backup first if you want to keep anything. This cannot be undone. Other devices, browsers, live/preview versions and exported files are unchanged.')),caption,go);
  }
  host.replaceChildren(head,overview,online,backup,output,share,...(ctx.deleteLocal?[danger]:[]),status,fallback);
- return Object.freeze({dispose:clearLink,canClose:()=>!busy});
+ return Object.freeze({dispose:()=>{clearLink();extras?.clear?.();},canClose:()=>!busy&&extras?.isBusy?.()!==true});
 }
 function open(tile,ctx){
  if(document.getElementById('golfPrivacyDialog'))return;
