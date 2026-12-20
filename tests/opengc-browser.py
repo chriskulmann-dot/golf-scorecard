@@ -13,14 +13,17 @@ fixture=Path(a.fixtures)
 def out(name,**values):print(name,json.dumps(values),flush=True)
 def snap(page): return page.evaluate("JSON.stringify([data.archive,data.courses,data.life,data.profile,data.gps])")
 def open_catalog(page):
- page.evaluate("""()=>{if(!document.getElementById('opengcCatalog').getBoundingClientRect().width)show('search');}""")
+ if not page.locator('#courses').is_visible():
+  page.locator('nav button[data-page=courses]').click()
+ if page.locator('#csFind').get_attribute('aria-pressed')!='true':
+  page.locator('#csFind').click()
+ page.locator('#csWorld').click()
  host=page.locator('#opengcCatalog')
- if not host.is_visible():
-  for btn in page.locator('nav button').all():
-   if re.search(r'Platzsuche|Course search',btn.inner_text(),re.I): btn.click(); break
  host.wait_for()
- if not host.get_attribute('open') is not None: host.locator(':scope > summary').click()
  return host
+def open_catalog_tools(page):
+ if page.locator('#csCatalogTools').get_attribute('open') is None:
+  page.locator('#csCatalogTools > summary').click()
 def await_ready(page): expect(page.locator('#ogcStatus')).to_contain_text(re.compile(r'31[.,\s]?102'),timeout=90000)
 def query(page,word,expected):
  start=time.perf_counter()
@@ -31,7 +34,7 @@ with sync_playwright() as w, tempfile.TemporaryDirectory() as prof:
  launch=getattr(w,a.engine).launch_persistent_context
  opts=dict(w.devices['Pixel 7' if a.engine=='chromium' else 'iPhone 13'])
  opts.pop('default_browser_type',None)
- if a.engine=='chromium':opts.update(executable_path='/tmp/opengc-browser/chromium',args=['--no-sandbox','--enable-precise-memory-info'])
+ if a.engine=='chromium' and os.environ.get('GOLFBAG_CHROMIUM'):opts.update(executable_path=os.environ['GOLFBAG_CHROMIUM'],args=['--no-sandbox','--enable-precise-memory-info'])
  ctx=launch(prof,**opts);page=ctx.pages[0];errors=[]
  page.on('pageerror',lambda x:errors.append(str(x)))
  ctx.add_init_script("localStorage.setItem('golfWelcomeSeen1','1')")
@@ -41,6 +44,7 @@ with sync_playwright() as w, tempfile.TemporaryDirectory() as prof:
  before=snap(page)
  for f in ['opengc-courses-odbl-2026-12.json.gz','Golfbag_OpenGC_Offline_2026-12.json.gz']:
   start=time.perf_counter()
+  open_catalog_tools(page)
   page.locator('#ogcFile').set_input_files(fixture/f)
   expect(page.locator('#ogcFile')).to_be_enabled(timeout=90000)
   await_ready(page)
@@ -53,6 +57,7 @@ with sync_playwright() as w, tempfile.TemporaryDirectory() as prof:
  expect(page.locator('#ogcResults')).to_contain_text('ODbL')
  assert not errors,errors
  bad={'name':'bad.gz','mimeType':'application/gzip','buffer':b'invalid fixture'}
+ open_catalog_tools(page)
  page.locator('#ogcFile').set_input_files(bad)
  expect(page.locator('#ogcFile')).to_be_enabled(timeout=30000)
  expect(page.locator('#ogcStatus')).to_contain_text(re.compile(r'unverändert|previous',re.I))

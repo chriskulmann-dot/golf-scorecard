@@ -6,6 +6,7 @@ const find=id=>host.querySelector('#'+id), en=()=>document.documentElement.lang=
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
 const button=(title,fn)=>{const b=el('button',title);b.type='button';b.className='secondary';b.onclick=fn;return b;};
 const msg=find('ogcStatus'), query=find('ogcQuery'), country=find('ogcCountry'), rated=find('ogcRated'), results=find('ogcResults'), prev=find('ogcPrev'), next=find('ogcNext'), exportBtn=find('ogcExport'), file=find('ogcFile');
+const tools=find('csCatalogTools'),pages=find('csCatalogPages');
 let meta,aliases={},countries=new Map(),offset=0,busy=false,worker,sequence=0,revision=0,delay,idle,initializing;
 const pending=new Map(), maps=globalThis.GolfTravelMaps, stats=globalThis.GolfbagTravelStats;
 const world=maps?.world?.regions||[], geo=stats?.regionIndex(world), byCode=new Map(world.map(r=>[r.id,r]));
@@ -28,6 +29,7 @@ globalThis.GolfbagOpenGCCatalog={mapPoints:()=>rpc('points')};
 function catalogStatus(){
  msg.textContent=meta?format(meta.count)+' '+tr('Einträge · Stand ','entries · as of ')+meta.exportedAt.slice(0,10)+tr(' · offline gespeichert',' · saved offline'):tr('Noch kein Katalog geladen. OpenGC-Datei einmal auswählen.','No catalog loaded. Select an OpenGC file once.');
  exportBtn.disabled=!meta;
+ if(tools&&!meta)tools.open=true;
 }
 const format=n=>Number(n).toLocaleString(en()?'en':'de');
 function region(value){if(!countries.has(value)){
@@ -128,18 +130,23 @@ function fill(c,d){
 }
 async function render(){
  const rev=++revision;
+ if(pages)pages.hidden=true;
  if(!meta||!host.open){prev.disabled=next.disabled=true;return;}
+ if(pages&&!query.value.trim()&&!country.value&&!rated.checked){
+  find('ogcCount').textContent=tr('Suche nach einem Platz, Ort oder Land.','Search for a course, city or country.');
+  results.replaceChildren();prev.disabled=next.disabled=true;return;
+ }
  try{
   const filter={query:query.value,country:country.value,rated:rated.checked,offset,limit:30};
   const found=await rpc('search',{filter,aliases});
   if(rev!==revision||!host.open)return;
   find('ogcCount').textContent=format(found.total)+tr(' Treffer',' results')+(found.total?' · '+(offset+1)+'–'+Math.min(offset+30,found.total):'');
-  prev.disabled=offset===0;next.disabled=offset+30>=found.total;
+  prev.disabled=offset===0;next.disabled=offset+30>=found.total;if(pages)pages.hidden=prev.disabled&&next.disabled;
   const mine=localKeys(),fragment=document.createDocumentFragment();
   for(const c of found.rows){
    const d=el('details');d.className='ogc-result';
    const names=[key(c.name),key(c.club)].filter(Boolean);
-   const badges=[names.some(x=>mine.catalog.has(x))?tr('Bereits gepflegt','In your course list'):'',names.some(x=>mine.played.has(x))?tr('In deiner Historie','In your history'):''].filter(Boolean);
+   const badges=[names.some(x=>mine.catalog.has(x))?tr('Ähnlicher Name in deinen Plätzen','Similar name in your courses'):'',names.some(x=>mine.played.has(x))?tr('Ähnlicher Name in deiner Historie','Similar name in your history'):''].filter(Boolean);
    const sum=el('summary',flag(c.country)+c.name+' · '+label(c.country)+(c.city?' · '+c.city:'')+' · '+c.holes+tr(' Loch',' holes'));
    for(const b of badges){const mark=el('span',b);mark.className='ogc-badge';sum.append(' ',mark);}
    d.append(sum);
@@ -161,7 +168,7 @@ file.onchange=async e=>{
    if(!confirm(tr('Älteren Katalog wirklich laden?','Replace your catalog with an older version?')+' '+r.exportedAt.slice(0,10))){catalogStatus();return;}
    r=await rpc('import',{file:f,allowOlder:true});
   }
-  busy=false;await install(r.meta);window.dispatchEvent(new Event('golfbag:opengc-updated'));
+  busy=false;if(tools)tools.open=false;await install(r.meta);window.dispatchEvent(new Event('golfbag:opengc-updated'));
  }catch(err){msg.textContent=errorText(err)+tr(' Bisheriger Katalog unverändert.',' Existing catalog unchanged.');}
  finally{busy=false;file.disabled=false;file.value='';}
 };
