@@ -1159,6 +1159,7 @@
     }
     distanceBody.replaceChildren();
   }
+  window.GolfbagPersonalGPS={has:(c,h)=>mappedHoles(record(c)).includes(String(h)),open:(c,h)=>{if(mappedHoles(record(c)).includes(String(h)))open(c,h,c.pars?.length===9?9:18);}};
   const layoutOf=r=>window.GolfbagWHS.parts(r);
   const scoreIndex=(r,h)=>h-1-(r.scores?.length===9?layoutOf(r).offset:0);
   function displayedHole(r){

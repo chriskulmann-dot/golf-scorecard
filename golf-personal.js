@@ -3,7 +3,7 @@
  'use strict';
  const fields=Object.freeze({
   missions:v=>root.GolfMissions?.validateMissions(v),
-  birdiebook:v=>root.GolfBirdiebook?.validateEntries(v),
+  birdiebook:v=>{try{return Array.isArray(root.GolfBirdiebook?.validateEntries(v));}catch{return false;}},
   diary:v=>root.GolfTravelDiary?.validate(v),
   clubs:v=>root.GolfPersonalClubs?.validateClubs(v),
   formats:v=>root.GolfFormats?.validate(v)
@@ -82,11 +82,13 @@
    h.id=tile.id+'Heading';h.textContent=title;
    dialog.setAttribute('aria-labelledby',h.id);
    close.type='button';close.textContent=label('Schließen','Close');
-   close.onclick=()=>dialog.close();
+   let controls;
+   close.onclick=()=>{if(controls?.canClose?.()!==false)dialog.close();};
+   dialog.addEventListener('cancel',e=>{if(controls?.canClose?.()===false)e.preventDefault();});
    header.append(h,close);dialog.append(header,body);
    dialog.addEventListener('close',()=>{dialog.remove();if(tile.isConnected&&tile.offsetParent)tile.focus({preventScroll:true});},{once:true});
    document.body.append(dialog);
-   try{mount(body,dialog);}catch(error){
+   try{controls=mount(body,dialog);}catch(error){
      console.error(error);
      const p=document.createElement('p');p.textContent=label('Dieser Bereich konnte nicht geöffnet werden.','This section could not be opened.');body.replaceChildren(p);
    }
@@ -104,6 +106,22 @@
        whs:root.golfbagWHSData?.(),roster,countryKey:p=>GolfbagTravelStats.courseCountryLabel(p,GolfTravelMaps)?.id,dreams:root.golfMissionDreams?.()||[]};},
      saveMissions:(next,id)=>save('missions',next,id),lang:selectLocale,normalizeCourseSearch:normal
     });
+   }],
+   ['golfBirdiebookTile','📘','Mein Birdiebook','My birdie book',()=>root.GolfBirdiebook,(host,dialog)=>{
+    const extra=searchCourses('').map(p=>({...p.course,name:p.name,location:p.location,country:p.country})).filter(c=>!data.courses.some(x=>courseKey(x)===courseKey(c)));
+    const ownerId=data.profile?.id;
+    const panel=root.GolfBirdiebook.mount(host,{
+      getCourses:()=>[...data.courses,...extra],getRounds:ownRounds,
+      getEntries:()=>get('birdiebook',data,ownerId)||[],
+      saveEntries:next=>save('birdiebook',next,ownerId),placeKey:courseKey,language:selectLocale,
+      openScorecard:r=>{
+       if(!ownRounds().includes(r)||panel?.canClose?.()===false)return;
+       dialog.close();archiveReturn=null;viewRound(data.archive.indexOf(r),r);
+      },
+      hasGps:(c,hole)=>root.GolfbagPersonalGPS?.has(c,hole),
+      openGps:(c,hole)=>root.GolfbagPersonalGPS?.open(c,hole)
+    });
+    return panel;
    }]
  ];
  function addTiles(){
@@ -127,5 +145,6 @@
  statistics=function(){const value=original.apply(this,arguments);addTiles();return value;};
  addTiles();
  new MutationObserver(addTiles).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+ root.GolfPersonalDiaryAdapter={read:()=>get('diary',data,data.profile?.id),save:next=>save('diary',next)};
  root.GolfPersonal={...api,records,courseKey,searchCourses,restoreCheck,read:field=>get(field,data,data.profile?.id),save,label,language:selectLocale,openPanel};
 })(typeof globalThis!=='undefined'?globalThis:this);

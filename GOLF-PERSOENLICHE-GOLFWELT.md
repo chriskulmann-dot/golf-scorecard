@@ -30,3 +30,19 @@ Unknown scores are not zeros; picked-up holes are separate from gross strokes.
 Goal progress can include historical rounds, visits, dream rounds and handicap
 history, depending on the goal. Personal add-ons can be restored using the usual
 **Settings → Backup** and never write to the scoring or handicap engine.
+
+## Phase 2: Birdiebook und Reisetagebuch / Birdie book and travel diary
+
+- **Meine Spielstatistik → Mein Birdiebook**: Golfplatz/Layout suchen, Bahn
+  auswählen und Notizen, Strategie oder Fotos speichern. Verfügbare historische
+  Ergebnisse und GPS-Bahndaten öffnen. Persönliche Notizen verändern nie den
+  zentralen Platzeintrag. Die Fotoauflösung wird für lokale Sicherungen reduziert.
+- **Meine Golfwelt → Meine Golfreisen → Mein Golf-Reisetagebuch**: Vorhandenen
+  Besuch auswählen und Fotos, Bewertung, Greenfee, Lieblingsbahn und Erlebnisse
+  ergänzen. Wunschplätze sind eine getrennte Weltkartenebene und zählen nicht
+  als besucht oder gespielt. Ein Wunsch ohne sichere Position erscheint nur in
+  der Liste, nicht als erfundene Kartenmarkierung.
+
+Open **My playing statistics → My birdie book** for local, layout-specific hole
+notes and images. In **My golf trips → My Golf Travel Diary**, add memories to
+existing visits and manage wishlist courses without changing travel totals.

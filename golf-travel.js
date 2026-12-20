@@ -202,13 +202,27 @@ function renderRegion(region=M[tab].regions.find(r=>r.id===selected),rows=model.
   detail.append(ul);
   detail.append(metrics);
 }
+function diaryAdapter(){return own()?globalThis.GolfPersonalDiaryAdapter:null;}
+function openDiary(trigger,mode='diary'){
+ const adapter=diaryAdapter();
+ if(!adapter||!globalThis.GolfTravelDiary)return;
+ return GolfTravelDiary.open({adapter,mode,trigger,roster:compute,
+  searchCourses:q=>globalThis.GolfPersonal?.searchCourses?.(q)||[],
+  addVisit:worldMode?null:()=>dialog.querySelector('#gtAddVisit')?.click(),
+  onChange:()=>{
+   const host=dialog.querySelector('.gt-map-area');
+   if(host){const previous=atlasMap?.snapshot();renderMap(host);atlasMap?.restore(previous);}
+  }});
+}
 function renderMap(host){
   detail=el('section',null,{class:'gt-detail gw-detail','aria-live':'polite','aria-label':l('Region im Detail','Region details')});
   atlasMap=GolfWorldMap.mount(host,{kind:tab,roster:model,map:M[tab],t:l,el,svg,button:btn,detail,selected,
     normalize:S.key,countryOf:c=>S.resolveCountry(c.territory||c.countryCode||c.country,countryIndex),
     records:globalThis.GolfbagGPSStore?.records()||{},
     onPick:(id,r,rows,pins)=>{selected=id;renderRegion(r,rows,pins);},onCourse:openCourseHistory,
-    onMissing:trigger=>GolfPlaceAdmin.showMissing(trigger)});
+    onMissing:trigger=>GolfPlaceAdmin.showMissing(trigger),
+    wishes:diaryAdapter()&&globalThis.GolfTravelDiary?GolfTravelDiary.mapWishes(diaryAdapter().read(),model):null,
+    onWishlist:trigger=>openDiary(trigger,'wishlist')});
 }
 let passportActive='',returningToPass=false;
 const passportSort=rows=>[...rows].sort((a,b)=>locale(a.name,b.name));
@@ -586,7 +600,8 @@ function paint(){
   const footer=el('p',null,{class:'gt-sources'});
   footer.append(el('a',l('Kartendaten und Quellen','Map data and sources'),{href:'./golf-travel-map-sources.html',target:'_blank',rel:'noopener'}));
   const form=editor();
-  dialog.replaceChildren(bar,...(worldMode?[tabs,host]:[visitControls(),passport(),tabs,host,...(form?[form]:[])]),footer);
+  const diary=diaryAdapter()&&globalThis.GolfTravelDiary?btn(l('Mein Golf-Reisetagebuch','My Golf Travel Diary'),ev=>openDiary(ev.currentTarget),{class:'secondary',id:'gtDiaryOpen'}):null;
+  dialog.replaceChildren(bar,...(worldMode?[tabs,host]:[visitControls(),...(diary?[diary]:[]),passport(),tabs,host,...(form?[form]:[])]),footer);
   renderMap(host);
 }
 function openTravel(tile,world=false,keep=false){
