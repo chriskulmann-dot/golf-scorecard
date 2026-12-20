@@ -15,6 +15,8 @@ assert(c.openGC.attribution.label);assert.equal(c.pars.length,18);assert.equal(c
 assert(core.conflicts([{name:'Artland Golf Club'}],[],c,a.club));
 assert(core.conflicts([], [JSON.stringify(['Artland Golfclub','Gelb'])],c,a.club));
 assert(!core.conflicts([{name:'La Estancia'}],[],c,a.club));
+assert(core.conflicts([c],[],c,a.club));
+assert(!core.conflicts([{...c,tee:'Anderer Abschlag'}],[],c,a.club));
 assert.throws(()=>core.candidate(db,a,t,{...v,cr:71,slope:113}));
 const bad=db.courses.find(c=>c.tees.some(t=>t.name==='Course Layout'));
 assert(bad.tees.filter(t=>t.name==='Course Layout').every(t=>!t.variants.some(v=>v.eligible)));
