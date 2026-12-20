@@ -1,0 +1,27 @@
+/* Apply only to the optional mode. Preserve the map and scoring semantics. */
+@media screen {
+.golf-sunlight {color-scheme:light; color:#081827;background:#fff}
+.golf-sunlight body,.golf-sunlight main,.golf-sunlight main>section{background:#fff;color:#081827}
+.golf-sunlight .muted,.golf-sunlight small,.golf-sunlight label{color:#192f40}
+.golf-sunlight section,.golf-sunlight header,.golf-sunlight input,.golf-sunlight select,.golf-sunlight textarea,.golf-sunlight button,.golf-sunlight summary{overflow-wrap:anywhere}
+.golf-sunlight button,.golf-sunlight input,.golf-sunlight select,.golf-sunlight textarea{max-width:100%;box-sizing:border-box;min-height:48px}
+.golf-sunlight input,.golf-sunlight select,.golf-sunlight textarea{border:2px solid #274658;background:#fff;color:#081827}
+.golf-sunlight :is(button,input,select,textarea,summary,a):focus-visible{outline:3px solid #ab3f02;outline-offset:2px}
+.golf-sunlight :is(button.secondary,.home-link,.setup-group){border:2px solid #27515c}
+.golf-sunlight dialog{box-sizing:border-box;width:min(100% - 1rem,720px);max-width:calc(100% - 1rem);max-height:calc(100dvh - 1rem);padding:clamp(.5rem,3vw,1rem);overflow:auto;overscroll-behavior:contain;border:2px solid #112e42}
+.golf-sunlight #round .hole-score-input,.golf-sunlight #round .hole-controls button,.golf-sunlight #round .hole-nav button{min-height:54px;font-size:1.125rem;font-weight:750}
+.golf-sunlight #round .hole-score-input{border:2px solid #173a47}
+.golf-sunlight #round .hole-nav{max-width:100%;padding-bottom:env(safe-area-inset-bottom)}
+.golf-sunlight #golfSunlightToggle[aria-pressed=true]{background:#ffda66;color:#171200;border:2px solid #322800}
+@media(max-width:480px){
+ .golf-sunlight nav button{min-width:0;font-size:.75rem;padding-inline:.15rem}
+ .golf-sunlight :is(#settings,#round,dialog){min-width:0;overflow-wrap:anywhere}
+ .golf-sunlight dialog :is(.stat-grid,.gp-grid,.setup-grid){grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr))}
+}
+}
+@media screen and (max-width:480px){
+ .golf-sunlight #round .hole-player{display:grid;grid-template-columns:minmax(0,1fr);gap:.35rem;min-width:0}
+ .golf-sunlight #round .hole-controls{width:min(100%,13rem);justify-self:end;grid-template-columns:repeat(3,minmax(48px,1fr));gap:6px}
+ .golf-sunlight #round .hole-controls button,.golf-sunlight #round .hole-nav button{min-width:48px;touch-action:manipulation}
+ .golf-sunlight #round .hole-controls .hole-score-input{min-width:0}
+}

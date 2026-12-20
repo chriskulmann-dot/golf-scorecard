@@ -24,3 +24,12 @@ Unter **Einstellungen → Meine Daten und Datenschutz** liegen die vollständige
 ## Phase 5
 **Meine Golfreisen → Mein Golf-Reisetagebuch → Besuch aus Fotos erfassen**: Bis zu acht Fotos einzeln prüfen, Datum bestätigen und einen Golfplatz auswählen. Für mehr Vorschläge zunächst den OpenGC-Katalog lokal installieren. Eine Fotodatei wird nicht als Scorecard gewertet; nur nach dem Speichern entsteht ein Besuch. Bilder oder rohe Aufnahme-Positionen werden nicht abgelegt oder hochgeladen. JPEG, PNG und WebP mit EXIF werden gelesen. HEIC-Dateien und Bilder ohne passende Metadaten kannst du manuell zuordnen.
 **English:** **My golf trips → My golf travel diary → Add a visit from photos**. Review and confirm each photo separately. Existing same-day visits/rounds are flagged and not duplicated by this flow.
+
+## Phase 6
+**Einstellungen → Sonnenlicht-Modus** schaltet bei Bedarf auf kontrastreiche Eingaben mit größeren Score-Tasten. Bei schmalem Bildschirm stehen die Schlagzahlen unter dem Spielernamen und die Tasten auf der rechten Seite. Standarddesign und gespeicherte Ergebnisse ändern sich nicht.
+**English:** Turn **Sunlight mode** on or off in Settings. It only changes the display and remains available offline.
+
+## Geprüft / Verified
+- 184 automatisierte Fachtests, darunter Regressionstests für Scorekarten, WHS, OpenGC, Fotozuordnung und Datenexport.
+- Mobilbrowser (320–390 px): Einstieg in die Demo, echte Offline-Neustarts per Service Worker, Exportdateien öffnen, 9-Loch-Mehrspieler und PDF-Vorschau, verschlüsselte Sicherung und falsches Passwort, Konfliktvorschau und Rückgängig, Duplikatschutz bei Fotobesuchen, größere Schrift und Tippen im Sonnenlicht-Modus.
+- Beispiel- und Testprofile statt echter Nutzerdaten. Kein Test auf physischem iPhone oder Platz in direkter Sonne. Teil-JSON/CSV/XLSX sind keine vollständigen Wiederherstellungsdateien.
