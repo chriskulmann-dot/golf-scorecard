@@ -1,0 +1,19 @@
+.golf-weakness{display:grid;gap:.65rem;min-width:0;overflow-wrap:anywhere}
+.golf-weakness p,.golf-weakness h3,.golf-weakness h4,.golf-weakness h5{margin:.5rem 0}
+.golf-weakness label,.golf-weakness input,.golf-weakness select{display:block;max-width:100%;min-width:0}
+.golf-weakness .gw-suggestions{display:grid;gap:.35rem}
+.golf-weakness [hidden]{display:none!important}
+.golf-weakness .gw-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem}
+.golf-weakness .gw-grid .gw-hole{min-width:0;min-height:48px;padding:.35rem .2rem;font-size:.85rem;color:#0b3547;border-radius:10px}
+.golf-weakness .gw-hole span,.golf-weakness .gw-hole strong{display:block}
+.golf-weakness .gw-grid .gw-over{background:#f8ded9}
+.golf-weakness .gw-grid .gw-under{background:#d9efe3}
+.golf-weakness .gw-grid .gw-even{background:#e1eef3}
+.golf-weakness .gw-grid .gw-unknown{background:#eaedf0}
+.golf-weakness .gw-grid .gw-hole[aria-pressed=true]{box-shadow:inset 0 0 0 2px #0b3547}
+.golf-weakness .gw-detail{background:#f4fafb;border:1px solid #cbdce5;border-radius:12px;padding:.65rem;margin-block:.65rem}
+.golf-weakness dl{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:.45rem}
+.golf-weakness dd{margin:0;text-align:right;font-weight:700}
+.golf-weakness .gw-rank{padding-inline-start:1.5rem}
+.golf-weakness .gw-rank button,.golf-weakness .gw-suggestions button{min-height:44px;width:100%;text-align:left;margin-block:.15rem}
+@media(min-width:540px){.golf-weakness .gw-grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
