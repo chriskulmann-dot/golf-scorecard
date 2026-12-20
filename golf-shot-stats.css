@@ -1,0 +1,12 @@
+.shot-stats-entry,.shot-stats-round{padding:9px;border:1px solid #b9ccd5;border-radius:13px;background:#f4fafb;min-width:0;margin:5px 0}
+.shot-stats-entry summary,.shot-stats-round summary{cursor:pointer;min-height:36px;line-height:36px;font-weight:700;color:#0d5461}
+.shot-stats-grid,.shot-stats-filters,.shot-stats-summary{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr));min-width:0}
+.shot-stats-grid label,.shot-stats-filters label{margin:0;min-width:0;overflow-wrap:anywhere;font-size:.9rem}
+.shot-stats-grid :is(input,select),.shot-stats-filters :is(input,select){width:100%;min-width:0;max-width:100%;box-sizing:border-box;min-height:44px;font-size:16px}
+.shot-stats-filters label:first-child{grid-column:1/-1}
+.shot-stats-summary div{min-width:0;background:#e6f0f5;border-radius:9px;padding:8px;overflow-wrap:anywhere}
+.shot-stats-summary dt,.shot-stats-summary small,.shot-stats-card .muted,.shot-stats-entry .muted{font-size:.85rem}
+.shot-stats-summary dd{margin:2px 0;font-weight:750;color:#0d5461}
+.shot-stats-summary small{display:block}
+.shot-stats-preference label{display:flex;align-items:center;gap:8px}
+.shot-stats-preference input[type=checkbox]{width:auto;min-width:18px;margin:0}

@@ -160,6 +160,11 @@
   const viewport=el('div',null,{class:'gw-viewport'});viewport.append(canvas);
   const view={x:0,y:0,z:1},symbols=[];
   let selectedPin='';
+  const wishes=world&&Array.isArray(ctx.wishes)?ctx.wishes:null;
+  const wishLayer=svg('g',{'data-gw-wish-layer':'',class:'gw-wish-layer',style:'display:none'});
+  const mode=el('select',null,{'aria-label':t('Golfplatzebene','Course map layer'),'data-gw-layer':''});
+  mode.append(el('option',t('Meine gespielten Golfplätze','My played courses'),{value:'personal'}));
+  if(wishes)mode.append(el('option',t('Meine Wunschplätze','My wishlist courses'),{value:'wishlist'}));
   const pinChoices=el('div',null,{class:'gw-pin-choices',hidden:'hidden','aria-live':'polite'});
   const clearChoices=()=>{selectedPin='';pinChoices.hidden=true;pinChoices.replaceChildren();};
   let gesture,blockClick=false,blockTimer;
@@ -168,6 +173,7 @@
    return {x:(e.clientX-rect.left)/rect.width,y:(e.clientY-rect.top)/rect.height};
   };
   const pickRegion=id=>{
+   if(mode.value==='wishlist'){wishList();return;}
    clearChoices();dropdown.value=id;
    for(const n of canvas.querySelectorAll('[data-region]'))n.classList.toggle('gt-selected',n.dataset.region===id);
    onPick(id,byId.get(id)||standalone.find(r=>r.id===id),scope.get(id)||[],pins.filter(p=>regionOf(p.course)===id));
@@ -227,6 +233,30 @@
    if(precision==='resort')node.querySelector('title').textContent+=' · '+t('Resortlage, keine Abschlagposition','Resort location, not a tee position');
    symbols.push([node,project(...p),1]);canvas.append(node);
   }
+  const wishList=()=>{
+   clearChoices();
+   pinChoices.append(el('strong',t('Meine Wunschplätze','My wishlist courses')));
+   if(!wishes.length)pinChoices.append(el('p',t('Noch keine offenen Wünsche.','No pending wishes yet.')));
+   for(const w of wishes){
+    pinChoices.append(el('div',[w.name,w.location,w.country,w.point?null:t('Ohne Kartenposition','No map location')].filter(Boolean).join(' · ')));
+   }
+   pinChoices.append(button(t('Wunschliste verwalten','Manage wishlist'),e=>ctx.onWishlist?.(e.currentTarget),{class:'gw-pin-choice'}));
+   pinChoices.hidden=false;
+  };
+  for(const w of wishes||[]){
+   if(!point(w.point))continue;
+   const node=svg('g',{'data-gw-course':'wish:'+w.id,class:'gw-wish-marker'});
+   node.append(svg('circle',{r:17,class:'gw-hit'}),svg('path',{d:'M0-9 2.6-3 9-2 4 2 5.5 8 0 5 -5.5 8 -4 2 -9-2 -2.6-3Z',class:'gw-wish-symbol'}));
+   const open=()=>{
+    clearChoices();pinChoices.append(el('strong','★ '+w.name),el('p',[w.location,w.country,t('Wunschplatz','Wishlist course')].filter(Boolean).join(' · ')),
+     button(t('Wunschliste verwalten','Manage wishlist'),e=>ctx.onWishlist?.(e.currentTarget),{class:'gw-pin-choice'}));
+    pinChoices.hidden=false;
+   };
+   action(node,w.name,open);node.setAttribute('tabindex','0');
+   node.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();open();}});
+   symbols.push([node,project(...w.point),1]);wishLayer.append(node);
+  }
+  canvas.append(wishLayer);
   const tool=el('div',null,{class:'gw-tools'});
   const middle={x:.5,y:.5};
   const minus=button('−',()=>set(move(view,view.z/1.55,middle,middle,frame)),{'aria-label':t('Verkleinern','Zoom out')});
@@ -311,6 +341,17 @@
   const count=el('div',null,{class:'gt-atlas-count'});
   count.append(el('strong',played+' / '+geo.length),el('span',germany?t('Bundesländer bespielt','States played'):t('Kartenregionen bespielt','Map regions played')),el('span',new Intl.NumberFormat(locale,{style:'percent',maximumFractionDigits:1}).format(played/Math.max(1,geo.length)),{class:'gt-atlas-percent'}));
   const atlas=el('div',null,{class:'gt-atlas-card'});atlas.append(head,viewport,pinChoices,count,legend,tip);
+  function switchLayer(){
+   const wishing=mode.value==='wishlist';
+   canvas.classList.toggle('gw-wishlist-active',wishing);
+   wishLayer.style.display=wishing?'':'none';
+   picker.hidden=wishing;ctx.detail.hidden=wishing;
+   flags.hidden=wishing;count.hidden=wishing;legend.hidden=wishing;
+   clearChoices();
+   if(wishing)wishList();
+   else if(dropdown.value)pickRegion(dropdown.value);
+  }
+  if(wishes){const layerControl=el('div',null,{class:'gw-picker'});layerControl.append(mode);head.after(layerControl);mode.onchange=switchLayer;}
   root.append(atlas,picker,ctx.detail,credits);
   host.replaceChildren(root);
   pickRegion(standalone.some(r=>r.id===ctx.selected)||byId.has(ctx.selected)?ctx.selected:'');set(view);
@@ -318,12 +359,13 @@
    const resize=new ResizeObserver(()=>{if(!canvas.isConnected){resize.disconnect();return;}set(view);});
    resize.observe(canvas);
   }
-  return {root,canvas,selectRegion,snapshot:()=>({view:{...view},selectedPin,hidePins:canvas.classList.contains('gw-hide-pins')}),restore:saved=>{
+  return {root,canvas,selectRegion,snapshot:()=>({view:{...view},selectedPin,mode:mode.value,hidePins:canvas.classList.contains('gw-hide-pins')}),restore:saved=>{
    if(!saved)return;
    set(limit(saved.view,frame));
    canvas.classList.toggle('gw-hide-pins',!!saved.hidePins);
    flags.setAttribute('aria-pressed',String(!saved.hidePins));
-   const pin=pins.find(p=>p.course.key===saved.selectedPin);
+   if(wishes&&saved.mode==='wishlist'){mode.value='wishlist';switchLayer();}
+   const pin=pins.find(p=>p.course.key===saved.selectedPin&&mode.value==='personal');
    if(pin)openPin(pin);
   }};
  }
