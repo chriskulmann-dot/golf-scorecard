@@ -1,0 +1,13 @@
+.golf-formats{min-width:0;overflow-wrap:anywhere}
+.golf-formats :is(button,input,select){box-sizing:border-box;min-height:44px;max-width:100%;min-width:0}
+.golf-formats label{display:block}
+.golf-formats details,.golf-formats .gf-result{border:1px solid #bfd3d9;border-radius:12px;padding:.55rem;margin:.6rem 0;background:#f1f8f8}
+.golf-formats summary{cursor:pointer;min-height:44px;padding-top:.45rem;font-weight:700;box-sizing:border-box}
+.golf-formats fieldset{min-width:0;border:1px solid #c2d7dd;border-radius:8px;padding:.55rem}
+.golf-formats .gf-participants,.golf-formats .gf-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-block:8px}
+.golf-formats .gf-nav{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:end;gap:6px}
+.golf-formats .gf-nav button{padding:0}
+.golf-formats .gf-matches{display:grid;gap:4px}
+.golf-formats .gf-matches button{text-align:left;white-space:normal}
+.golf-formats .gf-result :is(ul,p){margin:.35rem 0}
+.golf-formats .gf-result ul{padding-inline-start:1.25rem}

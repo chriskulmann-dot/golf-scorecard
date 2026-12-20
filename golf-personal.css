@@ -4,3 +4,5 @@
 .gp-personal-dialog h2{font-size:clamp(1.1rem,5vw,1.5rem);margin:0}
 .gp-personal-dialog>header button{width:auto;min-height:44px;padding:8px 12px;margin:0;flex:none;background:#007d8b;color:white}
 .gp-personal-dialog input:not([type=checkbox],[type=radio]),.gp-personal-dialog select,.gp-personal-dialog textarea{max-width:100%;min-width:0;box-sizing:border-box}
+.gp-private-formats{background:#eaf3f5;border:1px solid #c6d9df;border-radius:12px;padding:8px;margin-top:12px}
+.gp-private-formats summary{cursor:pointer;padding:10px;min-height:24px;font-weight:650}

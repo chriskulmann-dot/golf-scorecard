@@ -150,8 +150,37 @@
  }
  const original=statistics;
  statistics=function(){const value=original.apply(this,arguments);addTiles();return value;};
- addTiles();
- new MutationObserver(addTiles).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+ function addFormatsEntry(){
+   const host=document.getElementById('setup');
+   if(!host||!root.GolfFormats)return;
+   let entry=document.getElementById('golfFormatsEntry');
+   if(!entry){
+    const container=document.createElement('details');
+    container.className='gp-private-formats';
+    const summary=document.createElement('summary');
+    summary.id='golfFormatsSection';
+    entry=document.createElement('button');
+    entry.type='button';entry.className='secondary';entry.id='golfFormatsEntry';
+    entry.setAttribute('aria-haspopup','dialog');
+    entry.onclick=()=>{
+     const owner=data.profile?.id;
+     if(!owner)return;
+     openPanel(label('Private Spielformen','Private formats'),entry,(body)=>{
+      return root.GolfFormats.mount(body,{
+       getEntries:()=>get('formats',data,owner)||[],
+       saveEntries:next=>save('formats',next,owner),
+       searchCourses,language:selectLocale
+      });
+     });
+    };
+    container.append(summary,entry);host.append(container);
+   }
+   document.getElementById('golfFormatsSection').textContent=label('Weitere Spielformen','Other formats');
+   entry.textContent=label('Privates Spiel oder Turnier öffnen','Open private play or competition');
+ }
+ function refresh(){addTiles();addFormatsEntry();}
+ refresh();
+ new MutationObserver(refresh).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
  root.GolfbagClubConfig={
   getState:()=>({ownerId:data.profile?.id,clubs:get('clubs',data,data.profile?.id)||[]}),
   saveClubs:(value,owner)=>save('clubs',value,owner),

@@ -76,3 +76,27 @@ In live GPS mode, measure start and finish, then explicitly save the result to a
 club. Simulation never records a personal shot. The optional recommendation is
 a total-distance estimate. The browser verification uses emulated geolocation,
 not a field measurement on a real course.
+
+## Phase 5: Private Spielformen / Private formats
+
+Über **Ab aufs Grün → Weitere Spielformen** stehen getrennte Wettkampf-Scorecards
+für Brutto-Matchplay, Vierball-Zählspiel, Scramble, Texas Scramble und private
+Brutto-Turniere bereit. Eine private Liga bündelt gespeicherte Wettbewerbe
+derselben Spielform. Für Texas Scramble werden die gewählten Abschläge je
+Teammitglied dokumentiert; die Mindestzahl ist eine lokale Turnierregel.
+Die Liga nutzt eigene, angezeigte Punkte. Es gibt keine offizielle Turnier-
+Meldung, keine automatische Stechloch-Wertung und keine Netto-Teamvorgabe.
+Private Ergebnisse sind nicht Teil der persönlichen Handicap-Rechnung.
+
+Open **Start a round → Other formats** for private gross competitions and a
+local league table. Rules are explained in the format view. Existing everyday
+scorecards, scores and personal handicap computations are unchanged.
+
+## Verifikation
+
+Automatisierte Logiktests mit `node --test *.test.cjs`. Browser-Funktionstests
+in `tests/` verwenden Testprofile und ein kleines mobiles Chromium-Fenster.
+Darunter: Backup und ältere Sicherung, Offline-Neustart, historische Daten,
+Sprachwechsel, getrennte Wunschkarte, GPS-Simulation und private Rangliste.
+GPS wurde mit emulierten Browserpositionen geprüft. Ein Gerätetest auf dem Platz
+und ein echter iPhone-Test bleiben offen.
