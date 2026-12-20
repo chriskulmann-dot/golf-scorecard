@@ -26,7 +26,7 @@ function build(raw){
  for(const c of courses)c.sameName=groups.get(norm(c.country)+'|'+norm(c.name))>1;
  return {schema,exportedAt:raw.exported_at,license:raw.license,credits,courses};
 }
-const validate=db=>db?.schema===schema&&Array.isArray(db.courses)&&db.courses.length>0&&Array.isArray(db.credits)&&db.license?.notice&&new Set(db.courses.map(c=>c.id)).size===db.courses.length&&db.courses.every(c=>typeof c.id==='string'&&typeof c.name==='string'&&typeof c.country==='string'&&Array.isArray(c.tees)&&db.credits[c.credit]?.license==='ODbL-1.0');
+const validate=db=>db?.schema===schema&&typeof db.exportedAt==='string'&&Number.isFinite(Date.parse(db.exportedAt))&&Array.isArray(db.courses)&&db.courses.length>0&&Array.isArray(db.credits)&&db.license?.notice&&new Set(db.courses.map(c=>c.id)).size===db.courses.length&&db.courses.every(c=>typeof c.id==='string'&&typeof c.name==='string'&&typeof c.country==='string'&&Array.isArray(c.tees)&&db.credits[c.credit]?.license==='ODbL-1.0');
 function prepare(db){
  if(!validate(db))throw Error('Ungültiger Golfbag-Katalog');
  return db.courses.map(c=>({c,key:norm([c.name,c.club,c.city,c.country].join(' ')),eligible:c.tees.some(t=>t.variants.some(v=>v.eligible))}));
@@ -46,7 +46,7 @@ const comparable=n=>norm(n).replace(/\b(golfclub|golf club|golf course|golf reso
 function conflicts(existing,deleted,candidate,club){
  const keys=[candidate.name,club].map(comparable).filter(Boolean);
  const near=n=>{const k=comparable(n);return k&&keys.some(x=>x===k||(k.length>=5&&x.length>=5&&(x.startsWith(k+' ')||k.startsWith(x+' '))));};
- return existing.some(c=>near(c.name)||c.openGC?.id===candidate.openGC.id)||deleted.some(s=>{try{return near(JSON.parse(s)[0]);}catch{return false;}});
+ return existing.some(c=>{if(c.openGC?.id===candidate.openGC.id){return norm(c.tee)===norm(candidate.tee)||norm(c.name)!==norm(candidate.name);}return near(c.name);})||deleted.some(s=>{try{return near(JSON.parse(s)[0]);}catch{return false;}});
 }
 const api={schema,license,norm,build,validate,prepare,search,candidate,conflicts};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.GolfbagOpenGC=api;
