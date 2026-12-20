@@ -51,3 +51,16 @@ test('PDF contains valid byte offsets even with non-ASCII image bytes',async()=>
  const start=Number(text.match(/startxref\n(\d+)/)[1]);assert.equal(text.slice(start,start+4),'xref');
  for(const [i,m] of [...text.matchAll(/(\d{10}) 00000 n/g)].entries())assert.equal(text.slice(+m[1],+m[1]+7),(i+1)+' 0 obj');
 });
+test('detail lists match the selected period and preserve the original scorecard identity',()=>{
+ const data=fixture();
+ const first=data.whs.rounds[2].r;
+ data.life.push({ownerId:'owner',club:'B',date:'24.03.2026',hole:2,kind:'Hole-in-One'});
+ const r=Y.report(data,{from:'2026-03-22',to:'2026-03-31'});
+ assert.deepEqual(r.detail.rounds.map(x=>[x.original===first,x.date,x.n,x.holes,x.numericHoles,x.strokes]),[[true,'2026-03-24',9,8,7,25]]);
+ assert.equal(r.detail.firstPlayed.get('B').date,'2026-03-24');
+ assert.equal(r.detail.firstCountry.get('ES').date,'2026-03-24');
+ assert.equal(r.detail.visits.length,0,'month-only visit cannot be assigned to custom range');
+ assert.equal(r.detail.awards.filter(x=>x.kind==='Hole-in-One').length,1,'historical duplicate omitted');
+ assert.equal(r.detail.awards.find(x=>x.kind==='Hole-in-One').hole,2);
+ for(const [k,n] of Object.entries(r.awards))assert.equal(r.detail.awards.filter(a=>a.kind===k).length,n);
+});

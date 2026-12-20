@@ -30,3 +30,19 @@
 .gy-pictures figure{margin:0;min-width:0}.gy-pictures img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:.6rem}
 .gy-pictures figcaption{font-size:.84rem}
 @media (min-width:590px){.gy-grid{grid-template-columns:repeat(3,minmax(0,1fr));}}
+.gp-personal-dialog[aria-labelledby="golfYearTileHeading"]>header h2{color:#102e3f}
+.gy-root .gy-hero{display:block;background:linear-gradient(135deg,#102b36,#146357);color:#fff}
+.gy-root .gy-hero :is(h3,p){color:#fff}
+.gy-root .gy-card{position:relative;color:#123d4c;text-align:start}
+.gy-root button.gy-card-link{border:1px solid #96c4bd;border-radius:.65rem;background:#e7f4f2;margin:0;width:100%;min-height:56px;padding:.6rem 1.4rem .6rem .6rem;box-shadow:none;font:inherit}
+.gy-root button.gy-card-link:hover{background:#d7eee9}
+.gy-root .gy-card-link .gy-arrow{position:absolute;inset-inline-end:.55rem;top:.4rem;color:#0c6559;font-size:1.12rem;font-weight:750}
+.gy-root .gy-score-link{display:inline-block;max-width:100%;width:auto;margin:.35rem 0 0;padding:.5rem .75rem;min-height:44px;font:inherit;font-weight:600;border-radius:.55rem;background:#0d5861;color:white;white-space:normal;text-align:start}
+.gy-root .gy-score-link[hidden]{display:none!important}
+.gy-root .gy-detail-back{margin:0}
+.gy-root :is(.gy-card-link,.gy-score-link):focus-visible{outline:3px solid #095d8b;outline-offset:2px}
+.gy-breakdown-list{list-style:none;margin:.5rem 0 0;padding:0}
+.gy-breakdown-list>li{border-top:1px solid #cbdee1;padding:.7rem 0;display:grid;min-width:0;gap:.2rem;justify-items:start}
+.gy-breakdown-list>li ul{margin:.25rem 0 0;padding-inline-start:1.1rem;max-width:100%;box-sizing:border-box}
+.gy-breakdown-list small,.gy-date-range{color:#37565f}
+.gy-breakdown h4{margin:.85rem 0 .25rem}

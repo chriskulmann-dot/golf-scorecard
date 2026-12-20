@@ -53,7 +53,7 @@
    played:new Map(),visited:new Map(),newCourses:new Map(),newCountries:new Map(),countries:new Map(),
    architects:new Map(),geo:new Set(),awards:{Par:0,Birdie:0,Eagle:0,Albatross:0,'Hole-in-One':0,Bogey:0,'Double bogey+':0},
    top:null,gross9:null,gross18:null,net9:null,net18:null,sd:null,
-   records:[],missions:[],handicap:events(whs,period),monthly:new Map(),photos:[]};
+   records:[],missions:[],detail:{rounds:[],visits:[],awards:[],firstPlayed:new Map(),firstCountry:new Map(),missions:[]},handicap:events(whs,period),monthly:new Map(),photos:[]};
   if(!state.ownerId)return result;
   const historyBefore=new Set(),countriesBefore=new Set(), ambiguous=new Set(),ambiguousCountries=new Set();
   const before={gross9:null,gross18:null,net9:null,net18:null,sd:null}, awardsSeen=new Set();
@@ -70,11 +70,21 @@
    else if(s&&s[0]>period.to||s&&s[0]>=period.from)return;
    else {ambiguous.add(p.key);if(c)ambiguousCountries.add(c);}
   };
-  const addAward=(key,kind,count=true)=>{
-   const k=JSON.stringify([...key,kind]);if(awardsSeen.has(k))return;
-   awardsSeen.add(k);if(count)result.awards[kind]++;
+  const details=result.detail;
+  function notePlayed(p, date){
+   for(const [map,k] of [[details.firstPlayed,p.key],[details.firstCountry,country(p)]]){
+    if(!k)continue;
+    const prior=map.get(k);
+    if(!prior||date<prior.date)map.set(k,{course:p,date});
+   }
+  }
+  const addAward=(p,date,h,kind,original,v,par)=>{
+   const k=JSON.stringify([p.key,date,h,kind]);
+   // Preserve distinct archived rounds on the same day; a manual entry should not repeat one.
+   if(!original&&awardsSeen.has(k))return;
+   awardsSeen.add(k);result.awards[kind]++;
+   details.awards.push({course:p,date,hole:h,kind,original,strokes:v,par});
   };
-  function keyFor(r,p,full,h){return [p.key,full,h];}
   for(const x of whs.rounds||[]){
    const r=x.r,n=x.n,offset=x.offset||0;
    if(!r||r.ownerId!==state.ownerId||![9,18].includes(n)||!Array.isArray(x.scores)||x.scores.length!==n)continue;
@@ -84,7 +94,7 @@
    if(!s){result.unknownDates++;continue;}
    const active=inPeriod(s,period);
    if(!active&&d>=period.from)continue;
-   const box=active?result:before, info={name:p.name,date:d,course:p};
+   const box=active?result:before, info={name:p.name,date:d,course:p,original:r};
    const sum=valid.reduce((a,v)=>a+(Number.isInteger(v)?v:0),0);
    const complete=valid.every(Number.isInteger),card=x.result||{};
    if(complete)box['gross'+n]=min(box['gross'+n],{...info,value:sum});
@@ -94,6 +104,8 @@
    if(!active)continue;
    result.rounds++; result.holes+=valid.filter(v=>v!=null).length;
    result.strokes+=sum;result.numericHoles+=valid.filter(Number.isInteger).length;
+   details.rounds.push({...info,n,holes:valid.filter(v=>v!=null).length,numericHoles:valid.filter(Number.isInteger).length,strokes:sum,net:card.netPoints});
+   notePlayed(p,d);
    const m=d.slice(0,7);result.monthly.set(m,(result.monthly.get(m)||0)+1);
    const previous=result.played.get(p.key);
    includePlace(p,result.played);
@@ -102,10 +114,10 @@
     if(!Number.isInteger(v))continue;
     const coursePar=asPar(r.c?.pars?.[(r.c?.pars?.length===n?0:offset)+i]),h=offset+i+1;
     const excluded=type=>(r.excludedAchievements||[]).includes((r.scores?.length===n?i:offset+i)+':'+awardCodes[type]);
-    if(v===1&&!excluded('Hole-in-One')){result.awards['Hole-in-One']++;addAward(keyFor(r,p,d,h),'Hole-in-One',false);}
+    if(v===1&&!excluded('Hole-in-One'))addAward(p,d,h,'Hole-in-One',r,v,coursePar);
     if(coursePar==null)continue;
     const diff=v-coursePar,kind=diff>=2?'Double bogey+':achieved[diff];
-    if(kind&&!excluded(kind)){result.awards[kind]++;addAward(keyFor(r,p,d,h),kind,false);}
+    if(kind&&!excluded(kind))addAward(p,d,h,kind,r,v,coursePar);
    }
   }
   const findPlace=a=>{
@@ -123,8 +135,9 @@
     const s=span(entry.date);
     remember(p,s);
     if(!s){result.unknownDates++;continue;}
-    if(inPeriod(s,period)&&entry.visit)includePlace(p,result.visited);
+    if(inPeriod(s,period)&&entry.visit){includePlace(p,result.visited);details.visits.push({course:p,date:entry.date,region:entry.region});}
     else if(inPeriod(s,period)&&entry.evidence){
+     notePlayed(p,entry.date);
      const previous=result.played.get(p.key);includePlace(p,result.played);
      result.played.set(p.key,{...p,frequency:previous?.frequency||0});
     }
@@ -133,7 +146,7 @@
   for(const a of state.life||[]){
    if(a?.ownerId!==state.ownerId||!Object.hasOwn(result.awards,a.kind)||!inPeriod(span(a.date),period))continue;
    const p=findPlace(a),h=Number(a.hole), d=day(a.date)||a.date;
-   addAward([p?.key||norm(a.club)+'|'+norm(a.country),d,Number.isInteger(h)&&h>0?h:null],a.kind);
+   addAward(p||{key:norm(a.club)+'|'+norm(a.country),name:a.club||'',rawCountry:a.country||''},d,Number.isInteger(h)&&h>0?h:null,a.kind);
   }
   const rank=[...result.played.values()].filter(p=>p.frequency).sort((a,b)=>b.frequency-a.frequency||a.name.localeCompare(b.name));
   result.top=rank[0]||null;
@@ -152,7 +165,13 @@
    const evidence=root.GolfMissions.makeEvidence(state);
    for(const m of state.missions||[]){
     const p=root.GolfMissions.progress(m,state,evidence);
-    if(p.completed&&inPeriod(span(p.completedDate),period))result.missions.push({title:m.title,date:p.completedDate});
+    const created=span(m.created), completed=span(p.completedDate);
+    if(p.completed&&inPeriod(completed,period)){
+     result.missions.push({title:m.title,date:p.completedDate});
+     details.missions.push({title:m.title,date:p.completedDate,completed:true});
+    }else if(created&&created[1]<=period.to&&(!p.completed||completed&&completed[0]>period.to)){
+     details.missions.push({title:m.title,date:m.created,completed:false});
+    }
    }
   }
   if(root.GolfTravelDiary?.visits){
@@ -253,7 +272,7 @@
   ln(t('Karte: Natural Earth, gemeinfrei','Map: Natural Earth, public domain'),60,el.height-36,1080,16,'#acd5d1');
   return el;
  }
- function mount(host,{getState,language}){
+ function mount(host,{getState,language,openScorecard,resume}){
   const state=getState(),doc=host.ownerDocument,lang=(typeof language==='function'?language():language||doc.documentElement.lang)==='en';
   const t=(de,en)=>lang?en:de,loc=lang?'en-GB':'de-DE';
   const fmt=n=>n==null?'–':new Intl.NumberFormat(loc,{maximumFractionDigits:1}).format(n);
@@ -290,17 +309,134 @@
    if(!day(from.value)||!day(to.value)||from.value>to.value){status.textContent=t('Wähle ein gültiges Enddatum ab dem Startdatum.','Choose an end date on or after the starting date.');return;}
    draw({from:from.value,to:to.value},date(from.value)+' – '+date(to.value));
   };
-  const card=(caption,v,desc='')=>{
-   const n=e('article',null,'gy-card');n.append(e('small',caption),e('strong',fmt(v)));
+  const card=(key,caption,v,desc='',direct=null)=>{
+   const canOpen=v!=null&&v!==0||Boolean(direct?.original);
+   const n=e(canOpen?'button':'article',null,'gy-card');
+   n.dataset.gyMetric=key;
+   if(canOpen){
+    n.type='button';n.classList.add('gy-card-link');
+    n.onclick=()=>direct?.original&&openScorecard
+     ?openScorecard(direct.original,{period:shownPeriod,mode:select.value,detailKey:''}):drill(key);
+    const arrow=e('span','›','gy-arrow');arrow.setAttribute('aria-hidden','true');n.append(arrow);
+   }
+   n.append(e('small',caption),e('strong',fmt(v)));
    if(desc)n.append(e('span',desc));return n;
   };
   const heading=(title,css='gy-block')=>{const n=e('section',null,css);n.append(e('h3',title));return n;};
   const items=(title,data,text)=>{
    const d=e('details',null,'gy-details');d.append(e('summary',title+' · '+data.length));
-   if(data.length){const l=e('ul');for(const x of data)l.append(e('li',text(x)));d.append(l);}
+   if(data.length){const l=e('ul');for(const x of data){const li=e('li',text(x)),link=scorecardLink(x);if(link)li.append(' ',link);l.append(li);}d.append(l);}
    else d.append(e('p',t('Keine Einträge im Zeitraum.','No entries in this period.')));
    return d;
   };
+  let detailKey='', shownPeriod, shownReport, overview;
+  const captions={...metricLabels,missions:['Golfmissionen','My golf missions']};
+  const caption=k=>k.startsWith('award:')?awardsLabels[k.slice(6)]?.[+lang]:captions[k]?.[+lang];
+  const storedDate=d=>{
+   if(day(d))return date(d);
+   if(/^\d{4}-\d{2}$/.test(d||'')&&span(d))return new Intl.DateTimeFormat(loc,{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(d+'-01T00:00:00Z'));
+   return span(d)?d:t('Datum unbekannt','Date not known');
+  };
+  const courseLabel=p=>[flag(state.countryKey?.(p)||p.country),p.name].filter(Boolean).join(' ');
+  const sortDate=(a,b)=>String(b.date||'').localeCompare(String(a.date||''))||
+     (a.course?.name||a.title||'').localeCompare(b.course?.name||b.title||'',loc)||(a.hole||0)-(b.hole||0);
+  const sortCourse=(a,b)=>a.name.localeCompare(b.name,loc);
+  function scorecardLink(row, label){
+   if(!row?.original||!openScorecard)return null;
+   const b=button(label||t('Scorecard öffnen','Open scorecard'),()=>{
+    openScorecard(row.original,{period:shownPeriod,mode:select.value,detailKey});
+   });
+   b.className='gy-score-link';
+   return b;
+  }
+  function addList(out, rows, render){
+   if(!rows.length){out.append(e('p',t('Keine Einträge im Zeitraum.','No entries in this period.')));return;}
+   const list=e('ul',null,'gy-breakdown-list');
+   let offset=0;
+   const more=button(t('Weitere Einträge anzeigen','Show more entries'),append);
+   more.className='gy-score-link';
+   function append(){
+    const start=offset;
+    for(const x of rows.slice(start,start+40)){const li=e('li');render(li,x);list.append(li);offset++;}
+    if(start&&list.children[start]){list.children[start].tabIndex=-1;list.children[start].focus();}
+    more.hidden=offset>=rows.length;
+   }
+   append();out.append(list,more);
+  }
+  function courseRow(li,p,extra){
+   li.append(e('strong',courseLabel(p)));
+   if(extra)li.append(e('small',extra));
+  }
+  function drill(key,{focus=true}={}){
+   const r=shownReport,d=r.detail;
+   if(!caption(key))return;
+   detailKey=key;
+   const back=button(t('‹ Zurück zur Übersicht','‹ Back to overview'),()=>{
+    results.replaceChildren(overview);
+    detailKey='';
+    results.querySelector('[data-gy-metric="'+CSS.escape(key)+'"]')?.focus();
+   });
+   back.className='gy-score-link gy-detail-back';
+   const out=heading(caption(key),'gy-block gy-breakdown');
+   const h=out.firstChild;h.tabIndex=-1;
+   out.append(e('p',storedDate(r.period.from)+' – '+storedDate(r.period.to),'gy-date-range'));
+   const sep=t(' · ',' · ');
+   if(['rounds','holes','strokes'].includes(key)){
+    addList(out,[...d.rounds].sort(sortDate),(li,x)=>{
+     const holes=fmt(x.holes)+' / '+fmt(x.n)+' '+t('erfasste Löcher','recorded holes');
+     const strokes=x.numericHoles?fmt(x.strokes)+' '+t('erfasste Schläge','recorded strokes'):t('Keine Schlagzahl erfasst','No stroke counts recorded');
+     courseRow(li,x.course,[storedDate(x.date),holes,strokes].join(sep));
+     if(x.numericHoles!==x.holes)li.append(e('small',fmt(x.numericHoles)+' / '+fmt(x.holes)+' '+t('Löcher mit Schlagzahl','holes with a stroke count')));
+     const button=scorecardLink(x);if(button)li.append(button);
+    });
+   }else if(key==='played'){
+    addList(out,[...r.played.values()].sort(sortCourse),(li,p)=>courseRow(li,p,fmt(p.frequency)+' '+(p.frequency===1?t('Runde','round'):t('Runden','rounds'))+
+     (p.frequency?'':t(' · historischer Eintrag',' · historical entry'))));
+   }else if(key==='visited'){
+    addList(out,[...d.visits].sort(sortDate),(li,v)=>courseRow(li,v.course,[storedDate(v.date),v.region,t('Besuch ohne Scorecard','Visit without scorecard')].filter(Boolean).join(sep)));
+   }else if(key==='countries'||key==='architects'){
+    const all=new Map([...r.played,...r.visited]);
+    const entries=key==='countries'?r.countries:r.architects;
+    const headingOf=([id,p])=>key==='countries'?[flag(id),countryName(id,p)].filter(Boolean).join(' '):p;
+    addList(out,[...entries].sort((a,b)=>headingOf(a).localeCompare(headingOf(b),loc)),(li,[id,p])=>{
+     li.append(e('strong',headingOf([id,p])));
+     const list=e('ul');
+     for(const place of [...all.values()].filter(x=>key==='countries'?(state.countryKey?.(x)||x.country)===id:x.architects?.has(id)).sort(sortCourse)){
+      const extras=[];if(r.played.has(place.key))extras.push(t('gespielt','played'));if(r.visited.has(place.key))extras.push(t('besucht','visited'));
+      list.append(e('li',courseLabel(place)+(extras.length?sep+extras.join(', '):'')));
+     }
+     li.append(list);
+    });
+   }else if(key==='newCourses'||key==='newCountries'){
+    const dates=key==='newCourses'?d.firstPlayed:d.firstCountry;
+    addList(out,[...r[key]].map(([id,course])=>({id,course,...dates.get(id)})).sort(sortDate).reverse(),(li,x)=>{
+     if(key==='newCourses')courseRow(li,x.course,storedDate(x.date));
+     else {li.append(e('strong',[flag(x.id),countryName(x.id,x.course)].filter(Boolean).join(' ')),e('small',storedDate(x.date)+sep+x.course.name));}
+    });
+   }else if(key==='missions'){
+    for(const done of [true,false]){
+     out.append(e('h4',done?t('Im Zeitraum erreicht','Completed in this period'):t('Am Ende des Zeitraums offen','Open at the end of this period')));
+     addList(out,d.missions.filter(m=>m.completed===done).sort(sortDate),(li,m)=>{
+      li.append(e('strong',m.title));if(m.date)li.append(e('small',(done?'':t('Erstellt: ','Created: '))+storedDate(m.date)));
+     });
+    }
+   }else if(key.startsWith('award:')){
+    addList(out,d.awards.filter(x=>x.kind===key.slice(6)).sort(sortDate),(li,x)=>{
+     const hole=x.hole?t('Bahn ','Hole ')+x.hole:t('Bahn unbekannt','Hole not recorded');
+     const shots=Number.isInteger(x.strokes)?fmt(x.strokes)+' '+(x.strokes===1?t('Schlag','stroke'):t('Schläge','strokes')):'';
+     courseRow(li,x.course,[storedDate(x.date),hole,shots,x.par!=null?'Par '+x.par:''].filter(Boolean).join(sep));
+     const link=scorecardLink(x);if(link)li.append(link);else li.append(e('small',t('Historischer Eintrag ohne Scorecard','Historical entry without scorecard')));
+    });
+   }else if(r[key]){
+    addList(out,[r[key]],(li,x)=>{
+     courseRow(li,x.course,[storedDate(x.date),fmt(x.value)].join(sep));
+     const link=scorecardLink(x);if(link)li.append(link);
+    });
+   }
+   results.replaceChildren(back,out);
+   if(focus)back.focus();
+   host.closest('dialog')?.scrollTo({top:0});
+  }
   function monthChart(r){
    const out=heading(t('Runden im Verlauf','Rounds over time'));
    const rows=[...r.monthly].sort((a,b)=>a[0].localeCompare(b[0]));
@@ -396,36 +532,44 @@
   function draw(period,name){
    status.textContent='';
    const r=report(state,period), prev=report(state,previous(period));
+   shownPeriod=period;shownReport=r;
+   overview=e('div');
    const hero=e('header',null,'gy-hero');
    hero.append(e('small',t('DEIN PERSÖNLICHER RÜCKBLICK','YOUR PERSONAL RECAP')),e('h3',name),e('p',date(period.from)+' – '+date(period.to)));
-   results.replaceChildren(hero);
+   overview.append(hero);
    const grid=e('div',null,'gy-grid');
    for(const key of ['rounds','holes','strokes','played','visited','countries','newCourses','newCountries','architects'])
-    grid.append(card(metricLabels[key][+lang],value(r[key]),key==='strokes'&&r.numericHoles!==r.holes?
+    grid.append(card(key,metricLabels[key][+lang],value(r[key]),key==='strokes'&&r.numericHoles!==r.holes?
      fmt(r.numericHoles)+' / '+fmt(r.holes)+' '+t('Löcher mit Schlagzahl','holes with a stroke count'):''));
-   results.append(grid);
+   overview.append(grid);
    const b=heading(t('Deine Bestleistungen','Your best results')),scores=e('div',null,'gy-grid');
    for(const key of ['gross18','gross9','net18','net9','sd']){
-    const x=r[key];scores.append(card(metricLabels[key][+lang],x?.value,x?x.name+' · '+date(x.date):''));
+    const x=r[key];scores.append(card(key,metricLabels[key][+lang],x?.value,x?x.name+' · '+date(x.date):'',x));
    }
    b.append(scores);
    if(r.top)b.append(e('p',t('Meistgespielter Platz: ','Most-played course: ')+r.top.name+' · '+r.top.frequency+' '+t('Runden','rounds')));
    b.append(items(t('Neue persönliche Bestmarken','New personal records'),r.records,x=>metricLabels[x.key][+lang]+': '+fmt(x.value)+' · '+date(x.date)),
-    items(t('Abgeschlossene Missionen','Completed missions'),r.missions,x=>'🏅 '+x.title+' · '+date(x.date)));
-   results.append(b);
+    card('missions',t('Golfmissionen','My golf missions'),r.detail.missions.length,fmt(r.missions.length)+' '+t('im Zeitraum erreicht','completed in this period')));
+   overview.append(b);
    const a=heading(t('Erfolge auf dem Platz','On-course achievements')),badges=e('div',null,'gy-grid');
-   for(const [k,v] of Object.entries(r.awards))badges.append(card(awardsLabels[k][+lang],v));
+   for(const [k,v] of Object.entries(r.awards))badges.append(card('award:'+k,awardsLabels[k][+lang],v));
    a.append(badges);
-   results.append(a,monthChart(r),hcpChart(r),mapBlock(r),compare(r,prev));
+   overview.append(a,monthChart(r),hcpChart(r),mapBlock(r),compare(r,prev));
    if(r.photos.length){
     const photo=heading(t('Persönliche Erinnerungen','Personal memories')),pictures=e('div',null,'gy-pictures');
     for(const p of r.photos.slice(0,6)){const f=e('figure'),i=e('img');i.src=p.image;i.alt=p.name;i.loading='lazy';f.append(i,e('figcaption',p.name));pictures.append(f);}
-    photo.append(pictures);results.append(photo);
+    photo.append(pictures);overview.append(photo);
    }
    const note=e('p',t('Ausgewertet werden datierte eigene Ergebnisse und Besuche. Runde und Besuch werden getrennt gezählt und können denselben Platz betreffen. Ungeklärte oder nicht eindeutig im Zeitraum liegende Daten werden nicht geschätzt. „Erstmals“ bezieht sich auf dein bisheriges Archiv.','Only dated personal results and visits are included. Rounds and visits are counted separately and may refer to the same course. Missing or ambiguous dates are not estimated. “New” is relative to your recorded history.'));
-   results.append(note,exports(r,period,name,prev));
+   overview.append(note,exports(r,period,name,prev));
+   results.replaceChildren(overview);
+   if(detailKey)drill(detailKey,{focus:false});
   }
-  draw(yr(options[0]),title(options[0]));
+  if(resume?.mode&&Array.from(select.options).some(o=>o.value===resume.mode)&&day(resume.period?.from)&&day(resume.period?.to)){
+   select.value=resume.mode;detailKey=resume.detailKey||'';
+   range.hidden=select.value!=='custom';from.value=resume.period.from;to.value=resume.period.to;
+   draw(resume.period,range.hidden?title(select.value):date(from.value)+' – '+date(to.value));
+  }else draw(yr(options[0]),title(options[0]));
  }
  return {report,years,span,previous,inPeriod,day,canvasPdf,mount};
 });
