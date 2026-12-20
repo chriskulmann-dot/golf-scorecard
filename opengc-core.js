@@ -5,8 +5,8 @@ const schema='golfbag-opengc-v1', license='https://opendatacommons.org/licenses/
 const norm=v=>String(v??'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/ß/g,'ss').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const validPoint=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&Math.abs(p[0])<=90&&Math.abs(p[1])<=180&&(p[0]!==0||p[1]!==0);
 const coord=o=>o&&Number.isFinite(o.latitude)&&Number.isFinite(o.longitude)&&Math.abs(o.latitude)<=90&&Math.abs(o.longitude)<=180&&(o.latitude!==0||o.longitude!==0);
-const ratingOK=r=>Number.isFinite(r.rating)&&r.rating>=50&&r.rating<=90&&Number.isInteger(r.slope)&&r.slope>=55&&r.slope<=155&&!(r.slope===113&&(r.rating===71||r.rating===35));
-const holeOK=(holes,n)=> n===18&&holes.length===18&&holes.every((h,i)=>h.number===i+1&&Number.isInteger(h.par)&&h.par>=3&&h.par<=6)&&new Set(holes.map(h=>h.handicapIndex)).size===18&&holes.every(h=>Number.isInteger(h.handicapIndex)&&h.handicapIndex>=1&&h.handicapIndex<=18);
+const ratingOK=(r,n=18)=>Number.isFinite(r.rating)&&r.rating>=(n===9?20:50)&&r.rating<=(n===9?49.9:90)&&Number.isInteger(r.slope)&&r.slope>=55&&r.slope<=155&&!(r.slope===113&&(r.rating===71||r.rating===35));
+const holeOK=(holes,n)=> [9,18].includes(n)&&holes.length===n&&holes.every((h,i)=>h.number===i+1&&Number.isInteger(h.par)&&h.par>=3&&h.par<=6)&&new Set(holes.map(h=>h.handicapIndex)).size===n&&holes.every(h=>Number.isInteger(h.handicapIndex)&&h.handicapIndex>=1&&h.handicapIndex<=18);
 function build(raw){
  if(!raw||!Array.isArray(raw.data)||raw.total!==raw.data.length||raw.offset!==0||raw.nextOffset!=null||!raw.license?.notice||!raw.exported_at)throw Error('Kein vollständiger OpenGC-Export');
  const credits=[], creditMap=new Map(), courses=[], ids=new Set(), groups=new Map();
@@ -18,7 +18,7 @@ function build(raw){
   for(const t of c.scorecardCurrent?.tees||[]){
    const h=[...(t.holes||[])].sort((a,b)=>a.number-b.number);
    const ratings=Array.isArray(t.ratings)&&t.ratings.length?t.ratings:(t.audience?[t]:[]);
-   const variants=ratings.map(r=>({audience:r.audience,cr:r.rating,slope:r.slope,frontNine:r.frontNine,backNine:r.backNine,eligible:holeOK(h,c.holes)&&norm(t.name)!=='course layout'&&['men','ladies'].includes(r.audience)&&ratingOK(r)}));
+   const variants=ratings.map(r=>({audience:r.audience,cr:r.rating,slope:r.slope,frontNine:r.frontNine,backNine:r.backNine,eligible:holeOK(h,c.holes)&&norm(t.name)!=='course layout'&&['men','ladies'].includes(r.audience)&&ratingOK(r,c.holes)}));
    tees.push({id:t.id,name:t.name,color:t.color,units:t.units||null,cr:t.rating,slope:t.slope,pars:h.map(v=>v.par),idx:h.map(v=>v.handicapIndex),numbers:h.map(v=>v.number),lengths:h.map(v=>v.yardage??null),variants});
   }
   const row={id:c.id,clubId:c.clubId,name:c.name,club:c.clubName,country:c.country,city:c.city,holes:c.holes,verification:c.verificationLevel,completeness:c.completenessScore,updatedAt:c.updatedAt,validFrom:c.scorecardCurrent?.validFrom,lastVerifiedAt:c.scorecardCurrent?.lastVerifiedAt,coords:coord(c)?[c.latitude,c.longitude]:null,credit:creditMap.get(credit),tees};
@@ -42,13 +42,15 @@ function search(index,{query='',country='',rated=false,offset=0,limit=30}={}){
  }
  return {total,rows};
 }
+function validNineRating(v){return v&&ratingOK({rating:v.rating,slope:v.slope},9)?{rating:v.rating,slope:v.slope}:null;}
 const candidate=(db,c,t,v)=>{
  // Never trust a persisted eligibility flag alone.
  if(!validateShape(c,t,v))throw Error('Nicht für WHS-Übernahme geeignet');
+ const credit=db.credits[c.credit];if(credit?.license!=='ODbL-1.0'||!credit.label)throw Error('Missing license');
  const tee=String(t.name).trim()+' – '+(v.audience==='men'?'Herren':'Damen');
- return {name:String(c.name).trim(),country:c.country,location:c.city||'',tee,cr:v.cr,slope:v.slope,pars:[...t.pars],idx:[...t.idx],...(t.units==='yards'&&t.lengths.length===18&&t.lengths.every(n=>Number.isFinite(n)&&n>0)?{yards:[...t.lengths]}:t.units==='meters'&&t.lengths.length===18&&t.lengths.every(n=>Number.isFinite(n)&&n>0)?{yards:t.lengths.map(n=>Math.round(n/0.9144))}:{}),openGC:{id:c.id,teeId:t.id,audience:v.audience,exportedAt:db.exportedAt,attribution:db.credits[c.credit],license}};
+ return {name:String(c.name).trim(),country:c.country,location:c.city||'',tee,holeCount:c.holes,...(c.holes===18?{frontNine:validNineRating(v.frontNine),backNine:validNineRating(v.backNine)}:{}),cr:v.cr,slope:v.slope,pars:[...t.pars],idx:[...t.idx],...(t.units==='yards'&&t.lengths.length===c.holes&&t.lengths.every(n=>Number.isFinite(n)&&n>0)?{yards:[...t.lengths]}:t.units==='meters'&&t.lengths.length===c.holes&&t.lengths.every(n=>Number.isFinite(n)&&n>0)?{yards:t.lengths.map(n=>Math.round(n/0.9144))}:{}),openGC:{id:c.id,teeId:t.id,audience:v.audience,exportedAt:db.exportedAt,attribution:db.credits[c.credit],license}};
 };
-function validateShape(c,t,v){return c.holes===18&&typeof c.name==='string'&&c.name.trim()&&typeof t.name==='string'&&!!norm(t.name)&&norm(t.name)!=='course layout'&&['men','ladies'].includes(v.audience)&&ratingOK({rating:v.cr,slope:v.slope})&&Array.isArray(t.pars)&&Array.isArray(t.idx)&&Array.isArray(t.numbers)&&holeOK(t.numbers.map((n,i)=>({number:n,par:t.pars[i],handicapIndex:t.idx[i]})),18)&&t.pars.length===18&&t.idx.length===18;}
+function validateShape(c,t,v){return [9,18].includes(c.holes)&&typeof c.name==='string'&&c.name.trim()&&typeof t.name==='string'&&!!norm(t.name)&&norm(t.name)!=='course layout'&&['men','ladies'].includes(v.audience)&&ratingOK({rating:v.cr,slope:v.slope},c.holes)&&Array.isArray(t.pars)&&Array.isArray(t.idx)&&Array.isArray(t.numbers)&&holeOK(t.numbers.map((n,i)=>({number:n,par:t.pars[i],handicapIndex:t.idx[i]})),c.holes)&&t.pars.length===c.holes&&t.idx.length===c.holes;}
 const comparable=n=>norm(n).replace(/\b(golfclub|golf club|golf course|golf resort|country club|golf|club|course|resort|e v)\b/g,' ').replace(/\s+/g,' ').trim();
 function conflicts(existing,deleted,candidate,club){
  const keys=[candidate.name,club].map(comparable).filter(Boolean);

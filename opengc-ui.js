@@ -103,9 +103,9 @@ function transfer(c,selections){
  }catch(err){alert(err.message==='changed'?tr('Platzliste wurde inzwischen geändert. Bitte App neu laden; es wurde nichts gespeichert.','The course list changed. Reload the app; nothing was saved.'):tr('Speichern fehlgeschlagen. Bitte Auswahl und verfügbaren Speicher prüfen.','Save failed. Check your selection and available storage.'));}
 }
 function fill(c,d){
- const tees=c.tees, eligible=tees.some(t=>t.variants.some(v=>v.eligible));
+ const tees=c.tees, eligible=tees.some(t=>t.variants.some(v=>core.validateShape(c,t,v)));
  d.append(el('p',(eligible?tr('Rating-Kandidaten: offiziell gegenprüfen','Rating candidates: check official values'):tees.length?tr('Nur Vorschau / nicht freigegeben','Preview only / not eligible'):tr('Nur Standort','Facility location only'))+(c.sameName?' · '+tr('Mögliches Duplikat: gleichnamigen Platz prüfen','Possible duplicate: check similarly named courses'):'')+(c.verification?' · '+c.verification:'')));
- if(c.holes===9)d.append(el('p',tr('9-Loch-Datensatz. Keine Umwandlung in 18 Löcher und keine Rating-Übernahme.','9-hole record. No conversion to 18 holes and no rating transfer.')));
+ if(c.holes===9)d.append(el('p',tr('9-Loch-Datensatz. Nur vollständige Abschläge mit eigenen 9-Loch-Ratings sind Kandidaten.','9-hole record. Only complete tees with their own nine-hole ratings are candidates.')));
  if(c.coords)d.append(el('p',tr('Platzstandort: ','Facility location: ')+c.coords.map(n=>n.toFixed(5)).join(', ')+tr(' (keine Grünkoordinate)',' (not a green coordinate)')));
  if(c.club&&c.club!==c.name)d.append(el('p','Club: '+c.club));
  const checked=new Set();
@@ -117,7 +117,7 @@ function fill(c,d){
   b.append(el('p','Par: '+t.pars.join(' / ')+' · SI: '+t.idx.join(' / ')));
   for(const v of t.variants){
    const line=el('p'), pair=[t,v], title=(v.audience==='men'?tr('Herren','Men'):v.audience==='ladies'?tr('Damen','Women'):tr('Kategorie unbekannt','Unknown category'))+' · CR '+(v.cr??'–')+' · Slope '+(v.slope??'–');
-   if(v.eligible){
+   if(core.validateShape(c,t,v)){
     const ck=el('input');ck.type='checkbox';ck.style.width='auto';ck.onchange=()=>{ck.checked?checked.add(pair):checked.delete(pair);take.disabled=!checked.size;};
     const l=el('label');l.append(ck,' '+title+' · '+tr('Kandidat','Candidate'));line.append(l);
    }else line.textContent=title+' · '+tr('nicht freigegeben','not eligible');

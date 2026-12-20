@@ -31,3 +31,27 @@ test('batch never overwrites existing or deleted tees, and preserves license and
  a.equal(C.plan(db,c,[[t,v]],[],[JSON.stringify(['Royal Fixture','Red'])]).conflicts.length,1);
  a.equal(C.plan(db,c,[[t,v],[t,v]],[],[]).conflicts.length,1);
 });
+
+test('a verified standalone nine accepts only its explicit nine-hole rating and complete stable hole sequence',()=>{
+ const n=nums.slice(0,9),c9={...c,holes:9};
+ const tee9={...t,numbers:n,idx:n.map(i=>2*i),pars:n.map(()=>4),lengths:n.map(()=>310)};
+ const nine={...v,cr:35.6,slope:131,eligible:false};
+ const row=C.candidate(db,c9,tee9,nine);
+ a.equal(row.holeCount,9);
+ a.equal(row.cr,35.6);
+ a.equal(row.slope,131);
+ a.deepEqual(row.idx,tee9.idx);
+ a.equal(row.yards.length,9);
+ a.throws(()=>C.candidate(db,c9,tee9,{...nine,cr:71.2}));
+ a.throws(()=>C.candidate(db,c9,tee9,{...nine,cr:35,slope:113}));
+ a.throws(()=>C.candidate(db,c9,{...tee9,numbers:n.map(i=>i+9)},nine));
+ a.throws(()=>C.candidate({...db,credits:[{...db.credits[0],license:'proprietary'}]},c9,tee9,nine));
+});
+
+test('front and back ratings are independent; an absent or implausible value is not invented',()=>{
+ const row=C.candidate(db,c,t,{...v,frontNine:{rating:34.2,slope:122},backNine:{rating:72,slope:131}});
+ a.deepEqual(row.frontNine,{rating:34.2,slope:122});
+ a.equal(row.backNine,null);
+ a.equal(row.cr,v.cr);
+ a.equal(row.pars.length,18);
+});
