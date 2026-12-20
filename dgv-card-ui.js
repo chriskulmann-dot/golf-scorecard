@@ -745,7 +745,7 @@ function open(initial=null,shareError=false,preferCourse=false,general=false){
 }
 (async()=>{
   const url=new URL(location.href),id=url.searchParams.get('dgv-file');
-  if(!id)return;
+  if(!id||globalThis.GolfDemo?.active)return;
   url.searchParams.delete('dgv-file');history.replaceState(history.state,'',url);
   try{shared=await getShared(id);}catch{}
   open(shared,!shared,false,true);

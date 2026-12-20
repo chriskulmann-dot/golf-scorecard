@@ -21,7 +21,7 @@ async function unpack(file){
  return db;
 }
 function access(mode,value){return new Promise((resolve,reject)=>{
- const open=indexedDB.open('golfbag-opengc-catalog-v1',1);
+ const open=indexedDB.open(new URL(self.location.href).searchParams.has('demo')?'golfbag-rheini-demo-opengc':'golfbag-opengc-catalog-v1',1);
  open.onupgradeneeded=()=>open.result.createObjectStore('catalog');
  open.onerror=()=>reject(open.error);
  open.onsuccess=()=>{

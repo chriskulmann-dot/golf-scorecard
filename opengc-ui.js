@@ -13,7 +13,7 @@ const world=maps?.world?.regions||[], geo=stats?.regionIndex(world), byCode=new 
 function rpc(type,payload={}){
  clearTimeout(idle);
  if(!worker){
-  worker=new Worker('opengc-worker.js');
+  worker=new Worker(globalThis.GolfDemo?.active?'opengc-worker.js?demo=1':'opengc-worker.js');
   worker.onerror=()=>{worker?.terminate();worker=null;for(const p of pending.values())p.reject(Error('worker'));pending.clear();};
   worker.onmessage=({data:m})=>{
    const p=pending.get(m.id);if(!p)return;

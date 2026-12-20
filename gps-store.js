@@ -20,7 +20,7 @@
   }
   const ready=new Promise((resolve,reject)=>{
     try{
-      const r=indexedDB.open('golfbag-offline-gps',1);
+      const r=indexedDB.open(globalThis.GolfDemo?.active?'golfbag-rheini-demo-gps':'golfbag-offline-gps',1);
       r.onupgradeneeded=()=>r.result.createObjectStore('app');
       r.onsuccess=()=>{db=r.result;db.onversionchange=()=>db.close();resolve();};
       r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('GPS storage blocked'));

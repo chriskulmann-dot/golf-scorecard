@@ -96,6 +96,15 @@
    close.focus({preventScroll:true});
  }
  const definitions=[
+   ['golfYearTile','📅','Mein Golfjahr','My golf year',()=>root.GolfYear,(host)=>{
+    root.GolfYear.mount(host,{language:selectLocale,getState:()=>({
+      ownerId:data.profile?.id,whs:root.golfbagWHSData?.(),roster:records().roster,life:ownLife(),
+      dreams:root.golfMissionDreams?.()||[],missions:get('missions',data,data.profile?.id)||[],
+      diary:get('diary',data,data.profile?.id),maps:root.GolfTravelMaps,
+      countryKey:p=>GolfbagTravelStats.courseCountryLabel(p,GolfTravelMaps)?.id
+    })});
+   },'#stats-world .stat-grid'],
+
    ['golfWeaknessTile','🎯','Meine Schwachstellen','My weak spots',()=>root.GolfWeakness,(host)=>{
     const {rounds,roster}=records();
     root.GolfWeakness.mount(host,{rounds,placeFor:r=>asPlace(roster.courseByRound.get(r)),searchPlaces:search});
@@ -132,10 +141,9 @@
    }]
  ];
  function addTiles(){
-   const grid=document.querySelector('#stats-performance .stat-grid');
-   if(!grid)return;
-   for(const [id,icon,de,en,ready,mount] of definitions){
-    if(!ready())continue;
+   for(const [id,icon,de,en,ready,mount,selector='#stats-performance .stat-grid'] of definitions){
+    const grid=document.querySelector(selector);
+    if(!grid||!ready())continue;
     let tile=document.getElementById(id);
     if(!tile){
      tile=document.createElement('button');tile.type='button';tile.className='stat-tile';tile.id=id;

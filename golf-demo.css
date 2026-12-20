@@ -1,0 +1,4 @@
+.golf-demo-banner{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;padding:.45rem .8rem;background:#0b5359;color:#fff;max-width:100%;box-sizing:border-box}
+.golf-demo-banner>strong{font-size:1rem}
+.golf-demo-banner>button{width:auto;margin:0;font-size:.92rem;min-height:44px;background:#fff;color:#143448;padding:.35rem .75rem}
+.golf-demo-mode #installGroup,.golf-demo-mode #golfHomeBackup,.golf-demo-mode #golfBackupGroup,.golf-demo-mode #golfImportButton{display:none!important}
