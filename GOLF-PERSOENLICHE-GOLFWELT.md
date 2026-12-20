@@ -46,3 +46,18 @@ history, depending on the goal. Personal add-ons can be restored using the usual
 Open **My playing statistics → My birdie book** for local, layout-specific hole
 notes and images. In **My golf trips → My Golf Travel Diary**, add memories to
 existing visits and manage wishlist courses without changing travel totals.
+
+## Phase 3: Schläger und Schlagstatistik / Clubs and shot statistics
+
+- **Meine Spielstatistik → Mein Golfbag**: Eigene Schläger, Richtwerte und
+  tatsächlich erfasste Distanzen verwalten. „Typisch“ ist der Median. Maße
+  werden zwischen Metern und Yards umgerechnet, nicht neu gespeichert.
+- **Einstellungen → Erweiterte Scoreeingabe**: Freiwillige Lochangaben
+  aktivieren. Runde unverändert spielen; zusätzliche Werte separat pro Bahn
+  und nur für das eigene Profil speichern. Die Schlagstatistik in
+  **Meine Spielstatistik** nach Platz und Zeitraum filtern. Leere Felder und
+  alte Karten zählen nicht als Null oder Nein.
+
+In **My playing statistics**, open **My golf bag** or **My shot statistics**.
+Enable advanced score entry in **Settings**. You can turn it back off at any time
+without deleting previously recorded data.

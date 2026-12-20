@@ -1,0 +1,17 @@
+.gpc-panel,.gpc-panel *{box-sizing:border-box;min-width:0}
+.gpc-panel{overflow-wrap:anywhere}
+.gpc-panel .gpc-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0}
+.gpc-panel .gpc-actions button,.gpc-log button{width:auto;max-width:100%;min-height:44px;margin:0}
+.gpc-card{border:1px solid #cadde1;border-radius:12px;padding:.65rem;margin:.45rem 0}
+.gpc-card summary{cursor:pointer;padding:.35rem 0;min-height:44px;font-weight:700}
+.gpc-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem}
+.gpc-metrics div{padding:.6rem;background:#e8f3f4;border-radius:8px}
+.gpc-metrics strong,.gpc-metrics small{display:block}
+.gpc-form label{display:block;margin-bottom:.35rem}
+.gpc-form input,.gpc-form select{min-height:44px;width:100%}
+.gpc-log{padding:0;list-style:none}
+.gpc-log li{padding:.55rem 0;border-bottom:1px solid #cadde1}
+.gpc-log meter{display:block;width:100%;height:.9rem;margin:.2rem 0}
+.gpc-caddie[hidden]{display:none!important}
+.gpc-caddie select{min-height:44px}
+.gpc-caddie summary{min-height:44px;padding:.55rem 0}

@@ -122,6 +122,13 @@
       openGps:(c,hole)=>root.GolfbagPersonalGPS?.open(c,hole)
     });
     return panel;
+   }],
+   ['golfShotStatsTile','📊','Meine Schlagstatistik','My shot statistics',()=>root.GolfShotStats,(host)=>{
+    const {rounds,roster}=records();
+    root.GolfShotStats.mountStats(host,{rounds,placeFor:r=>asPlace(roster.courseByRound.get(r))});
+   }],
+   ['golfClubsTile','🏌️','Mein Golfbag','My golf bag',()=>root.GolfPersonalClubs,(host)=>{
+    root.GolfPersonalClubs.mount(host,root.GolfbagClubConfig);
    }]
  ];
  function addTiles(){
@@ -145,6 +152,11 @@
  statistics=function(){const value=original.apply(this,arguments);addTiles();return value;};
  addTiles();
  new MutationObserver(addTiles).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+ root.GolfbagClubConfig={
+  getState:()=>({ownerId:data.profile?.id,clubs:get('clubs',data,data.profile?.id)||[]}),
+  saveClubs:(value,owner)=>save('clubs',value,owner),
+  lang:selectLocale
+ };
  root.GolfPersonalDiaryAdapter={read:()=>get('diary',data,data.profile?.id),save:next=>save('diary',next)};
  root.GolfPersonal={...api,records,courseKey,searchCourses,restoreCheck,read:field=>get(field,data,data.profile?.id),save,label,language:selectLocale,openPanel};
 })(typeof globalThis!=='undefined'?globalThis:this);
