@@ -1,0 +1,31 @@
+#courses [hidden]{display:none!important}
+#courses h2{margin:0 0 .3rem;color:#10374a}
+#courses .cs-intro{margin:0 0 1rem;color:#4a6270}
+#courses .cs-segment{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:4px;border-radius:14px;background:#e7f0f3;margin:0 0 12px}
+#courses .cs-segment button{width:100%;min-width:0;margin:0;min-height:44px;padding:9px 6px;border:0;border-radius:10px;color:#284959;background:transparent;font-weight:650;font-size:.95rem}
+#courses .cs-segment button[aria-pressed=true]{background:#096c70;color:white;box-shadow:0 1px 4px #063e4526}
+#courses .cs-segment:not(.cs-primary) button[aria-pressed=true]{background:#fff;color:#095f63}
+#courses .cs-card{min-width:0;border:1px solid #c5d8df;border-radius:14px;padding:13px;background:#f6fafb;margin:0 0 12px;box-sizing:border-box}
+#courses .cs-card>label{display:block;color:#244858}
+#courses .cs-card input[type=search]{display:block;width:100%;min-height:48px;box-sizing:border-box;background:#fff;scroll-margin-block:100px}
+#courses .cs-actions button{width:100%;margin:4px 0 0}
+#courses :is(#apiGolfStatus,#ogcStatus,#ogcCount){font-size:.9rem;color:#4a6270;margin:8px 0}
+#courses :is(#apiGolfStatus,#ogcCount):empty{display:none}
+#courses .cs-disclose:not(.cs-card){border-top:1px solid #c5d8df;margin:10px 0 0}
+#courses .cs-disclose>summary{padding:11px 0;cursor:pointer;color:#21576a;font-weight:650}
+#courses .cs-disclose.cs-card>summary{padding:3px 0}
+#courses .cs-tiles{display:grid;gap:10px;margin-bottom:12px}
+#courses button.cs-tile{display:grid;grid-template-columns:42px minmax(0,1fr) 14px;align-items:center;gap:10px;margin:0;width:100%;background:#f6fafb;color:#15384a;border:1px solid #c5d8df;border-radius:14px;text-align:left;padding:11px}
+#courses .cs-tile strong,#courses .cs-tile small{display:block}
+#courses .cs-tile small{margin-top:2px;font-size:.8rem;color:#496271;line-height:1.35}
+#courses .cs-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:11px;background:#dceff0;color:#0b6467;font-size:1.45rem;font-weight:bold}
+#courses .cs-caret{color:#0b6467;font-size:1.35rem}
+#courses #csEditor{scroll-margin:1rem}
+#courses #csEditor h3{margin-top:0}
+#courses #csToolActions{padding-top:6px}
+#courses #csToolActions>button,#courses #csToolActions #geoMaintenance>button{width:100%;white-space:normal}
+#courses #csToolActions #geoMaintenance{margin:5px 0}
+#courses .cs-sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#courses :is(button,input,select,summary):focus-visible{outline:2px solid #0b797c;outline-offset:2px}
+#courses :is(.ogc-tee input,.ogc-result summary,.saved-golf-group summary){scroll-margin-block:95px}
+@media(min-width:560px){#courses .cs-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
