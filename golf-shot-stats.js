@@ -243,7 +243,7 @@ function bindApp(){
     const label=elt('label');label.append(c,document.createTextNode(L('Erweiterte Scoreeingabe aktivieren','Enable advanced score entry')));
     d.append(elt('summary',L('Schlagstatistik','Shot tracking')),label,elt('p',L('Ergänzt auf Wunsch pro Bahn Angaben zu Fairway, Grün, Putts und mehr. Bereits erfasste Werte bleiben beim Ausschalten erhalten.','Optionally record fairways, greens, putts and more on each hole. Turning this off keeps any details already recorded.'),'muted'));
     const after=$('settings')?.querySelector('h2');
-    after?.after(d);
+    const guestPrefs=$('guestShotSettings');if(guestPrefs)guestPrefs.replaceChildren(d);else after?.after(d);
   }
   const previousShow=show;
   show=function(id){previousShow(id);if(id==='settings')drawSetting();};

@@ -35,7 +35,7 @@
     const settings = document.getElementById('settings');
     const welcome = document.getElementById('golfWelcome');
     const enter = create('button',tr('Golfbag entdecken – Demo-Modus','Explore Golfbag – demo mode'));
-    enter.type = 'button';
+    enter.type = 'button';enter.id='golfGuestDemoOpen';
     enter.onclick = () => setMode(true);
     if (active) {
       const banner = create('aside', '');
@@ -46,7 +46,7 @@
       const title = create('strong',tr('🐻 Rheinis Golfwelt · Demo','🐻 Rheini’s Golf World · Demo'));
       banner.append(title,leave);
       document.querySelector('main').before(banner);
-      const leaveSettings = leave.cloneNode(true); leaveSettings.onclick = leave.onclick;
+      const leaveSettings = leave.cloneNode(true); leaveSettings.id='golfGuestDemoOpen';leaveSettings.onclick = leave.onclick;
       settings.querySelector('h2').after(leaveSettings);
       if (data.demoFixture && !data.demoReady && globalThis.GolfDemoSeed?.finish) {
         try {
@@ -64,10 +64,12 @@
     if (!welcome) return;
     const own = create('button',tr('Meine eigene Golfwelt starten','Start my own Golf World')); own.type = 'button';
     own.onclick = () => welcome.close();
-    const entry = enter.cloneNode(true); entry.onclick = enter.onclick; entry.className = 'secondary';
-    const heading = create('h2',tr('Willkommen in deiner Golfwelt!','Welcome to your Golf World!')); heading.id = 'golfWelcomeTitle';
-    const info = create('p',tr('Starte mit deinem eigenen Profil oder erkunde Rheinis Beispiel-Golfwelt. Deine persönlichen Daten bleiben davon getrennt.','Start with your own profile or explore Rheini’s sample Golf World. Your personal data is kept separate.'));
-    welcome.replaceChildren(heading,info,own,entry);
+    const entry = enter.cloneNode(true); entry.removeAttribute('id');entry.onclick = enter.onclick; entry.className = 'secondary';
+    const heading = create('h2',tr('Schön, dass du da bist! ⛳','Glad you’re here! ⛳')); heading.id = 'golfWelcomeTitle';
+    const info = create('p',tr('An manche Runden erinnerst du dich wegen des Scores. An andere wegen der Leute im Flight oder der Aussicht vom Abschlag. Hier ist Platz für beides.','Some rounds you remember for the score. Others you remember for the company or the view from the tee. There’s room for both here.'));
+    const demoInfo=create('p',tr('Neugierig? In Rheinis Demo kannst du alles ausprobieren, ohne deine eigenen Daten zu verändern.','Curious? Explore Rheini’s demo without changing your own data.'));
+    demoInfo.className='guest-welcome-note';
+    welcome.replaceChildren(heading,info,own,entry,demoInfo);
     try { if (!native.getItem('golfWelcomeSeen1') && !data.profile) welcome.showModal(); } catch {}
   }
   document.documentElement.classList.toggle('golf-demo-mode', active);

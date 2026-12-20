@@ -9,8 +9,8 @@ const name=r=>en()?r.en:r.de;
 const decimal=v=>new Intl.NumberFormat(l('de-DE','en-GB'),{minimumFractionDigits:1,maximumFractionDigits:1}).format(v);
 const sd=v=>v==null?'–':(v<0?'+':'')+decimal(Math.abs(v));
 const fmtDate=v=>!v?'–':GolfTravelVisit.dateText({value:v,precision:v.length===4?'year':v.length===7?'month':'day'},l('de-DE','en-GB'));
-const title=()=>l('Meine Golfreisen','My Golf Travels');
-const worldTitle=()=>l('Meine Golf-Weltkarte','My Golf World Map');
+const title=()=>l('Golfreisen & Golfpass','Golf trips & passport');
+const worldTitle=()=>l('Golfweltkarte','Golf world map');
 const langMap=()=>({germany:l('Deutschland','Germany'),europe:l('Europa','Europe'),world:l('Welt','World')});
 const el=(tag,text,attrs={})=>{
   const n=document.createElement(tag);
@@ -668,7 +668,7 @@ function paint(){
   const footer=el('p',null,{class:'gt-sources'});
   footer.append(el('a',l('Kartendaten und Quellen','Map data and sources'),{href:'./golf-travel-map-sources.html',target:'_blank',rel:'noopener'}));
   const form=editor();
-  const diary=diaryAdapter()&&globalThis.GolfTravelDiary?btn(l('Mein Golf-Reisetagebuch','My Golf Travel Diary'),ev=>openDiary(ev.currentTarget),{class:'secondary',id:'gtDiaryOpen'}):null;
+  const diary=diaryAdapter()&&globalThis.GolfTravelDiary?btn(l('Reisetagebuch','Golf diary'),ev=>openDiary(ev.currentTarget),{class:'secondary',id:'gtDiaryOpen'}):null;
   dialog.replaceChildren(bar,...(worldMode?[tabs,host]:[visitControls(),...(diary?[diary]:[]),passport(),tabs,host,...(form?[form]:[])]),footer);
   renderMap(host);
 }

@@ -118,7 +118,7 @@
  const definitions=[
    ['golfYearTile','📅','Mein Golfjahr','My golf year',()=>root.GolfYear,mountYear,'#stats-world .stat-grid'],
 
-   ['golfWeaknessTile','🎯','Meine Schwachstellen','My weak spots',()=>root.GolfWeakness,(host)=>{
+   ['golfWeaknessTile','🎯','Bahn-Analyse','Hole-by-hole analysis',()=>root.GolfWeakness,(host)=>{
     const {rounds,roster}=records();
     root.GolfWeakness.mount(host,{rounds,placeFor:r=>asPlace(roster.courseByRound.get(r)),searchPlaces:search});
    }],
@@ -128,14 +128,24 @@
        whs:root.golfbagWHSData?.(),roster,countryKey:p=>GolfbagTravelStats.courseCountryLabel(p,GolfTravelMaps)?.id,dreams:root.golfMissionDreams?.()||[]};},
      saveMissions:(next,id)=>save('missions',next,id),lang:selectLocale,normalizeCourseSearch:normal
     });
-   }],
+   },'#stats-achievements .stat-grid'],
    ['golfBirdiebookTile','📘','Mein Birdiebook','My birdie book',()=>root.GolfBirdiebook,(host,dialog)=>{
-    const extra=searchCourses('').map(p=>({...p.course,name:p.name,location:p.location,country:p.country})).filter(c=>!data.courses.some(x=>courseKey(x)===courseKey(c)));
+    // Resolve all saved tees and archived layouts in one pass. Calling courseKey
+    // on both sides of a nested search rebuilt the whole roster thousands of times.
+    const {rounds,roster,places}=records(true);
+    const keys=new WeakMap(), known=new Set();
+    for(const {course,place} of places)if(place){keys.set(course,place.key);known.add(place.key);}
+    for(const r of rounds){const place=roster.courseByRound.get(r);if(r.c&&place)keys.set(r.c,place.key);}
+    const extra=[...roster.allCourses.values()].filter(p=>!known.has(p.key)).map(p=>{
+     const view=asPlace(p), course={...[...(p.mapSources||[])][0],name:view.name,location:view.location,country:view.country};
+     keys.set(course,p.key);return course;
+    });
+    const keyFor=c=>keys.get(c)||courseKey(c);
     const ownerId=data.profile?.id;
     const panel=root.GolfBirdiebook.mount(host,{
-      getCourses:()=>[...data.courses,...extra],getRounds:ownRounds,
+      getCourses:()=>[...data.courses,...extra],getRounds:()=>rounds,
       getEntries:()=>get('birdiebook',data,ownerId)||[],
-      saveEntries:next=>save('birdiebook',next,ownerId),placeKey:courseKey,language:selectLocale,
+      saveEntries:next=>save('birdiebook',next,ownerId),placeKey:keyFor,language:selectLocale,
       openScorecard:r=>{
        if(!ownRounds().includes(r)||panel?.canClose?.()===false)return;
        dialog.close();archiveReturn=null;viewRound(data.archive.indexOf(r),r);
@@ -144,14 +154,14 @@
       openGps:(c,hole)=>root.GolfbagPersonalGPS?.open(c,hole)
     });
     return panel;
-   }],
+   },'#stats-tools .stat-grid'],
    ['golfShotStatsTile','📊','Meine Schlagstatistik','My shot statistics',()=>root.GolfShotStats,(host)=>{
     const {rounds,roster}=records();
     root.GolfShotStats.mountStats(host,{rounds,placeFor:r=>asPlace(roster.courseByRound.get(r))});
    }],
    ['golfClubsTile','🏌️','Mein Golfbag','My golf bag',()=>root.GolfPersonalClubs,(host)=>{
     root.GolfPersonalClubs.mount(host,root.GolfbagClubConfig);
-   }]
+   },'#stats-tools .stat-grid']
  ];
  function addTiles(){
    for(const [id,icon,de,en,ready,mount,selector='#stats-performance .stat-grid'] of definitions){

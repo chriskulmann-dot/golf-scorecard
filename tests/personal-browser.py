@@ -74,7 +74,7 @@ with sync_playwright() as p:
  close(d)
  page.evaluate("document.documentElement.lang='en'")
  d=open_stats('golfWeaknessTile')
- expect(d.get_by_role('heading',name='My weak spots')).to_be_visible()
+ expect(d.get_by_role('heading',name='Hole-by-hole analysis')).to_be_visible()
  assert not errors,errors
  b.close()
  print('Phase 1: mobile, own rounds only, edit, backup / legacy / invalid, offline and English passed')

@@ -1,0 +1,26 @@
+.golf-guest-ui nav button{grid-template-rows:auto auto;min-width:0;padding-inline:.2rem;font-size:clamp(.72rem,3vw,.94rem)}
+.golf-guest-ui nav button>.guest-tab-name{display:block;white-space:normal;word-break:normal;overflow-wrap:normal;font-size:inherit;line-height:1.12}
+.golf-guest-ui #home .home-grid>button:first-child{grid-column:1/-1;display:grid;grid-template-columns:3rem minmax(0,1fr);gap:.12rem .8rem;align-items:center;background:#096b71;color:#fff;text-align:start;border:0}
+.golf-guest-ui #home .home-grid>button:first-child>span{grid-row:span 2;background:#fff;color:#0b6267}
+.golf-guest-ui #home .home-grid>button:first-child small{color:#dceff0}
+.golf-guest-ui #home .home-grid>button:is(.guest-archive,#homeGolfWorld){min-width:0;text-align:start}
+.golf-guest-ui #home .home-grid .guest-archive span{display:grid;place-items:center;font-size:1.35rem}
+.golf-guest-ui #home .home-grid .dgv-home-import{min-width:0}
+.guest-welcome-note{font-size:.93rem;color:#486370}
+.guest-stat-nav{display:flex;flex-wrap:wrap;gap:.45rem;margin:0 0 .8rem}
+.guest-stat-nav button{width:auto;flex:1 1 auto;min-height:44px;margin:0;padding:.55rem .7rem;font-size:.85rem;color:#114c56;background:#e8f3f4;border:1px solid #c1d8db}
+.golf-guest-ui #stats .stat-section{scroll-margin-top:1rem}
+.golf-guest-ui #settingsTiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.golf-guest-ui #settingsTiles .guest-setting-heading{grid-column:1/-1;font-size:1rem;margin:1rem 0 .12rem;color:#153c4a}
+.golf-guest-ui #settingsTiles button{aspect-ratio:auto;min-height:66px;flex-direction:row;justify-content:flex-start;text-align:start;gap:.45rem;padding:.55rem;color:#103947;background:#eff6f7;border:1px solid #cadce1;font-size:clamp(.78rem,3.45vw,.96rem)}
+.golf-guest-ui #settingsTiles button svg{width:1.2rem;height:1.2rem;flex:none;color:#086d75}
+.golf-guest-ui #roundLayoutNote{font-size:.87rem;margin:.35rem 0 .65rem}
+.golf-guest-ui nav button>.guest-tab-name{width:auto;height:auto;background:transparent;margin:0;color:inherit}
+.golf-guest-ui #home .home-grid>button:first-child{min-height:72px;padding:.7rem .9rem}
+.golf-guest-ui #home .home-grid>button:first-child::after{color:#dceff0}
+.golf-guest-ui #home .home-grid>button:first-child>span{margin-bottom:0}
+.golf-guest-ui #home .hero .hero-image-button{max-height:clamp(116px,28vh,235px);overflow:hidden}
+.golf-guest-ui #roundBody th[data-guest-col],.golf-guest-ui #archiveViewBody th[data-guest-col]{overflow-wrap:anywhere;line-height:1.15}
+.golf-guest-ui #guestShotSettings{grid-column:1/-1}
+.golf-guest-ui #guestShotSettings:empty{display:none}
+.golf-guest-ui #guestShotSettings #golfShotPreference{margin:0}

@@ -59,8 +59,8 @@ with sync_playwright() as p:
   hidden('csCatalogPages')
   page.locator('#csCatalogFilters > summary').click();visible('ogcCountry')
  page.evaluate("document.documentElement.lang='en'")
- expect(page.locator('#csFind')).to_have_text('Search')
- expect(page.locator('#csWorld')).to_have_text('Worldwide')
+ expect(page.locator('#csFind')).to_have_text('Find courses')
+ expect(page.locator('#csWorld')).to_have_text('Offline catalog')
  assert page.evaluate(snapshot)==initial
  c.set_offline(True);page.reload();enter();page.locator('#apiGolfQuery').fill('Guavaberry')
  expect(result).to_be_visible()
