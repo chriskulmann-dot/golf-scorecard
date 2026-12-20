@@ -20,3 +20,8 @@
 .gw-wish-symbol{fill:#ffd56d;stroke:#6e4708;stroke-width:1.1}
 .gw-svg.gw-wishlist-active :is(.gw-flag,.gw-catalog-layer){display:none!important}
 .gw-wishlist-active .gt-played{fill:var(--gw-land,#445053)}
+.gt-photo-visit{border:1px solid #bed5db;border-radius:12px;background:#f5fafb;padding:.7rem;margin:.55rem 0;min-width:0;overflow-wrap:anywhere}
+.gt-photo-visit summary{cursor:pointer;font-weight:700}
+.gt-photo-visit .gt-tools:empty,.gt-photo-visit p:empty{display:none}
+.gt-photo-visit .gt-tools button{width:100%;min-height:44px;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.gt-photo-visit .gt-tools button[aria-pressed=true]{background:#007585;color:white}
