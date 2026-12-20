@@ -1,0 +1,18 @@
+.golf-privacy-dialog{width:min(560px,calc(100vw - 22px));max-width:100%;box-sizing:border-box}
+.golf-privacy{min-width:0;overflow-wrap:anywhere}
+.golf-privacy details{min-width:0;border:1px solid #c4d7dd;border-radius:14px;margin:8px 0;padding:10px;background:#f5fbfb}
+.golf-privacy summary{cursor:pointer;font-weight:750;min-height:32px;padding:5px 0;color:#0d5461}
+.golf-privacy [hidden]{display:none!important}
+.golf-privacy-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;border:0;padding:0;min-width:0}
+.golf-privacy-fields legend{font-weight:700;padding:0 0 4px}
+.golf-privacy-field,.golf-privacy-fields label{display:flex;align-items:center;gap:7px;min-width:0;padding:5px;background:#e4f1f3;margin:2px 0;border-radius:7px;font-size:.9rem}
+.golf-privacy-fields input{width:20px;height:20px;margin:0;flex:none}
+.golf-privacy-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.golf-privacy-buttons button:last-child{grid-column:1 / -1}
+.golf-privacy button,.golf-privacy-delete{white-space:normal;min-height:44px}
+.golf-privacy dl>div{display:flex;justify-content:space-between;gap:9px;padding:3px 0}
+.golf-privacy dd{font-variant-numeric:tabular-nums}
+.golf-privacy-warning,.golf-privacy .golf-privacy-danger{border-color:#bc6d65}
+.golf-privacy-warning{border:1px solid #bc6d65;border-radius:6px;padding:6px}
+.golf-privacy .golf-privacy-delete{background:#9f2727;color:white}
+.golf-privacy-download{display:inline-block;padding:8px 0}
