@@ -61,6 +61,17 @@
       return;
     }
     settings.querySelector('h2').after(enter);
+    const homeWorld = document.getElementById('homeGolfWorld');
+    if (homeWorld) {
+      const homeEntry = create('button','');
+      homeEntry.type = 'button'; homeEntry.id = 'golfDemoHomeOpen';
+      homeEntry.onclick = enter.onclick;
+      const icon = create('span','🐻'); icon.setAttribute('aria-hidden','true');
+      const title = create('b',tr('Demo ausprobieren','Try the demo'));
+      const hint = create('small',tr('Rheinis Golfwelt entdecken','Explore Rheini’s golf world'));
+      homeEntry.append(icon,title,hint);
+      homeWorld.after(homeEntry);
+    }
     if (!welcome) return;
     const own = create('button',tr('Meine eigene Golfwelt starten','Start my own Golf World')); own.type = 'button';
     own.onclick = () => welcome.close();

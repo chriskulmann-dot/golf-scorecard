@@ -4,7 +4,7 @@
 **Golfbag** ist der kurze, gut lesbare App-Name. **Die Welt im Golfbag** bleibt der vollständige Name und die persönliche Erzählung in der App. Startadresse, App-Identität und gespeicherte Daten bleiben unverändert. Der neue Willkommensbildschirm erklärt, wofür die App da ist, und lässt die Wahl zwischen eigener Golfwelt und Rheinis Demo.
 
 ## Wo finde ich was?
-- **Start:** Runde starten oder fortsetzen, Meine Golfwelt, Meine Runden, Scorekarte aus einem Foto oder einer Datei importieren.
+- **Start:** Runde starten oder fortsetzen, Meine Golfwelt, Meine Runden, Scorekarte aus einem Foto oder einer Datei importieren sowie Rheinis Demo direkt ausprobieren.
 - **Spielen:** Derselbe Einstieg wie auf dem Startbildschirm. Allein, mit gespeicherten Freunden oder mit anderen Mitspielern. Die Bahnwahl erklärt, wann separate Platzbewertungen nötig sind.
 - **Plätze:** Gespeicherte Plätze suchen, bei Bedarf Offline-Katalog öffnen oder zur Platzverwaltung wechseln.
 - **Profil:** Persönliches Profil.

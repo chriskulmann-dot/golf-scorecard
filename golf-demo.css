@@ -2,3 +2,7 @@
 .golf-demo-banner>strong{font-size:1rem}
 .golf-demo-banner>button{width:auto;margin:0;font-size:.92rem;min-height:44px;background:#fff;color:#143448;padding:.35rem .75rem}
 .golf-demo-mode #installGroup,.golf-demo-mode #golfHomeBackup,.golf-demo-mode #golfBackupGroup,.golf-demo-mode #golfImportButton{display:none!important}
+
+#home .home-grid>#golfDemoHomeOpen{grid-column:1/-1;display:grid;grid-template-columns:2.2rem minmax(0,1fr);column-gap:.65rem;align-items:center;min-height:58px;padding:.55rem 2.15rem .55rem .75rem;text-align:start}
+#home .home-grid>#golfDemoHomeOpen>span{grid-row:span 2;margin:0;font-size:1.25rem}
+#home .home-grid>#golfDemoHomeOpen::after{top:50%;transform:translateY(-50%)}
