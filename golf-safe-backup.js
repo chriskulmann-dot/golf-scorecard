@@ -193,6 +193,8 @@
            id==='birdiebook'?r=>typeof r?.key==='string'&&Number.isInteger(r.hole)?JSON.stringify([r.key,r.hole]):'':byId,
            r=>label(r?.name||r?.title||r?.model,Number.isInteger(r?.hole)?'#'+r.hole:''));
        }
+       compareList('personal',[...path,'fairway'],p.fairway,q?.fairway,
+         r=>r?.source==='round'&&typeof r.roundRef==='string'&&r.roundRef?r.roundRef:byId(r),r=>label('Fairway',r?.name,r?.date));
        compareDict('personal',[...path,'diary','notes'],p.diary?.notes,q?.diary?.notes,x=>label(x?.name,x?.date));
        compareList('personal',[...path,'diary','wishes'],p.diary?.wishes,q?.diary?.wishes,
          x=>normalized(x?.name)&&JSON.stringify([normalized(x.name),normalized(x.country)]),x=>label(x?.name,x?.country));

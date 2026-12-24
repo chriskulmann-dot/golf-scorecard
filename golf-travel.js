@@ -668,8 +668,9 @@ function paint(){
   const footer=el('p',null,{class:'gt-sources'});
   footer.append(el('a',l('Kartendaten und Quellen','Map data and sources'),{href:'./golf-travel-map-sources.html',target:'_blank',rel:'noopener'}));
   const form=editor();
+  const fairway=own()&&globalThis.GolfFairway?btn('Fairway Top 100',ev=>GolfFairway.open(ev.currentTarget),{class:'secondary',id:'gtFairwayOpen'}):null;
   const diary=diaryAdapter()&&globalThis.GolfTravelDiary?btn(l('Reisetagebuch','Golf diary'),ev=>openDiary(ev.currentTarget),{class:'secondary',id:'gtDiaryOpen'}):null;
-  dialog.replaceChildren(bar,...(worldMode?[tabs,host]:[visitControls(),...(diary?[diary]:[]),passport(),tabs,host,...(form?[form]:[])]),footer);
+  dialog.replaceChildren(bar,...(worldMode?[tabs,host]:[visitControls(),...(diary?[diary]:[]),...(fairway?[fairway]:[]),passport(),tabs,host,...(form?[form]:[])]),footer);
   renderMap(host);
 }
 function openTravel(tile,world=false,keep=false){

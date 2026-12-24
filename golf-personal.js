@@ -6,7 +6,8 @@
   birdiebook:v=>{try{return Array.isArray(root.GolfBirdiebook?.validateEntries(v));}catch{return false;}},
   diary:v=>root.GolfTravelDiary?.validate(v),
   clubs:v=>root.GolfPersonalClubs?.validateClubs(v),
-  formats:v=>root.GolfFormats?.validate(v)
+  formats:v=>root.GolfFormats?.validate(v),
+  fairway:v=>root.GolfFairway?.validate(v)
  });
  const key='golfPersonalV1', own=(o,k)=>o!=null&&Object.prototype.hasOwnProperty.call(o,k);
  const plain=v=>v!=null&&typeof v==='object'&&!Array.isArray(v);
@@ -69,6 +70,11 @@
  function restoreCheck(incoming,previous){
    if(own(incoming,key)) {if(!validate(incoming[key]))throw Error('GolfPersonal');}
    else if(previous&&own(previous,key))incoming[key]=previous[key];
+   // Older complete backups lack the new optional field. Preserve the same profile's ratings.
+   const owner=incoming.profile?.id;
+   if(safeOwner(owner)&&previous?.profile?.id===owner&&own(previous?.[key]?.[owner],'fairway')&&!own(incoming[key]?.[owner],'fairway')){
+    incoming[key]={...incoming[key],[owner]:{...incoming[key]?.[owner],fairway:previous[key][owner].fairway}};
+   }
    return incoming;
  }
  function selectLocale(){
